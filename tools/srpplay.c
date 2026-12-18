@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     fclose(f);
     static Pinball pb;
     if (pb_init(&pb, rom, n, 48000)) { fprintf(stderr, "init: %s\n", pb.error); return 1; }
-    static int ef[16384], em[16384], ne = 0;
+    static int ef[65536], em[65536], ne = 0;
     char *s = strdup(argv[2]);
     for (char *t = strtok(s, ","); t; t = strtok(NULL, ",")) { unsigned m; sscanf(t, "%d:%x", &ef[ne], &m); em[ne++] = (int)m; }
     int save[256], ns = 0;
@@ -49,6 +49,22 @@ int main(int argc, char **argv)
             snprintf(p, sizeof p, "%s/f%05d.ppm", argv[4], fr);
             save_ppm(p, px, w, h, st);
             printf("frame %d: %dx%d srp=%d screen=%d playing=%d\n", fr, w, h, pb_is_srp(&pb), pb_screen(&pb), pb_playing(&pb));
+            if (getenv("DETECT")) {
+                const uint8_t *wr = pb.g.s.wram;
+                int camx = wr[0xC50F - 0xC000] | wr[0xC510 - 0xC000] << 8, camy = wr[0xC511 - 0xC000] | wr[0xC512 - 0xC000] << 8, tx, ty, nz = 0;
+                srp_viewport(&pb.g, &tx, &ty);
+                for (int r = 0; r < 50; r++) for (int c = 0; c < 26; c++) nz += wr[(2 << 12) + r * 32 + c] != 0;
+                if (getenv("DETECT")[0] == '2') {
+                    const uint8_t *v = &pb.g.s.page[0].vram[0][0x1800];
+                    int r0 = (ty + 10) >> 3, r1 = (ty + 143) >> 3, c0 = tx >> 3, c1 = (tx + 159) >> 3;
+                    for (int k = 0; k < 32; k++) {
+                        int same = 0, all = 0;
+                        for (int r = r0; r <= r1 && r < 50; r++) for (int c = c0; c <= c1 && c < 26; c++, all++) same += v[((r - k) & 31) * 32 + c] == wr[(2 << 12) + r * 32 + c];
+                        if (same * 10 >= all * 7) printf("   rowshift %d: %d/%d\n", k, same, all);
+                    }
+                }
+                printf("   cam=(%d,%d) view=(%d,%d) nonzero=%d on=%d table=%d miss=%d lcdc=%02x scy=%02x scx=%02x wy=%02x\n", camx, camy, tx, ty, nz, srp_on_table(&pb.g), pb.srp->table, pb.srp->miss, pb.g.s.io[0x40], pb.g.s.io[0x42], pb.g.s.io[0x43], pb.g.s.io[0x4A]);
+            }
         }
     }
     /* snapshot round trip */

@@ -34,7 +34,11 @@ int main(int argc, char **argv)
         gbc_set_buttons(&g, (uint8_t)cur);
         srp_run_frame(&srp);
         while (gbc_audio_read(&g, au, 4096) > 0) {}
-        if (srp.table != prev) { nsw++; prev = srp.table; }
+        if (srp.table != prev) {
+            nsw++; prev = srp.table;
+            if (getenv("SW") && nsw < 40) printf("  frame %d -> table=%d cbad=%02x scy=%02x lcdc=%02x on=%d miss=%d cam=(%d,%d)\n", fr, srp.table, g.s.wram[0xCBAD-0xC000], g.s.io[0x42], g.s.io[0x40], srp_on_table(&g), srp.miss,
+                   g.s.wram[0xC50F-0xC000] | g.s.wram[0xC510-0xC000]<<8, g.s.wram[0xC511-0xC000] | g.s.wram[0xC512-0xC000]<<8);
+        }
         if (getenv("SAVE") && fr == atoi(getenv("SAVE"))) {
             static uint32_t t2[SRP_TABLE_W * SRP_TABLE_H];
             static uint32_t pic[SRP_PIC_W * SRP_PIC_H]; int pw, ph;

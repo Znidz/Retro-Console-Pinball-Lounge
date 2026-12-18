@@ -23,6 +23,7 @@
 
 #define SRP_W_CAMX    0xC50F    /* 16 bits */
 #define SRP_W_CAMY    0xC511    /* 16 bits */
+#define SRP_W_BONUS   0xCBAD    /* 0 on the table, $FF on the corridor bonus stage, which has its own map in the same buffer */
 #define SRP_OAM_BUF   0xC100    /* the game's sprite list ($A0 bytes), copied to the OAM at each VBlank */
 
 typedef struct {
@@ -43,6 +44,7 @@ typedef struct {
 
 typedef struct {
     GBC *g;
+    int miss;                    /* frames in a row that did not look like the table (srp_run_frame) */
     bool table;                  /* the screen shows the table (decided at the end of each frame) */
     bool observe;                /* tools: the game's own visibility test and sprite list stay in charge; the
                                   * runtime only notes the world positions (the game plays exactly as without it) */
@@ -66,8 +68,6 @@ bool srp_on_table(const GBC *g);               /* the screen shows the table: it
  * map and the video memory of page 0 (tiles, palettes), with the sprites `spr` over it (OBJ-to-BG
  * priority as the game's attributes say). Uses video page 1 as scratch; the game's state is not
  * changed. */
-/* tools: 0 draws the table from the work RAM map alone (to compare it with the screen) */
-extern int srp_overlay;
 void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, int nspr);
 
 /* The sprites of the game's own list (the OAM of page 0 as the real screen shows them), as table

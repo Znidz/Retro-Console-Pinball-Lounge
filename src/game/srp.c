@@ -1,11 +1,47 @@
 /* srp.c - Super Robot Pinball: the whole table drawn from the game's work RAM map (see srp.h). */
 #include "srp.h"
+#include <stdlib.h>
 #include <string.h>
+
+/* How the screen's map relates to the table: the video memory map is a ring of 32 rows, and the map row of table
+ * row r is (r - k) mod 32, with k not constant (20 on most of the table, 19 or 1 after a pan...). So the scroll
+ * register alone does not tell where on the table the screen is; the table y of the screen's top line is
+ * SCY + 8k, which the camera (wCamY, up to a few pixels off) gives to a row, and the rows themselves confirm:
+ * the k whose rows match the work RAM map best near the camera wins. `score` (0..100): how much of the rows in
+ * view match. */
+static int view_match(const GBC *g, int tx, int ty, int k)
+{
+    const uint8_t *w = g->s.wram, *v = &g->s.page[0].vram[0][0x1800];
+    int c0 = tx >> 3, c1 = (tx + 159) >> 3, r0 = (ty + 10) >> 3, r1 = (ty + 143) >> 3, same = 0, all = 0;
+    if (c1 > 25) c1 = 25;
+    if (r0 < 0) r0 = 0;
+    if (r1 > 49) r1 = 49;
+    for (int r = r0; r <= r1; r++)
+        for (int c = c0; c <= c1; c++, all++) same += v[((r - k) & 31) * 32 + c] == w[(2 << 12) + r * 32 + c];
+    return all > 0 ? same * 100 / all : 0;
+}
+
+static void view_find(const GBC *g, int *tx, int *ty, int *score)
+{
+    int scy = g->s.io[0x42], x = g->s.io[0x43];
+    int camy = g->s.wram[SRP_W_CAMY - 0xC000] | (g->s.wram[SRP_W_CAMY - 0xC000 + 1] << 8);
+    int j0 = (camy - scy + 4) >> 3, best = -1, by = (scy + 160) & 0xFF;      /* (the scroll register wraps at 256: j may be < 0) */
+    for (int j = j0 - 1; j <= j0 + 1; j++) {
+        int y = scy + 8 * j, sc = view_match(g, x, y, j & 31);
+        if (y < 0 || y > SRP_TABLE_H - 144) continue;
+        if (sc > best || (sc == best && abs(y - camy) < abs(by - camy))) { best = sc; by = y; }
+    }
+    *tx = x;
+    *ty = by;
+    *score = best < 0 ? 0 : best;
+}
 
 void srp_viewport(const GBC *g, int *tx, int *ty)
 {
-    if (tx) *tx = g->s.io[0x43];
-    if (ty) *ty = (g->s.io[0x42] + 160) & 0xFF;
+    int sc, x, y;
+    view_find(g, &x, &y, &sc);
+    if (tx) *tx = x;
+    if (ty) *ty = y;
 }
 
 int srp_visible_sprites(const GBC *g, SrpSprite *out, int max)
@@ -25,19 +61,19 @@ int srp_visible_sprites(const GBC *g, SrpSprite *out, int max)
     return n;
 }
 
+/* The screen shows the table when the rows it shows are the table's (see view_find), whatever the camera. */
 bool srp_on_table(const GBC *g)
 {
-    if (!(g->s.io[0x40] & 0x80)) return false;
+    if (!(g->s.io[0x40] & 0x80) || (g->s.io[0x40] & 0x08)) return false;      /* the map at $9800 */
     const uint8_t *w = g->s.wram;
-    int camx = w[SRP_W_CAMX - 0xC000] | (w[SRP_W_CAMX - 0xC000 + 1] << 8);
-    int camy = w[SRP_W_CAMY - 0xC000] | (w[SRP_W_CAMY - 0xC000 + 1] << 8);
-    int tx, ty;
-    srp_viewport(g, &tx, &ty);
-    if (camx - tx > 8 || tx - camx > 8 || camy - ty > 8 || ty - camy > 8) return false;
+    if (w[SRP_W_BONUS - 0xC000]) return false;   /* the corridor stage draws into the same buffer */
     int nz = 0;                                  /* a table in the map: most of its 26 x 50 tiles are not blank */
     for (int r = 0; r < 50; r++)
         for (int c = 0; c < 26; c++) nz += w[(2 << 12) + r * 32 + c] != 0;
-    return nz > 1000;
+    if (nz <= 1000) return false;
+    int tx, ty, sc;
+    view_find(g, &tx, &ty, &sc);
+    return sc >= 90;
 }
 
 /* a routine of the game run in place by a hook, without time; false: it did not finish and the
@@ -156,25 +192,24 @@ void srp_run_frame(Srp *srp)
     }
     bool t = srp_on_table(g);
     if (g->s.io[0x40] & 0x80) {
-        if (t != srp->table) srp->nlast = srp->npend = 0;
-        srp->table = t;
+        /* on at once, off after a few frames that do not match (the rows are streamed in as the screen scrolls) */
+        srp->miss = t ? 0 : srp->miss + 1;
+        if (t != srp->table && (t || srp->miss >= 3)) {
+            srp->nlast = srp->npend = 0;
+            srp->table = t;
+        }
     }
 }
 
 /* the table is drawn in windows of 144 lines (a screen's worth), each through the renderer of the
  * core on the scratch page: the map rows of the window are copied to its video map, the sprites
  * that touch it to its OAM */
-int srp_overlay = 1;
-
 void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, int nspr)
 {
     GBCState *s = &g->s;
     GBCPage *src = &s->page[0], *dst = &s->page[1];
     uint8_t io40 = s->io[0x40], io42 = s->io[0x42], io43 = s->io[0x43];
     int wins[3] = { 0, 144, SRP_TABLE_H - 144 };
-    int vtx, vty;
-    srp_viewport(g, &vtx, &vty);
-    int vr0 = (vty + 10) >> 3, vr1 = (vty + 143) >> 3;    /* the map rows the screen shows below the status bar */
 
     /* tiles and palettes of the game; the maps and the OAM are ours */
     memcpy(dst->vram[0], src->vram[0], 0x1800);
@@ -193,13 +228,6 @@ void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, i
         for (int r = 0; r < 32; r++) {
             memcpy(&dst->vram[0][0x1800 + r * 32], &s->wram[(2 << 12) + (r0 + r) * 32], 32);
             memcpy(&dst->vram[1][0x1800 + r * 32], &s->wram[(3 << 12) + (r0 + r) * 32], 32);
-            /* the rows on the screen come from the video memory, which has what the game draws straight
-             * into it over the table (the slot's reels...); the map row r is at (r - 20) mod 32 there */
-            if (srp_overlay && r0 + r >= vr0 && r0 + r <= vr1) {
-                int v = ((r0 + r) - 20) & 31;
-                memcpy(&dst->vram[0][0x1800 + r * 32], &src->vram[0][0x1800 + v * 32], 32);
-                memcpy(&dst->vram[1][0x1800 + r * 32], &src->vram[1][0x1800 + v * 32], 32);
-            }
         }
         int h = (s->io[0x40] & 4) ? 16 : 8;
         memset(dst->oam, 0, sizeof dst->oam);

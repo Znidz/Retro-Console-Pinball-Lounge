@@ -164,12 +164,17 @@ void srp_run_frame(Srp *srp)
 /* the table is drawn in windows of 144 lines (a screen's worth), each through the renderer of the
  * core on the scratch page: the map rows of the window are copied to its video map, the sprites
  * that touch it to its OAM */
+int srp_overlay = 1;
+
 void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, int nspr)
 {
     GBCState *s = &g->s;
     GBCPage *src = &s->page[0], *dst = &s->page[1];
     uint8_t io40 = s->io[0x40], io42 = s->io[0x42], io43 = s->io[0x43];
     int wins[3] = { 0, 144, SRP_TABLE_H - 144 };
+    int vtx, vty;
+    srp_viewport(g, &vtx, &vty);
+    int vr0 = (vty + 10) >> 3, vr1 = (vty + 143) >> 3;    /* the map rows the screen shows below the status bar */
 
     /* tiles and palettes of the game; the maps and the OAM are ours */
     memcpy(dst->vram[0], src->vram[0], 0x1800);
@@ -188,6 +193,13 @@ void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, i
         for (int r = 0; r < 32; r++) {
             memcpy(&dst->vram[0][0x1800 + r * 32], &s->wram[(2 << 12) + (r0 + r) * 32], 32);
             memcpy(&dst->vram[1][0x1800 + r * 32], &s->wram[(3 << 12) + (r0 + r) * 32], 32);
+            /* the rows on the screen come from the video memory, which has what the game draws straight
+             * into it over the table (the slot's reels...); the map row r is at (r - 20) mod 32 there */
+            if (srp_overlay && r0 + r >= vr0 && r0 + r <= vr1) {
+                int v = ((r0 + r) - 20) & 31;
+                memcpy(&dst->vram[0][0x1800 + r * 32], &src->vram[0][0x1800 + v * 32], 32);
+                memcpy(&dst->vram[1][0x1800 + r * 32], &src->vram[1][0x1800 + v * 32], 32);
+            }
         }
         int h = (s->io[0x40] & 4) ? 16 : 8;
         memset(dst->oam, 0, sizeof dst->oam);
@@ -231,6 +243,19 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
         return;
     }
     srp_render_table(g, dst, stride, srp->last, srp->nlast);
+    /* The game also draws over the table with changes of the scroll in the middle of the screen (the slot's
+     * reels, the fades): a line of the real screen that is not the table's (many more pixels differ than
+     * the sprites explain) goes into the picture as it is, at its place on the table. */
+    int tx, ty;
+    srp_viewport(g, &tx, &ty);
+    for (int y = SRP_HUD_H; y < 144; y++) {
+        int row = ty + y;
+        if (row < 0 || row >= SRP_TABLE_H) continue;
+        uint32_t *t = &dst[(size_t)row * stride + tx];
+        int n = tx + 160 <= SRP_TABLE_W ? 160 : SRP_TABLE_W - tx, diff = 0;
+        for (int x = 0; x < n; x++) diff += (t[x] & 0xFFFFFF) != (g->fb[y][x] & 0xFFFFFF);
+        if (diff > SRP_PATCH_PIXELS) memcpy(t, g->fb[y], (size_t)n * sizeof(uint32_t));
+    }
     int x0 = (SRP_PIC_W - 160) / 2;
     for (int y = 0; y < SRP_HUD_H; y++) {
         uint32_t *row = &dst[(size_t)(SRP_TABLE_H + y) * stride];

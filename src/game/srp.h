@@ -66,6 +66,8 @@ bool srp_on_table(const GBC *g);               /* the screen shows the table: it
  * map and the video memory of page 0 (tiles, palettes), with the sprites `spr` over it (OBJ-to-BG
  * priority as the game's attributes say). Uses video page 1 as scratch; the game's state is not
  * changed. */
+/* tools: 0 draws the table from the work RAM map alone (to compare it with the screen) */
+extern int srp_overlay;
 void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, int nspr);
 
 /* The sprites of the game's own list (the OAM of page 0 as the real screen shows them), as table
@@ -76,6 +78,7 @@ int srp_visible_sprites(const GBC *g, SrpSprite *out, int max);
 void srp_viewport(const GBC *g, int *tx, int *ty);
 
 /* ----- the picture ----- */
+#define SRP_PATCH_PIXELS 64                         /* a screen line with more pixels than this different from the table's is taken as it is */
 #define SRP_HUD_H   10                              /* the game's own status bar: the top lines of its screen */
 #define SRP_PIC_W   SRP_TABLE_W
 #define SRP_PIC_H   (SRP_TABLE_H + SRP_HUD_H)       /* the largest picture */

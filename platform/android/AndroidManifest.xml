@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pinball TC: a NativeActivity in C (no Java code: android:hasCode="false"). -->
+<!-- SRP NS (from Pinball TC / Pinball NS): a NativeActivity in C (no Java code: android:hasCode="false"). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="fr.pinballtc.app"
+    package="com.znidz.srpns"
     android:versionCode="23"
-    android:versionName="2.9">
+    android:versionName="2.9-srp1">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -12,7 +12,7 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
 
     <application
-        android:label="Pinball NS"
+        android:label="SRP NS"
         android:icon="@mipmap/ic_launcher"
         android:hasCode="false"
         android:allowBackup="false"
@@ -21,7 +21,7 @@
 
         <activity
             android:name="android.app.NativeActivity"
-            android:label="Pinball NS"
+            android:label="SRP NS"
             android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"

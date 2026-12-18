@@ -356,8 +356,8 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     int bad = pb_init(probe, data, size, a->rate);
     if (bad) {
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
-                 "This file is not a ROM Pinball NS knows (SHA-1 %.12s...). It needs Pokémon Pinball, US version (USA, "
-                 "Australia), or Pokémon Pinball Generations 1.6.", sha);
+                 "This file is not a ROM SRP NS knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
+                 "Pokémon Pinball, US version (USA, Australia), or Pokémon Pinball Generations 1.6.", sha);
         if (a->pb) ui_toast(&a->ui, patched ? "The patched ROM is not Pokémon Pinball Generations 1.6" : "This file is not the right ROM", 4);
     }
     pb_free(probe);
@@ -370,6 +370,15 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     free(patched);
     char p[600];
     game_path(a, gen, "rom.gbc", p, sizeof p);
+    {   /* Super Robot Pinball and Pokémon Pinball share the slot of the original: the other's saves are not for this game */
+        size_t on = 0;
+        uint8_t *old = file_exists(p) ? read_all(p, &on, 8u << 20) : NULL;
+        if (old && srp_rom_ok(old, on) != srp_rom_ok(copy, size)) {
+            const char *names[] = { "pinball.sav", "suspend.state", "quick.state" };
+            for (int i = 0; i < 3; i++) { char q[600]; game_path(a, gen, names[i], q, sizeof q); remove(q); }
+        }
+        free(old);
+    }
     write_all(p, copy, size);
     if (a->pb) app_suspend(a);                          /* the game played: kept to come back to */
     sram_flush_now(a);
@@ -381,7 +390,7 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     a->gen = gen;
     settings_save(a);
     if (!start_game(a, false)) return false;
-    ui_toast(&a->ui, gen ? "Pokémon Pinball Generations installed. Have fun!" : "ROM installed. Have fun!", 4);
+    ui_toast(&a->ui, gen ? "Pokémon Pinball Generations installed. Have fun!" : srp_rom_ok(copy, size) ? "Super Robot Pinball installed. Have fun!" : "ROM installed. Have fun!", 4);
     return true;
 }
 
@@ -403,8 +412,8 @@ static void switch_game(MobileApp *a)
     size_t n;
     uint8_t *d = a->installed[!a->gen] ? read_all(p, &n, 8u << 20) : NULL;
     if (!d) {
-        ui_toast(&a->ui, a->gen ? "Open the US ROM of Pokémon Pinball with Pinball NS to play it"
-                                : "Open the ROM of Pokémon Pinball Generations 1.6 (or its IPS patch) with Pinball NS to play it", 5);
+        ui_toast(&a->ui, a->gen ? "Open the US ROM of Pokémon Pinball with SRP NS to play it"
+                                : "Open the ROM of Pokémon Pinball Generations 1.6 (or its IPS patch) with SRP NS to play it", 5);
         return;
     }
     app_suspend(a);

@@ -188,6 +188,7 @@ static const char *MENU_CREDITS = "Made by Reinhard Sharapov 2026. Controls afte
 /* the copyright lines of the game's own copyright screen and the trademarks
  * ("Copyright" in words: the font of the menus has no room for a readable sign) */
 #define RIGHTS \
+    "Super Robot Pinball: Copyright 1999 Banpresto, Jupiter Corp. " \
     "Pokémon Pinball: Copyright 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. Copyright 1999 " \
     "HAL Laboratory, Inc., Jupiter Corp. Pokémon, Pokémon character names and Game Boy Color are " \
     "trademarks of Nintendo."
@@ -492,23 +493,23 @@ void ui_nd_state(const Ui *ui, NdState *st)
 
 #define HOW_TO_IMPORT \
     "Copy it to the phone, then in your file manager, tap it and choose \"Open with\" " \
-    "Pinball NS (or \"Share\" to Pinball NS).\n\n"
+    "SRP NS (or \"Share\" to SRP NS).\n\n"
 
 /* the explanation, with the platform's way to open a ROM (Ui.no_rom_how) */
 static const char *no_rom_msg(const Ui *ui)
 {
     static char buf[1024];
     snprintf(buf, sizeof buf, "%s%s%s",
-             "Pinball NS needs the ROM of your own Pokémon Pinball cartridge (US version, .gbc file). "
-             "It is not included. It also plays Pokémon Pinball Generations 1.6: open its ROM, or its IPS patch "
-             "once the US ROM is installed.\n\n",
+             "SRP NS needs the ROM of your own Super Robot Pinball cartridge (English patch, .gbc file). "
+             "It is not included. It also plays Pokémon Pinball (US version) and Pokémon Pinball Generations 1.6: "
+             "open its ROM, or its IPS patch once the US ROM is installed.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
              "The app keeps its own copy: you only have to do it once.\n\n"
-             "Made by Reinhard Sharapov 2026. " RIGHTS);
+             "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS);
     return buf;
 }
 
-#define NO_ROM_SUB "Pokémon Pinball, the whole table"
+#define NO_ROM_SUB "Super Robot Pinball, the whole table"
 
 /* the width the text may take: the screen less its side margins (the cut-out, the rounded
  * corners, and a little room) */
@@ -528,7 +529,7 @@ static float no_rom_layout(const Ui *ui, UiList *l, float px)
     float top = (float)ui->inset_t + ui->H * 0.04f;
     float cx = ui->W / 2.0f, w = no_rom_width(ui);
     float y = top;
-    y += push_para(l, cx, y, w, px * 2, COL_ACCENT, "Pinball NS");
+    y += push_para(l, cx, y, w, px * 2, COL_ACCENT, "SRP NS");
     y += FONT_CELL_H * px * 0.4f;
     y += push_para(l, cx, y, w, px, COL_DIM, NO_ROM_SUB);
     y += FONT_CELL_H * px;
@@ -545,7 +546,7 @@ static float no_rom_layout(const Ui *ui, UiList *l, float px)
 static bool no_rom_fits(const Ui *ui, float px)
 {
     float w = no_rom_width(ui);
-    if (text_w("Pinball NS", px * 2) > w || text_w(NO_ROM_SUB, px) > w) return false;   /* each on one line */
+    if (text_w("SRP NS", px * 2) > w || text_w(NO_ROM_SUB, px) > w) return false;   /* each on one line */
     return no_rom_layout(ui, NULL, px) <= ui->H - ui->inset_t - ui->inset_b - ui->H * 0.06f;
 }
 

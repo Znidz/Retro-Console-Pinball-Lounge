@@ -10,7 +10,7 @@ The game is played from your own ROM. Nothing of it is included here, and the RO
 - **Flippers and objects drawn wherever they are.** In the original they exist only while they are in the window. Here the ball, the flippers and the other objects are always drawn, so the flippers move even when the ball is at the top.
 - **Everything else is the game's own screen.** Menus, the end-of-ball bonus, the corridor bonus stage, results, the enemy screen and game over stay 160 × 144, exactly as the game draws them. The slot machine is shown on the table where the game puts it.
 - **The game itself is not changed.** The program is a Game Boy Color emulator; it reads the game's own tables and hooks two of its routines (the visibility test and the sprite writer). Physics, rules and timing are the original's.
-- **Pokémon Pinball still works.** Everything Pinball NS did is still there (see [README-Pinball-NS.md](README-Pinball-NS.md) for its documentation, controls and screens).
+- **Pokémon Pinball still works.** The phone app keeps one ROM in its main slot, so installing Super Robot Pinball replaces an installed Pokémon US ROM (Generations needs that US ROM). Everything else Pinball NS did is still there (see [README-Pinball-NS.md](README-Pinball-NS.md) for its documentation, controls and screens).
 
 ## What you need
 
@@ -18,12 +18,12 @@ The English patch of *Super Robot Pinball* (title `S.PINBALL`, code `BSUJ`, with
 
 ## Android
 
-The APK is built by GitHub from this repository:
+The app is called **SRP NS** (it installs next to Pinball NS, with its own saves). The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
 
 1. Open the **Actions** tab, choose **Android APK** and press **Run workflow** (pick the `super-robot-pinball` branch). Enable Actions first if GitHub asks.
-2. When the run is finished, open it and download the **PinballNS-apk** artifact. Unzip it to get `PinballNS.apk`.
+2. When the run is finished, open it and download the **SRP-NS-apk** artifact. Unzip it to get `SRP-NS.apk`.
 3. Install the APK on the phone (allow apps from unknown sources if asked).
-4. Open your Super Robot Pinball `.gbc` file with **Pinball NS** ("Open with" or "Share" in the file manager). The app keeps it from then on.
+4. Open your Super Robot Pinball `.gbc` file with **SRP NS** ("Open with" or "Share" in the file manager). The app keeps it from then on.
 
 Android 8.0 or later, 64-bit ARM.
 

@@ -1139,7 +1139,7 @@ static int handle_input(Activity *a, AInputEvent *ev)
  * as the pad does (left: DOWN, right: B, up: SELECT) for MOTION_HOLD seconds. Game thread. */
 static void sensors_init(Activity *a)
 {
-    ASensorManager *m = ASensorManager_getInstanceForPackage("fr.pinballtc.app");
+    ASensorManager *m = ASensorManager_getInstanceForPackage("com.znidz.srpns");
     if (!m) return;
     a->accel = ASensorManager_getDefaultSensor(m, ASENSOR_TYPE_ACCELEROMETER);
     if (a->accel) a->sensors = ASensorManager_createEventQueue(m, a->looper, LOOPER_ID_SENSOR, NULL, NULL);

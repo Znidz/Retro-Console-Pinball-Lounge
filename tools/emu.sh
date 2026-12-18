@@ -34,7 +34,7 @@ ROOT=$(win "$ROOT")
 SDK=${ANDROID_HOME:-$HOME/Android/Sdk}
 ADB="$SDK/platform-tools/adb"
 EMU="$SDK/emulator/emulator"
-PKG=fr.pinballtc.app
+PKG=com.znidz.srpns
 FILES=/sdcard/Android/data/$PKG/files
 export MSYS_NO_PATHCONV=1                  # Git Bash: keep /sdcard/... as it is
 # the adb server keeps the folder it was started in: start it outside the project

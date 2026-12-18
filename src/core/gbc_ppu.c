@@ -447,6 +447,7 @@ void gbc_ppu_update(GBC *g)
             render_bands(g, p->ly);
             p->mode = 0;
             p->next = p->line_start + LINE_CYCLES;
+            gbc_hdma_hblank(g);              /* HBlank VRAM DMA (Super Robot Pinball) */
             gbc_ppu_stat_check(g);
             break;
         case 0:

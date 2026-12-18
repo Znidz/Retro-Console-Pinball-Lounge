@@ -202,7 +202,8 @@ uint8_t gbc_io_read(GBC *g, uint16_t a)
         return ((s->io[0x40] & 0x80) && !g->fake_lcd_off) ? s->ppu.ly : 0;
     case 0x4D: return (uint8_t)(0x7E | (s->ds << 7) | (s->io[0x4D] & 1));
     case 0x4F: return 0xFE | s->vbk;
-    case 0x51: case 0x52: case 0x53: case 0x54: case 0x55: return 0xFF;
+    case 0x51: case 0x52: case 0x53: case 0x54: return 0xFF;      /* write-only */
+    case 0x55: return (uint8_t)(s->io[0x55] ^ 0xFF);              /* 0xFF idle (see hdma_block) */
     case 0x56: return (uint8_t)((s->io[0x56] & 0xC1) | 0x3E);   /* infrared: no light received */
     case 0x68: return s->bcps | 0x40;
     case 0x69: return s->page[s->cpu_page].bgpal[s->bcps & 0x3F];
@@ -215,6 +216,56 @@ uint8_t gbc_io_read(GBC *g, uint16_t a)
     default:
         return 0xFF;
     }
+}
+
+/* CGB VRAM DMA (FF51-FF55), used by Super Robot Pinball to load its table graphics (Pokemon
+ * Pinball never touches it). The registers keep their state in io[0x51..0x55], so the machine
+ * state (snapshots, the assembly interpreters' offsets) does not change: 0x51/0x52 source,
+ * 0x53/0x54 destination as the game wrote them (advanced as blocks are copied), and 0x55 the
+ * complement of what FF55 reads (so that 0, as in older snapshots, is idle: reads 0xFF; bit 7 set
+ * is an HBlank transfer running, which reads as (blocks left - 1) with bit 7 clear). A block is
+ * 16 bytes. The CPU is not stalled while a block is copied (the interpreters may keep the cycle
+ * count in a register). */
+void (*gbc_hdma_trace)(GBC *g, uint16_t src, uint16_t dst);   /* tools only: each block copied */
+
+static void hdma_block(GBC *g)
+{
+    GBCState *s = &g->s;
+    uint16_t src = (uint16_t)(((s->io[0x51] << 8) | s->io[0x52]) & 0xFFF0);
+    uint16_t dst = (uint16_t)(0x8000 | (((s->io[0x53] << 8) | s->io[0x54]) & 0x1FF0));
+    if (gbc_hdma_trace) gbc_hdma_trace(g, src, dst);
+    for (int i = 0; i < 16; i++) gbc_write(g, (uint16_t)(dst + i), gbc_read(g, (uint16_t)(src + i)));
+    src = (uint16_t)(src + 16);
+    dst = (uint16_t)(dst + 16);
+    s->io[0x51] = (uint8_t)(src >> 8);  s->io[0x52] = (uint8_t)src;
+    s->io[0x53] = (uint8_t)(dst >> 8);  s->io[0x54] = (uint8_t)dst;
+}
+
+static void hdma_start(GBC *g, uint8_t v)
+{
+    GBCState *s = &g->s;
+    bool running = (s->io[0x55] & 0x80) != 0;
+    if (!(v & 0x80)) {
+        if (running) {                           /* stop an HBlank transfer: FF55 then reads 0x80 | blocks left - 1 */
+            s->io[0x55] &= 0x7F;
+            return;
+        }
+        for (int n = (v & 0x7F) + 1; n > 0; n--) hdma_block(g);   /* general purpose: all at once */
+        s->io[0x55] = 0;                         /* FF55 reads 0xFF */
+        return;
+    }
+    /* HBlank: one block at each of the next HBlanks; FF55 reads (blocks - 1) with bit 7 clear */
+    s->io[0x55] = (uint8_t)(0x80 | (~v & 0x7F));
+}
+
+/* called by the PPU at the start of each HBlank of the visible lines (gbc_ppu.c) */
+void gbc_hdma_hblank(GBC *g)
+{
+    GBCState *s = &g->s;
+    if (!(s->io[0x55] & 0x80)) return;
+    hdma_block(g);
+    uint8_t left = (uint8_t)(~s->io[0x55] & 0x7F);              /* blocks left - 1, before this one */
+    s->io[0x55] = left ? (uint8_t)(0x80 | (~(left - 1) & 0x7F)) : 0;
 }
 
 void gbc_io_write(GBC *g, uint16_t a, uint8_t v)
@@ -264,6 +315,8 @@ void gbc_io_write(GBC *g, uint16_t a, uint8_t v)
     }
     case 0x4D: s->io[0x4D] = v & 1; break;
     case 0x4F: s->vbk = v & 1; break;
+    case 0x51: case 0x52: case 0x53: case 0x54: s->io[r] = v; break;
+    case 0x55: hdma_start(g, v); break;
     case 0x56: s->io[0x56] = v; break;
     case 0x68: s->bcps = v & 0xBF; break;
     case 0x69:

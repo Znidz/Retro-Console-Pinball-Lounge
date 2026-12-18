@@ -1,0 +1,214 @@
+/* srp.c - Super Robot Pinball: the whole table drawn from the game's work RAM map (see srp.h). */
+#include "srp.h"
+#include <string.h>
+
+void srp_viewport(const GBC *g, int *tx, int *ty)
+{
+    if (tx) *tx = g->s.io[0x43];
+    if (ty) *ty = (g->s.io[0x42] + 160) & 0xFF;
+}
+
+int srp_visible_sprites(const GBC *g, SrpSprite *out, int max)
+{
+    int tx, ty, n = 0;
+    srp_viewport(g, &tx, &ty);
+    const uint8_t *oam = g->s.page[0].oam;
+    for (int i = 0; i < 40 && n < max; i++) {
+        const uint8_t *o = &oam[i * 4];
+        if (o[0] == 0 || o[0] >= 160) continue;      /* off the 144 lines (y = line + 16) */
+        out[n].y = (int16_t)(o[0] - 16 + ty);
+        out[n].x = (int16_t)(o[1] - 8 + tx);
+        out[n].tile = o[2];
+        out[n].attr = o[3];
+        n++;
+    }
+    return n;
+}
+
+bool srp_on_table(const GBC *g)
+{
+    if (!(g->s.io[0x40] & 0x80)) return false;
+    const uint8_t *w = g->s.wram;
+    int camx = w[SRP_W_CAMX - 0xC000] | (w[SRP_W_CAMX - 0xC000 + 1] << 8);
+    int camy = w[SRP_W_CAMY - 0xC000] | (w[SRP_W_CAMY - 0xC000 + 1] << 8);
+    int tx, ty;
+    srp_viewport(g, &tx, &ty);
+    if (camx - tx > 8 || tx - camx > 8 || camy - ty > 8 || ty - camy > 8) return false;
+    int nz = 0;                                  /* a table in the map: most of its 26 x 50 tiles are not blank */
+    for (int r = 0; r < 50; r++)
+        for (int c = 0; c < 26; c++) nz += w[(2 << 12) + r * 32 + c] != 0;
+    return nz > 1000;
+}
+
+/* a routine of the game run in place by a hook, without time; false: it did not finish and the
+ * registers and the program counter are back as they were (the caller then lets the game run it) */
+static bool run_orig(GBC *g, uint16_t addr)
+{
+    GBCState *s = &g->s;
+    uint8_t a = s->a, f = s->f, b = s->b, c = s->c, d = s->d, e = s->e, h = s->h, l = s->l;
+    uint16_t sp = s->sp, pc = s->pc;
+    if (gbc_call_frozen(g, addr, true, 200000)) return true;
+    s->a = a; s->f = f; s->b = b; s->c = c; s->d = d; s->e = e; s->h = h; s->l = l;
+    s->sp = sp; s->pc = pc;
+    return false;
+}
+
+/* $2332: the visibility test. On the table the whole table is its window; in observe mode (tools) the
+ * game's own test runs and decides, and only the world position is noted */
+static bool hk_visible(GBC *g, void *u)
+{
+    Srp *srp = (Srp *)u;
+    GBCState *s = &g->s;
+    if (!srp->table) return false;
+    srp->calls++;
+    int x = s->b << 8 | s->c, y = s->d << 8 | s->e;
+    int hx = s->h, hy = s->l;
+    if (x >= 0x8000) x -= 0x10000;
+    if (y >= 0x8000) y -= 0x10000;
+    if (srp->observe) {
+        if (!run_orig(g, 0x2332)) return false;
+        srp->wvalid = !(s->f & 0x10);
+        srp->wx = x;
+        srp->wy = y;
+        gbc_ret(g);
+        return true;
+    }
+    if (x + hx < 0 || x - hx >= SRP_TABLE_W || y + hy < 0 || y - hy >= SRP_TABLE_H) {
+        s->b = s->c = 0xF0;                      /* as the game's own: not visible */
+        s->a = 0x40;
+        s->f = (uint8_t)((s->f & 0x80) | 0x10);  /* SCF: carry set, N and H clear */
+        srp->wvalid = false;
+    } else {
+        s->b = (uint8_t)x;
+        s->c = (uint8_t)y;
+        s->d = 0;
+        s->e = (uint8_t)y;
+        s->a = 0;
+        s->f = 0x80;                             /* as XOR A leaves it */
+        srp->wvalid = true;
+        srp->wx = x;
+        srp->wy = y;
+    }
+    gbc_ret(g);
+    return true;
+}
+
+/* $2226: the writer of the sprites of an object. Its output (screen coordinates: the position the
+ * test gave plus the offsets of the picture) is taken into the list of the runtime; the game's own
+ * list is left as it was, except in observe mode, where it is the game's */
+static bool hk_sprites(GBC *g, void *u)
+{
+    Srp *srp = (Srp *)u;
+    GBCState *s = &g->s;
+    if (!srp->table || !srp->wvalid) return false;
+    srp->wvalid = false;
+    uint8_t *w = s->wram;
+    uint8_t saved_idx = w[0xB71];
+    uint8_t saved_buf[0xA0];
+    memcpy(saved_buf, &w[0x100], sizeof saved_buf);
+    int start = srp->observe ? saved_idx : 0;
+    w[0xB71] = (uint8_t)start;
+    int bx = s->b, by = s->c;
+    if (!run_orig(g, 0x2226)) {
+        memcpy(&w[0x100], saved_buf, sizeof saved_buf);
+        w[0xB71] = saved_idx;
+        return false;
+    }
+    int end = w[0xB71];
+    for (int i = start / 4; i < end / 4 && i < 40 && srp->nspr < SRP_MAX_SPR; i++) {
+        const uint8_t *o = &w[0x100 + i * 4];
+        int dy = ((o[0] - by + 128) & 255) - 128;
+        int dx = ((o[1] - bx + 128) & 255) - 128;
+        SrpSprite *d = &srp->spr[srp->nspr++];
+        d->y = (int16_t)(srp->wy + dy - 16);
+        d->x = (int16_t)(srp->wx + dx - 8);
+        d->tile = o[2];
+        d->attr = o[3];
+    }
+    if (!srp->observe) {
+        memcpy(&w[0x100], saved_buf, sizeof saved_buf);
+        w[0xB71] = saved_idx;
+    }
+    gbc_ret(g);
+    return true;
+}
+
+void srp_init(Srp *srp, GBC *g)
+{
+    memset(srp, 0, sizeof *srp);
+    srp->g = g;
+    gbc_add_hook(g, -1, 0x2332, hk_visible, srp);
+    gbc_add_hook(g, -1, 0x2226, hk_sprites, srp);
+}
+
+void srp_run_frame(Srp *srp)
+{
+    GBC *g = srp->g;
+    srp->nspr = 0;
+    srp->calls = 0;
+    srp->wvalid = false;
+    gbc_run_frame(g);
+    if (srp->table && srp->calls > 0) {          /* the game drew its objects in this frame */
+        memcpy(srp->last, srp->pend, sizeof(SrpSprite) * (size_t)srp->npend);
+        srp->nlast = srp->npend;
+        memcpy(srp->pend, srp->spr, sizeof(SrpSprite) * (size_t)srp->nspr);
+        srp->npend = srp->nspr;
+    }
+    bool t = srp_on_table(g);
+    if (g->s.io[0x40] & 0x80) {
+        if (t != srp->table) srp->nlast = srp->npend = 0;
+        srp->table = t;
+    }
+}
+
+/* the table is drawn in windows of 144 lines (a screen's worth), each through the renderer of the
+ * core on the scratch page: the map rows of the window are copied to its video map, the sprites
+ * that touch it to its OAM */
+void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, int nspr)
+{
+    GBCState *s = &g->s;
+    GBCPage *src = &s->page[0], *dst = &s->page[1];
+    uint8_t io40 = s->io[0x40], io42 = s->io[0x42], io43 = s->io[0x43];
+    int wins[3] = { 0, 144, SRP_TABLE_H - 144 };
+
+    /* tiles and palettes of the game; the maps and the OAM are ours */
+    memcpy(dst->vram[0], src->vram[0], 0x1800);
+    memcpy(dst->vram[1], src->vram[1], 0x1800);
+    memcpy(dst->bgpal, src->bgpal, sizeof dst->bgpal);
+    memcpy(dst->obpal, src->obpal, sizeof dst->obpal);
+
+    /* BG and sprites on, window off, the map at $9800, the game's tile data and sprite size */
+    s->io[0x40] = (uint8_t)((io40 | 0x83) & ~0x28);
+    s->io[0x43] = 0;
+
+    for (int w = 0; w < 3; w++) {
+        int y0 = wins[w];
+        int r0 = y0 >> 3;
+        if (r0 > SRP_MAP_ROWS - 32) r0 = SRP_MAP_ROWS - 32;
+        for (int r = 0; r < 32; r++) {
+            memcpy(&dst->vram[0][0x1800 + r * 32], &s->wram[(2 << 12) + (r0 + r) * 32], 32);
+            memcpy(&dst->vram[1][0x1800 + r * 32], &s->wram[(3 << 12) + (r0 + r) * 32], 32);
+        }
+        int h = (s->io[0x40] & 4) ? 16 : 8;
+        memset(dst->oam, 0, sizeof dst->oam);
+        int k = 0;
+        for (int i = 0; i < nspr && k < 40; i++) {
+            int sy = spr[i].y - y0, sx = spr[i].x;
+            if (sy + h <= 0 || sy >= 144 || sx + 8 <= 0 || sx >= SRP_TABLE_W) continue;
+            uint8_t *o = &dst->oam[k++ * 4];
+            o[0] = (uint8_t)(sy + 16);
+            o[1] = (uint8_t)(sx + 8);
+            o[2] = spr[i].tile;
+            o[3] = spr[i].attr;
+        }
+        s->io[0x42] = (uint8_t)(y0 - r0 * 8);
+        for (int ly = 0; ly < 144; ly++) {
+            int row = y0 + ly;
+            if (row >= SRP_TABLE_H || (w == 1 && row >= wins[2]) ) continue;
+            gbc_render_band_line(g, 1, ly, &out[(size_t)row * stride], SRP_TABLE_W, 0, 0);
+        }
+    }
+    s->io[0x40] = io40;
+    s->io[0x42] = io42;
+    s->io[0x43] = io43;
+}

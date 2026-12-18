@@ -1,0 +1,78 @@
+/*
+ * srp.h - Super Robot Pinball (Game Boy Color, Banpresto / Jupiter 1999): the whole table on one screen.
+ *
+ * The game keeps its table as one tile map in work RAM: bank 2 holds the tile numbers and bank 3
+ * the attributes, 32 tiles per row, and the table is its first 50 rows (26 tiles wide, 208 x 400
+ * pixels). The screen is a 160 x 144 window onto it: the game copies the rows that come in view into
+ * the video memory as the camera moves (HDMA), and draws the objects (the ball, the flippers, ...)
+ * as sprites only when the visibility test at $2332 says they are in the window. The camera is
+ * (wCamX, wCamY) = ($C50F, $C511), 16 bits each, in table pixels: the scroll registers are
+ * SCX = camX, SCY = (camY - 160) mod 256 (as measured against the real screen: tools/srpmatch).
+ *
+ * This module draws the whole table from that map, with a list of sprites in table coordinates.
+ */
+#ifndef SRP_H
+#define SRP_H
+
+#include "../core/gbc.h"
+
+#define SRP_TABLE_W   208
+#define SRP_TABLE_H   400
+#define SRP_MAP_ROWS  128       /* rows of the map in work RAM (the table is the first 50) */
+#define SRP_MAP_TILES 0x2000    /* bank 2 (tile numbers) at wram[2 << 12], bank 3 (attributes) at wram[3 << 12] */
+
+#define SRP_W_CAMX    0xC50F    /* 16 bits */
+#define SRP_W_CAMY    0xC511    /* 16 bits */
+#define SRP_OAM_BUF   0xC100    /* the game's sprite list ($A0 bytes), copied to the OAM at each VBlank */
+
+typedef struct {
+    int16_t x, y;               /* top-left of the sprite in table pixels */
+    uint8_t tile, attr;         /* OAM bytes 2 and 3 */
+} SrpSprite;
+
+/* ----- the runtime: the game's own drawing of objects, seen through the whole table -----
+ *
+ * The game builds its sprite list with two routines in bank 0: the visibility test `$2332` (BC, DE:
+ * world x, y; H, L: margins; carry set: outside the 160 x 144 window; else B, C: the screen position)
+ * and the writer `$2226` (BC: the screen position; HL, D, A: the picture; it appends sprites to the
+ * list at $C100, the index at $CB71). Objects outside the window are not drawn at all (the flippers
+ * while the ball is at the top). With the runtime on a table, the test takes the whole table for its
+ * window (the position it returns is the world position's low bytes) and the writer's output is taken
+ * out of the list and kept in table coordinates, the game's own list left as it was. */
+#define SRP_MAX_SPR 96
+
+typedef struct {
+    GBC *g;
+    bool table;                  /* the screen shows the table (decided at the end of each frame) */
+    bool observe;                /* tools: the game's own visibility test and sprite list stay in charge; the
+                                  * runtime only notes the world positions (the game plays exactly as without it) */
+    int calls;                   /* visibility tests in the frame being run */
+    bool wvalid;                 /* the last test passed and its sprites are not written yet */
+    int wx, wy;                  /* its world position */
+    SrpSprite spr[SRP_MAX_SPR];  /* the frame being run */
+    int nspr;
+    SrpSprite pend[SRP_MAX_SPR]; /* the objects drawn in the last frame in which the game drew them */
+    int npend;
+    SrpSprite last[SRP_MAX_SPR]; /* the frame before that one: what goes with the picture of the screen, which the game
+                                  * shows with its list of objects one frame late (the OAM is copied at the VBlank) */
+    int nlast;
+} Srp;
+
+void srp_init(Srp *srp, GBC *g);               /* installs the hooks (once per machine) */
+void srp_run_frame(Srp *srp);                  /* gbc_run_frame, then what the frame drew */
+bool srp_on_table(const GBC *g);               /* the screen shows the table: its map, scroll and camera agree */
+
+/* Draws the table (SRP_TABLE_W x SRP_TABLE_H, 0x00RRGGBB, row stride `stride` pixels) from the work RAM
+ * map and the video memory of page 0 (tiles, palettes), with the sprites `spr` over it (OBJ-to-BG
+ * priority as the game's attributes say). Uses video page 1 as scratch; the game's state is not
+ * changed. */
+void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, int nspr);
+
+/* The sprites of the game's own list (the OAM of page 0 as the real screen shows them), as table
+ * sprites: their screen position plus the scroll the screen had. Returns how many. */
+int srp_visible_sprites(const GBC *g, SrpSprite *out, int max);
+
+/* The part of the table the screen shows (tx, ty in table pixels) from the scroll registers. */
+void srp_viewport(const GBC *g, int *tx, int *ty);
+
+#endif

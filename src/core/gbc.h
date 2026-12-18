@@ -329,6 +329,7 @@ void     gbc_step(GBC *g);                          /* one instruction (the refe
  * below zero (GBC_EXEC_BUDGET). The engine is g->engine. */
 int      gbc_exec(GBC *g, int mode, uint16_t stop_pc, uint16_t stop_sp, int64_t *budget, uint64_t start);
 extern int gbc_default_engine;                      /* engine of the machines made by gbc_init */
+extern void (*gbc_hdma_trace)(GBC *g, uint16_t src, uint16_t dst);   /* tools only: each 16-byte VRAM DMA block */
 uint8_t  gbc_read(GBC *g, uint16_t addr);           /* no timing side effects */
 void     gbc_write(GBC *g, uint16_t addr, uint8_t v);/* no timing side effects */
 /* gbc_call*: run a subroutine until it returns. They return false if it did not return
@@ -368,6 +369,7 @@ void    gbc_asm_op(GBC *g, int op);
 bool    gbc_run_hooks(GBC *g);
 uint8_t gbc_io_read(GBC *g, uint16_t addr);
 void    gbc_io_write(GBC *g, uint16_t addr, uint8_t v);
+void    gbc_hdma_hblank(GBC *g);        /* CGB VRAM DMA: one block at an HBlank (gbc.c) */
 void    gbc_ppu_reset(GBC *g);
 void    gbc_ppu_update(GBC *g);
 void    gbc_ppu_lcdc_write(GBC *g, uint8_t v);

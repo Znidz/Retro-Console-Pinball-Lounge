@@ -217,6 +217,16 @@ void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, i
     /* tiles and palettes of the game; the maps and the OAM are ours */
     memcpy(dst->vram[0], src->vram[0], 0x1800);
     memcpy(dst->vram[1], src->vram[1], 0x1800);
+    {   /* The English patch's ROM has no tile under the pivot ring of the resting flippers (tile $1D of the sprite
+         * tiles is blank where the original has the lower rim of the ring and the start of the green stripe, which
+         * left a gap between them). It is drawn again from the edges of its neighbours: the ring's tile above it
+         * ($1C, recognised by its pixels) and the blade tile next to it ($1F). Only when the tile is blank. */
+        static const uint8_t ring[16] = { 0x00, 0x00, 0x3E, 0x3E, 0x5F, 0x61, 0xBF, 0xD8, 0xB7, 0xEC, 0xA7, 0xFC, 0x9F, 0xF8, 0x83, 0xFC };
+        static const uint8_t lower[16] = { 0x40, 0x7F, 0x20, 0x3F, 0x10, 0x1F, 0x0F, 0x0F, 0, 0, 0, 0, 0, 0, 0, 0 };
+        uint8_t *t = dst->vram[0];
+        static const uint8_t zero[16] = { 0 };
+        if (!memcmp(&t[0x1C0], ring, 16) && !memcmp(&t[0x1D0], zero, 16)) memcpy(&t[0x1D0], lower, 16);
+    }
     memcpy(dst->bgpal, src->bgpal, sizeof dst->bgpal);
     memcpy(dst->obpal, src->obpal, sizeof dst->obpal);
 

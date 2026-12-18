@@ -82,4 +82,4 @@ Aim: one SDL2 front-end for every PortMaster device; the R36S is only the first 
 2. SDL2 front-end, resolution-agnostic, tested on Linux desktop at several window sizes
    (480x320, 640x480, 720x720, 1280x720).
 3. PortMaster packaging, then hardware test (needs a device).
-4. Devil Crush MD: look at the ROM and a candidate core first; decide after.
+4. Devil Crush MD: PARKED by the user (2026-12-18). Wanted eventually, using an existing Mega Drive emulator core. Look at the ROM and a candidate core (and its licence) when picked up again.

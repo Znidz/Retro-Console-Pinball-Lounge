@@ -63,6 +63,19 @@ Choose the ROM in the window shown at the start, drop it onto the window, or giv
 
 Gamepads: Xbox (XInput), PlayStation, Switch Pro and most USB and Bluetooth gamepads on Windows; every gamepad the kernel knows on Linux (with rumble); MFi, Xbox, PlayStation and Switch Pro gamepads on macOS. The display stays on during a game played with a gamepad.
 
+## Super Robot Pinball (experimental)
+
+The English patch of *Super Robot Pinball* (Game Boy Color, Banpresto 1999; title `S.PINBALL`, code `BSUJ`) is
+recognised from its header, so it is opened the same way as the Pokemon ROMs. On the table the whole table is shown on
+one tall screen (208 x 410 pixels, the game's status bar under it) instead of a 160 x 144 window that scrolls; the
+flippers and the other objects are drawn wherever they are on the table. Menus, the end-of-ball bonus, the
+corridor bonus stage, results and the enemy screen are the game's own 160 x 144 screen.
+
+- Flippers: LEFT and A (the game's own buttons); UP bumps the table.
+- The ROM is not part of this project and must not be published with it.
+- How it works is in `src/game/srp.h`; `tools/srpplay`, `tools/srpscan` and `tools/srptall` run it without a screen.
+- Not done: the cartridge save, key configuration and the other tables' details have not been tested.
+
 ## Building
 
 All the code is in C (C99/C11).

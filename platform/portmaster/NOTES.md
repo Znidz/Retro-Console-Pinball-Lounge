@@ -83,3 +83,17 @@ Aim: one SDL2 front-end for every PortMaster device; the R36S is only the first 
    (480x320, 640x480, 720x720, 1280x720).
 3. PortMaster packaging, then hardware test (needs a device).
 4. Devil Crush MD: PARKED by the user (2026-12-18). Wanted eventually, using an existing Mega Drive emulator core. Look at the ROM and a candidate core (and its licence) when picked up again.
+
+## What was learnt about Super Robot Pinball (for the build)
+- The table is a tile map in work RAM (bank 2 tiles, bank 3 attributes, 32 per row, first 50 rows = 208 x 400).
+- Video memory holds a ring of 32 map rows; table row r is at (r - k) mod 32 and k is NOT constant (20 normally,
+  19 or 1 after a pan, and SCY wraps at 256). So the table position of the screen is camera Y (`$C511`) matched
+  to SCY + 8j, confirmed by the rows themselves (`view_find` in srp.c). Camera X = SCX.
+- `$CBAD` is 0 on the table and $FF on the corridor bonus stage, which reuses the same map buffer.
+- The slot (and fades) are drawn with scroll changes in mid-screen: lines of the real screen that differ much
+  from the table are copied into the picture (`SRP_PATCH_PIXELS`).
+- Objects: the visibility test `$2332` and sprite writer `$2226` are hooked; with the table on, the whole table is
+  the window, so the flippers are always drawn. The real OAM lags the game's list by one frame.
+- HDMA (FF51-FF55) had to be added to the core: this game loads graphics with it.
+- Checks: `tools/srpscan` (table against the real screen on long random runs), `tools/srpplay` (pictures via
+  the pb_* API, snapshot round trip), sanitizer builds clean on 30000 frames.

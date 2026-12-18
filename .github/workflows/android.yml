@@ -1,0 +1,24 @@
+# Builds the Android APK (arm64) on GitHub's Ubuntu runners, which have the Android SDK and NDK installed.
+# Run it from the Actions tab (Run workflow) or by pushing. The APK is under "Artifacts" of the run.
+# The APK does not contain any ROM: open your own .gbc file with the app once it is installed.
+name: Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [ super-robot-pinball, main, master ]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools for the icons
+        run: make build/ndicon
+      - name: Build the APK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          sh platform/android/build_apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PinballNS-apk
+          path: build/PinballNS.apk

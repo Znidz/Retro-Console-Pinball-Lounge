@@ -16,6 +16,9 @@
 
 /* A file to write, handed to the writer thread of the platform (app_io_run): the storage can
  * take tens of milliseconds (fsync), which the game thread must never wait for. */
+/* the games of the app, each with its own ROM and saves */
+enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2, APP_GAMES };
+
 typedef struct {
     _Atomic int state;              /* 0: free, 1: waiting for the writer */
     bool failed;                    /* the last write failed (it is done again) */
@@ -28,8 +31,9 @@ typedef struct {
     Pinball *pb;                    /* NULL until a valid ROM is known */
     uint8_t *rom;
     size_t rom_size;
-    bool gen;                       /* the game played: Pokemon Pinball Generations (else the original) */
-    bool installed[2];              /* the ROMs installed: the original, Generations */
+    int game;                       /* the game played: APP_GAME_* */
+    bool gen;                       /* game == APP_GAME_GENERATIONS (kept for the tools) */
+    bool installed[APP_GAMES];      /* the ROMs installed, by APP_GAME_* */
     Ui ui;
     char dir[512];                  /* private storage of the app */
     uint32_t rate;

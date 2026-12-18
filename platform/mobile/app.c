@@ -27,9 +27,11 @@ static void path_of(const MobileApp *a, const char *name, char *out, size_t n)
 }
 
 /* the files of a game: those of Generations begin with "gen_" */
-static void game_path(const MobileApp *a, bool gen, const char *name, char *out, size_t n)
+/* the files of each game: the original's have no prefix (its saves stay where they were) */
+static void game_path(const MobileApp *a, int game, const char *name, char *out, size_t n)
 {
-    snprintf(out, n, "%s/%s%s", a->dir, gen ? "gen_" : "", name);
+    static const char *const prefix[APP_GAMES] = { "", "gen_", "srp_" };
+    snprintf(out, n, "%s/%s%s", a->dir, prefix[game], name);
 }
 
 static bool file_exists(const char *path)
@@ -125,7 +127,7 @@ static void settings_load(MobileApp *a)
     const char *t = strstr(buf, "screen=");
     if (t && t[7] >= '0' && t[7] < '0' + UI_TOUCHES) a->ui.touch_mode = t[7] - '0';
     else if (strstr(buf, "touch=0")) a->ui.touch_mode = UI_TOUCH_OFF;
-    if (strstr(buf, "game=1")) a->gen = true;
+    { const char *g = strstr(buf, "game="); if (g && g[5] >= '0' && g[5] < '0' + APP_GAMES) a->game = g[5] - '0'; }
     if (strstr(buf, "controls=1")) a->ui.hide_controls = true;
     const char *f = strstr(buf, "filter=");
     if (f && f[7] >= '0' && f[7] < '0' + UI_FILTERS) a->ui.filter = f[7] - '0';
@@ -141,7 +143,7 @@ static void settings_save(MobileApp *a)
     path_of(a, "settings.txt", p, sizeof p);
     int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
-                     a->ui.filter, a->ui.colors, a->gen ? 1 : 0, a->ui.table, a->ui.hide_controls ? 1 : 0);
+                     a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.hide_controls ? 1 : 0);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
         write_later(a, 1, p, buf, (size_t)n);
@@ -154,7 +156,7 @@ static void sram_load(MobileApp *a)
 {
     app_io_wait(a);                                     /* a save being written: the new one */
     char p[600];
-    game_path(a, a->gen, "pinball.sav", p, sizeof p);
+    game_path(a, a->game, "pinball.sav", p, sizeof p);
     size_t n;
     uint8_t *d = read_all(p, &n, 0x8000);
     if (d) { pb_load_sram(a->pb, d, n); free(d); }
@@ -172,7 +174,7 @@ static void sram_flush(MobileApp *a)
     if (a->io[0].failed) { a->io[0].failed = false; a->sav_last_size = 0; }   /* written again */
     if (n == a->sav_last_size && memcmp(s, a->sav_last, n) == 0) return;
     char p[600];
-    game_path(a, a->gen, "pinball.sav", p, sizeof p);
+    game_path(a, a->game, "pinball.sav", p, sizeof p);
     if (write_later(a, 0, p, s, n)) { memcpy(a->sav_last, s, n); a->sav_last_size = n; }
 }
 
@@ -195,7 +197,7 @@ static bool state_save(MobileApp *a, const char *name)
     if (!buf) return false;
     pb_snapshot_save(a->pb, buf);
     char p[600];
-    game_path(a, a->gen, name, p, sizeof p);
+    game_path(a, a->game, name, p, sizeof p);
     bool ok = write_all(p, buf, n);
     free(buf);
     return ok;
@@ -205,7 +207,7 @@ static bool state_load(MobileApp *a, const char *name)
 {
     if (!a->pb) return false;
     char p[600];
-    game_path(a, a->gen, name, p, sizeof p);
+    game_path(a, a->game, name, p, sizeof p);
     size_t n;
     uint8_t *d = read_all(p, &n, 64u << 20);
     if (!d) return false;
@@ -215,6 +217,14 @@ static bool state_load(MobileApp *a, const char *name)
 }
 
 /* ------------------------------------------------------------------ the game */
+
+/* what the picker and the menu know of the games installed */
+static void sync_picker(MobileApp *a)
+{
+    int n = 0;
+    for (int g = 0; g < APP_GAMES; g++) { a->ui.picker_installed[g] = a->installed[g]; n += a->installed[g]; }
+    a->ui.other_game = n > 0;
+}
 
 /* start the game with the ROM in a->rom (already checked) */
 static bool start_game(MobileApp *a, bool resume)
@@ -244,16 +254,21 @@ static bool start_game(MobileApp *a, bool resume)
          * load it again (the cartridge save is kept). It is written again at the next suspend. */
         state_load(a, "suspend.state");
         char p[600];
-        game_path(a, a->gen, "suspend.state", p, sizeof p);
+        game_path(a, a->game, "suspend.state", p, sizeof p);
         remove(p);
     }
     a->ui.no_rom = false;
+    a->gen = a->game == APP_GAME_GENERATIONS;
     a->ui.game_gen = a->gen;
-    a->ui.other_game = a->installed[!a->gen];
+    a->ui.picker = false;
+    a->ui.picker_current = a->game;
+    sync_picker(a);
     a->ui.no_rom_detail[0] = 0;
     atomic_store_explicit(&a->ring_flush, true, memory_order_release);   /* old samples: dropped by the audio thread */
     return true;
 }
+
+static void pick_game(MobileApp *a, int game);
 
 int app_init(MobileApp *a, const char *dir, uint32_t rate)
 {
@@ -265,15 +280,21 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     settings_load(a);
     a->ui.no_rom = true;
     char p[600];
-    for (int g = 0; g < 2; g++) { game_path(a, g == 1, "rom.gbc", p, sizeof p); a->installed[g] = file_exists(p); }
-    if (!a->installed[a->gen] && a->installed[!a->gen]) a->gen = !a->gen;   /* the one there is */
-    game_path(a, a->gen, "rom.gbc", p, sizeof p);
-    size_t n;
-    uint8_t *d = read_all(p, &n, 8u << 20);
-    if (d) {
-        a->rom = d;
-        a->rom_size = n;
-        if (!start_game(a, true)) { free(a->rom); a->rom = NULL; a->rom_size = 0; }
+    int count = 0, only = 0;
+    for (int g = 0; g < APP_GAMES; g++) {
+        game_path(a, g, "rom.gbc", p, sizeof p);
+        a->installed[g] = file_exists(p);
+        if (a->installed[g]) { count++; only = g; }
+    }
+    a->gen = a->game == APP_GAME_GENERATIONS;
+    a->ui.picker_current = a->installed[a->game] ? a->game : -1;
+    sync_picker(a);
+    if (count == 1) {                                   /* one game only: nothing to choose */
+        pick_game(a, only);
+    } else if (count > 1) {                             /* the picker, at the start */
+        a->ui.no_rom = false;
+        a->ui.picker = true;
+        a->ui.picker_hot = -1;
     }
     return 0;
 }
@@ -332,7 +353,7 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
         char p[600];
         game_path(a, false, "rom.gbc", p, sizeof p);
         size_t n;
-        uint8_t *us = a->installed[0] ? read_all(p, &n, 8u << 20) : NULL;
+        uint8_t *us = a->installed[APP_GAME_POKEMON] ? read_all(p, &n, 8u << 20) : NULL;
         if (!us) {
             ui_toast(&a->ui, "Install the US ROM of Pokémon Pinball first, then open the patch again", 5);
             return false;
@@ -346,7 +367,8 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     pb_sha1_hex(data, size, sha);
     const PbRom *rom = pb_rom_profile(sha);
     bool gen = rom && rom->id == PB_ROM_GENERATIONS;
-    if (rom && a->rom && gen == a->gen && a->rom_size == size && memcmp(a->rom, data, size) == 0) {
+    int game = gen ? APP_GAME_GENERATIONS : srp_rom_ok(data, size) ? APP_GAME_SRP : APP_GAME_POKEMON;
+    if (a->rom && a->pb && game == a->game && a->rom_size == size && memcmp(a->rom, data, size) == 0) {
         ui_toast(&a->ui, "This ROM is already installed", 3);
         free(patched);
         return true;
@@ -369,16 +391,7 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     memcpy(copy, data, size);
     free(patched);
     char p[600];
-    game_path(a, gen, "rom.gbc", p, sizeof p);
-    {   /* Super Robot Pinball and Pokémon Pinball share the slot of the original: the other's saves are not for this game */
-        size_t on = 0;
-        uint8_t *old = file_exists(p) ? read_all(p, &on, 8u << 20) : NULL;
-        if (old && srp_rom_ok(old, on) != srp_rom_ok(copy, size)) {
-            const char *names[] = { "pinball.sav", "suspend.state", "quick.state" };
-            for (int i = 0; i < 3; i++) { char q[600]; game_path(a, gen, names[i], q, sizeof q); remove(q); }
-        }
-        free(old);
-    }
+    game_path(a, game, "rom.gbc", p, sizeof p);
     write_all(p, copy, size);
     if (a->pb) app_suspend(a);                          /* the game played: kept to come back to */
     sram_flush_now(a);
@@ -386,45 +399,57 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     free(a->rom);
     a->rom = copy;
     a->rom_size = size;
-    a->installed[gen] = true;
+    a->installed[game] = true;
+    a->game = game;
     a->gen = gen;
     settings_save(a);
     if (!start_game(a, false)) return false;
-    ui_toast(&a->ui, gen ? "Pokémon Pinball Generations installed. Have fun!" : srp_rom_ok(copy, size) ? "Super Robot Pinball installed. Have fun!" : "ROM installed. Have fun!", 4);
+    ui_toast(&a->ui, gen ? "Pokémon Pinball Generations installed. Have fun!" : game == APP_GAME_SRP ? "Super Robot Pinball installed. Have fun!" : "ROM installed. Have fun!", 4);
     return true;
 }
 
 bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
 {
-    if (size >= 5 && !memcmp(data, "PATCH", 5)) return a->installed[PB_ROM_GENERATIONS];
+    if (size >= 5 && !memcmp(data, "PATCH", 5)) return a->installed[APP_GAME_GENERATIONS];
     char sha[41];
     pb_sha1_hex(data, size, sha);
     const PbRom *rom = pb_rom_profile(sha);
-    return rom && a->installed[rom->id];
+    if (!rom && srp_rom_ok(data, size)) return a->installed[APP_GAME_SRP];
+    return rom && a->installed[rom->id == PB_ROM_GENERATIONS ? APP_GAME_GENERATIONS : APP_GAME_POKEMON];
 }
 
-/* the other game installed: the one played is suspended (it is found again as it was), the other
- * one resumed */
-static void switch_game(MobileApp *a)
+/* the game chosen on the picker: the one played is suspended (it is found again as it was), the
+ * chosen one resumed */
+static void pick_game(MobileApp *a, int game)
 {
+    static const char *const NAME[APP_GAMES] = { "Pokémon Pinball", "Pokémon Pinball Generations", "Super Robot Pinball" };
     char p[600];
-    game_path(a, !a->gen, "rom.gbc", p, sizeof p);
+    game_path(a, game, "rom.gbc", p, sizeof p);
     size_t n;
-    uint8_t *d = a->installed[!a->gen] ? read_all(p, &n, 8u << 20) : NULL;
-    if (!d) {
-        ui_toast(&a->ui, a->gen ? "Open the US ROM of Pokémon Pinball with SRP NS to play it"
-                                : "Open the ROM of Pokémon Pinball Generations 1.6 (or its IPS patch) with SRP NS to play it", 5);
-        return;
-    }
-    app_suspend(a);
+    uint8_t *d = a->installed[game] ? read_all(p, &n, 8u << 20) : NULL;
+    if (!d) { ui_toast(&a->ui, "That game is not installed: open its ROM with SRP NS", 4); return; }
+    if (a->pb) app_suspend(a);
     if (a->pb) { pb_free(a->pb); free(a->pb); a->pb = NULL; }
     free(a->rom);
     a->rom = d;
     a->rom_size = n;
-    a->gen = !a->gen;
+    a->game = game;
+    a->gen = game == APP_GAME_GENERATIONS;
     settings_save(a);
     ui_open_menu(&a->ui, false);
-    if (start_game(a, true)) ui_toast(&a->ui, a->gen ? "Pokémon Pinball Generations" : "Pokémon Pinball", 2);
+    if (start_game(a, true)) ui_toast(&a->ui, NAME[game], 2);
+}
+
+/* back to the picker (the menu entry CHANGE GAME): the game played is suspended */
+static void open_picker(MobileApp *a)
+{
+    if (a->pb) { app_suspend(a); pb_free(a->pb); free(a->pb); a->pb = NULL; }
+    ui_open_menu(&a->ui, false);
+    sync_picker(a);
+    a->ui.picker_current = a->game;
+    a->ui.picker_hot = -1;
+    a->ui.picker = true;
+    a->ui.no_rom = false;
 }
 
 bool app_has_game(const MobileApp *a) { return a->pb != NULL; }
@@ -444,6 +469,7 @@ void app_set_insets(MobileApp *a, int top, int bottom, int left, int right, int 
 
 void app_back(MobileApp *a)
 {
+    if (a->ui.picker) return;                           /* the picker: no menu there */
     if (a->ui.menu_open && a->ui.about_open) { a->ui.about_open = false; a->ui.about_page = 0; return; }   /* ABOUT: the menu again */
     ui_open_menu(&a->ui, !a->ui.menu_open);
     if (a->ui.menu_open) a->ui.menu_sel = 0;          /* keys: the first entry is selected */
@@ -594,6 +620,10 @@ void app_update(MobileApp *a, double now)
     a->now = now;
     a->ui.now = now;
     int act = ui_take_action(&a->ui);
+    if (act >= UI_ACT_PICK_GAME && act < UI_ACT_PICK_GAME + APP_GAMES) {
+        pick_game(a, act - UI_ACT_PICK_GAME);
+        act = UI_ACT_NONE;
+    }
     switch (act) {
     case UI_ACT_OPEN_MENU: ui_open_menu(&a->ui, true); break;
     case UI_ACT_RESUME: ui_open_menu(&a->ui, false); break;
@@ -634,7 +664,7 @@ void app_update(MobileApp *a, double now)
         settings_save(a);
         break;
     case UI_ACT_NEXT_GAME:
-        switch_game(a);
+        open_picker(a);
         break;
     case UI_ACT_NEXT_COLORS:
         a->ui.colors = (a->ui.colors + 1) % UI_COLORSETS;
@@ -650,7 +680,7 @@ void app_update(MobileApp *a, double now)
         if (a->rom) {
             sram_flush_now(a);
             char p[600];
-            game_path(a, a->gen, "suspend.state", p, sizeof p);
+            game_path(a, a->game, "suspend.state", p, sizeof p);
             remove(p);
             start_game(a, false);
             ui_toast(&a->ui, "Game restarted", 2);

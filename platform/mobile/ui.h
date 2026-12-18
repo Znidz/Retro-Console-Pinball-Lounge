@@ -42,8 +42,10 @@ typedef struct {
 enum {
     UI_ACT_NONE = 0, UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION,
     UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
-    UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS
+    UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS,
+    UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
 };
+#define UI_PICK_GAMES 3
 
 #define UI_MENU_ITEMS 14
 #define UI_ABOUT_PAGES 3
@@ -118,6 +120,11 @@ typedef struct {
     /* messages */
     char toast[160];
     double toast_until, now;
+    /* the game picker (start, and the menu entry GAME): the games, the ones installed tappable */
+    bool picker;
+    bool picker_installed[UI_PICK_GAMES];
+    int picker_current;             /* the game played last, or -1 */
+    int picker_hot;
     /* no game yet: explanation screen */
     bool no_rom;
     char no_rom_detail[256];

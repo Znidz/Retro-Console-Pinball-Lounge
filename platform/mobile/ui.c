@@ -149,7 +149,7 @@ static const char *menu_label(const Ui *ui, int i)
     case 7: return ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
     case 8: return ui->filter == UI_FILTER_DOT ? "SCREEN FILTER : DOT" : ui->filter == UI_FILTER_LCD ? "SCREEN FILTER : LCD" : "SCREEN FILTER : NONE";
     case 9: return ui->colors == UI_COLORS_BW ? "COLORS : BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "COLORS : GAME BOY GREEN" : "COLORS : ORIGINAL";
-    case 10: return ui->game_gen ? "GAME : GENERATIONS" : "GAME : POKéMON PINBALL";
+    case 10: return "CHANGE GAME";
     case 11: return "RESTART THE GAME";
     case 12: return "ABOUT";
     default: return "QUIT";
@@ -291,7 +291,7 @@ static uint8_t play_zone(const Ui *ui, float x, float y, int *key, uint8_t *dirs
 static uint8_t control_at(Ui *ui, float x, float y, bool play, int *key)
 {
     *key = -1;
-    if (ui->no_rom) return 0;
+    if (ui->no_rom || ui->picker) return 0;
     if (play) {
         uint8_t dirs;
         return play_zone(ui, x, y, key, &dirs);
@@ -323,8 +323,89 @@ static int menu_hit(Ui *ui, float x, float y, bool *in)
     return nd_menu_hit(&ui->nd, &st, x, y, in);
 }
 
+/* ------------------------------------------------------------------ the game picker */
+
+static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKéMON PINBALL", "POKéMON PINBALL GENERATIONS", "SUPER ROBOT PINBALL" };
+static const char *const PICK_NAME_SHORT[UI_PICK_GAMES] = { "POKéMON PINBALL", "PKMN PINBALL GENERATIONS", "SUPER ROBOT PINBALL" };
+
+/* the button of game i: x, y, w, h (the same for the drawing and the touches) */
+static UiRect pick_rect(const Ui *ui, int i)
+{
+    float m = ui->W * 0.07f;
+    if (ui->inset_l > m) m = (float)ui->inset_l;
+    if (ui->inset_r > m) m = (float)ui->inset_r;
+    float w = ui->W - 2 * m, h = ui->H * 0.11f, gap = ui->H * 0.025f;
+    float top = (float)ui->inset_t + ui->H * 0.26f;
+    UiRect r = { m, top + i * (h + gap), w, h };
+    return r;
+}
+
+static int pick_hit(const Ui *ui, float x, float y)
+{
+    for (int i = 0; i < UI_PICK_GAMES; i++) {
+        UiRect r = pick_rect(ui, i);
+        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
+    }
+    return -1;
+}
+
+static void push_box(UiList *l, UiRect r, float radius, uint32_t fill, uint32_t border, float bw)
+{
+    if (l->n >= UI_MAX_ITEMS) return;
+    UiItem *it = &l->item[l->n++];
+    memset(it, 0, sizeof *it);
+    it->kind = UI_SHAPE;
+    it->x = r.x; it->y = r.y; it->w = r.w; it->h = r.h;
+    it->radius = radius;
+    it->color = fill;
+    it->border = border;
+    it->border_w = bw;
+}
+
+static void draw_picker(const Ui *ui, UiList *l)
+{
+    float px = floorf(ui->W / 190.0f);
+    if (px < 2) px = 2;
+    float cx = ui->W / 2.0f, y = (float)ui->inset_t + ui->H * 0.07f;
+    push_text_c(l, cx, y + FONT_H * px * 2, px * 4, COL_ACCENT, "SRP NS");
+    push_text_c(l, cx, y + FONT_H * px * 6.4f, px * 1.5f, COL_DIM, "CHOOSE A GAME");
+    for (int i = 0; i < UI_PICK_GAMES; i++) {
+        UiRect r = pick_rect(ui, i);
+        bool on = ui->picker_installed[i], hot = ui->picker_hot == i;
+        uint32_t fill = !on ? 0xFF141922u : hot ? 0xFF3A4350u : 0xFF222A35u;
+        uint32_t border = !on ? 0xFF2A3340u : i == ui->picker_current ? COL_ACCENT : 0xFF566274u;
+        push_box(l, r, r.h * 0.22f, fill, border, px * 1.5f);
+        float tpx = px * 1.5f;
+        const char *name = PICK_NAME[i];
+        if (text_w(name, tpx) > r.w - 2 * px * 6) name = PICK_NAME_SHORT[i];
+        while (tpx > px && text_w(name, tpx) > r.w - 2 * px * 6) tpx -= 0.5f;
+        push_text_c(l, r.x + r.w / 2, r.y + r.h * (on ? 0.5f : 0.36f), tpx, on ? COL_TEXT : COL_DIM, name);
+        if (!on) push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.70f, px, COL_DIM, "NOT INSTALLED");
+        else if (i == ui->picker_current)
+            push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.84f, px * 0.9f, COL_ACCENT, "LAST PLAYED");
+    }
+    UiRect last = pick_rect(ui, UI_PICK_GAMES - 1);
+    float yy = last.y + last.h + ui->H * 0.04f;
+    yy += push_para(l, cx, yy, ui->W * 0.84f, px, COL_DIM,
+                    "To add a game, open its ROM with SRP NS from your file manager (Open with, or Share).");
+}
+
 void ui_touch(Ui *ui, int action, int id, float x, float y)
 {
+    if (ui->picker && action != UI_CANCEL) {
+        int h = pick_hit(ui, x, y);
+        if (action == UI_DOWN) ui->picker_hot = h >= 0 && ui->picker_installed[h] ? h : -1;
+        else if (action == UI_MOVE) { if (ui->picker_hot >= 0 && h != ui->picker_hot) ui->picker_hot = -1; }
+        else if (action == UI_UP) {
+            if (ui->picker_hot >= 0 && h == ui->picker_hot) {
+                ui->pending_action = UI_ACT_PICK_GAME + h;
+                haptic(ui, UI_HAPTIC_CLICK);
+            }
+            ui->picker_hot = -1;
+        }
+        return;
+    }
+
     if (action == UI_CANCEL) {
         for (int i = 0; i < UI_MAX_POINTERS; i++) { ui->ptr[i].active = false; ui->ptr[i].id = -1; ui->ptr[i].buttons = 0; ui->ptr[i].key = -1; }
         ui->menu_hot = -1;
@@ -483,7 +564,7 @@ void ui_nd_state(const Ui *ui, NdState *st)
         int entry[NMENU];
         st->menu_n = menu_rows(ui, entry);
         st->menu_hot = ui->menu_hot >= 0 ? ui->menu_hot : ui->menu_sel;
-        st->menu_title = "PINBALL NS";
+        st->menu_title = "SRP NS";
         for (int i = 0; i < st->menu_n && i < ND_MENU_MAX; i++) st->menu_label[i] = menu_label(ui, entry[i]);
     }
     if (ui->toast[0] && ui->now < ui->toast_until) st->toast = ui->toast;
@@ -562,14 +643,15 @@ void ui_build(Ui *ui, UiList *l, int fw, int fh)
     l->n = 0;
     l->text_n = 0;
 
-    if (ui->no_rom) {
+    if (ui->no_rom || ui->picker) {
         UiItem *it = &l->item[l->n++];
         memset(it, 0, sizeof *it);
         it->kind = UI_SHAPE;
         it->w = (float)ui->W;
         it->h = (float)ui->H;
         it->color = COL_BG;
-        draw_no_rom(ui, l);
+        if (ui->picker) draw_picker(ui, l);
+        else draw_no_rom(ui, l);
         return;
     }
     /* one picture: the canvas made by the app (app_frame) */

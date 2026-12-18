@@ -1,11 +1,14 @@
 # Builds the Android APK (arm64) on GitHub's Ubuntu runners, which have the Android SDK and NDK installed.
-# Run it from the Actions tab (Run workflow) or by pushing. The APK is under "Artifacts" of the run.
+# Run it from the Actions tab (Run workflow) or by pushing. The APK is under "Artifacts" of the run, and on main
+# it is also published on the Releases page (the release "latest", replaced at each build).
 # The APK does not contain any ROM: open your own .gbc file with the app once it is installed.
 name: Android APK
 on:
   workflow_dispatch:
   push:
     branches: [ super-robot-pinball, main, master ]
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -22,3 +25,11 @@ jobs:
         with:
           name: PinballNS-apk
           path: build/PinballNS.apk
+      - name: Publish on the Releases page
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest build/PinballNS.apk --target "$GITHUB_SHA" --title "SRP NS (latest build)" \
+            --notes "Android APK built from commit ${GITHUB_SHA::7}. It contains no ROM: open your own Super Robot Pinball .gbc with the app after installing it. Built from the main branch; replaced by each new build."

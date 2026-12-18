@@ -212,3 +212,31 @@ void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, i
     s->io[0x42] = io42;
     s->io[0x43] = io43;
 }
+
+bool srp_rom_ok(const uint8_t *rom, size_t size)
+{
+    static const uint8_t test[12] = { 0xE0, 0x96, 0xE5, 0xD5, 0x21, 0x0F, 0xC5, 0x79, 0x96, 0x5F, 0x23, 0x78 };
+    static const uint8_t writer[12] = { 0x5F, 0xF0, 0xF8, 0xF5, 0x7A, 0xE0, 0xF8, 0xEA, 0x00, 0x20, 0xAF, 0xE0 };
+    return size >= 0x200000 && !memcmp(rom + 0x134, "S.PINBALL", 9) && !memcmp(rom + 0x13F, "BSUJ", 4) &&
+           !memcmp(rom + 0x2332, test, sizeof test) && !memcmp(rom + 0x2226, writer, sizeof writer);
+}
+
+void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
+{
+    GBC *g = srp->g;
+    if (!srp->table) {                                   /* the game's own screen */
+        *w = g->s.fw ? g->s.fw : 160;
+        *h = g->s.fh ? g->s.fh : 144;
+        for (int y = 0; y < *h; y++) memcpy(&dst[(size_t)y * stride], g->fb[y], (size_t)*w * sizeof(uint32_t));
+        return;
+    }
+    srp_render_table(g, dst, stride, srp->last, srp->nlast);
+    int x0 = (SRP_PIC_W - 160) / 2;
+    for (int y = 0; y < SRP_HUD_H; y++) {
+        uint32_t *row = &dst[(size_t)(SRP_TABLE_H + y) * stride];
+        for (int x = 0; x < SRP_PIC_W; x++) row[x] = 0;
+        memcpy(row + x0, g->fb[y], 160 * sizeof(uint32_t));
+    }
+    *w = SRP_PIC_W;
+    *h = SRP_PIC_H;
+}

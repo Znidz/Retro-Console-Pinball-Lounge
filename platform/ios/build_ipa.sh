@@ -29,7 +29,7 @@ IOS_SDK=17.0
 newest() { ls -d "$@" 2>/dev/null | sort -V | tail -1; }
 
 SRCS="platform/ios/main_ios.c platform/ios/metal_render.c platform/mobile/app.c platform/mobile/ui.c \
- platform/mobile/design.c platform/mobile/screen.c src/game/pinball.c src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c \
+ platform/mobile/design.c platform/mobile/screen.c src/game/pinball.c src/game/srp.c src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c \
  src/core/gbc_apu.c"
 FRAMEWORKS="Foundation UIKit QuartzCore Metal AudioToolbox GameController CoreMotion UniformTypeIdentifiers"
 WARN="-Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Wno-missing-field-initializers"

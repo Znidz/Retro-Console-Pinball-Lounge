@@ -902,10 +902,11 @@ void desk_window_size(const Desk *d, int screen_w, int screen_h, int *w, int *h)
         *w = *h * 9 / 20;
         return;
     }
-    int fw = d->narrow ? PB_FIELD_W_NARROW : PB_FIELD_W, zoom = 1;
-    while (fw * (zoom + 1) <= screen_w * 9 / 10 && PB_FIELD_H * (zoom + 1) <= screen_h * 9 / 10) zoom++;
+    int fw = d->narrow ? PB_FIELD_W_NARROW : PB_FIELD_W, fh = PB_FIELD_H, zoom = 1;
+    if (d->pb && pb_is_srp(d->pb)) { fw = SRP_PIC_W; fh = SRP_PIC_H; }      /* Super Robot Pinball: the whole table */
+    while (fw * (zoom + 1) <= screen_w * 9 / 10 && fh * (zoom + 1) <= screen_h * 9 / 10) zoom++;
     *w = fw * zoom;
-    *h = PB_FIELD_H * zoom;
+    *h = fh * zoom;
 }
 
 void desk_picture(Desk *d, int win_w, int win_h, DeskPicture *p)

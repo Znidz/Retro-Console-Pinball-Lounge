@@ -11,6 +11,7 @@
 
 #include "../core/gbc.h"
 #include "pinball_rom.h"
+#include "srp.h"
 
 #define PB_PAGE_MAIN 0       /* bottom half, bonus stages, menus */
 #define PB_PAGE_TOP  1       /* top half of the field            */
@@ -80,6 +81,10 @@ typedef struct {
     int flash;                           /* frames into a flash of the game (0: none) */
     uint32_t held_seq;
     PbView view;
+    /* Super Robot Pinball (srp.h) instead of Pokemon Pinball: the runtime, and the picture it makes (not in snapshots) */
+    Srp *srp;
+    uint32_t *srp_pic;
+    int srp_w, srp_h;
     /* the stage each list of sprites was made for (on_dma): the game's buffer (the ball's half,
      * hk_draw) and st.other_oam (run_other_half); 0xFF: not known. Not in snapshots */
     uint8_t oam_buf_stage, oam_other_stage;
@@ -92,6 +97,11 @@ typedef struct {
     /* tools only: called for each byte of game state merged from the other half's run */
     void (*merge_fn)(void *pb, uint16_t addr, uint8_t before, uint8_t after, int kind);
 } Pinball;
+
+/* Super Robot Pinball (Banpresto, Game Boy Color) is played through the same calls: pb_is_srp tells. Its
+ * picture is the whole table (208 x 416 with the game's status bar under it), or the game's 160 x 144
+ * screen in the menus. See srp.h. */
+bool pb_is_srp(const Pinball *pb);
 
 /* returns 0 on success; otherwise pb->error explains (ROM not recognised...) */
 int  pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate);

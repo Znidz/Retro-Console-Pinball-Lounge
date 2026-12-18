@@ -21,8 +21,8 @@ for abi in "$@"; do
     OUT=build/ndk-$abi
     mkdir -p "$OUT"
     CFLAGS="--target=$T -O2 -std=c11 -fno-stack-protector $EXTRA $DEF"
-    "$CC" $CFLAGS -o "$OUT/pbrun" tools/pbrun.c src/game/pinball.c $CORE $ASM -lm
-    "$CC" $CFLAGS -o "$OUT/pbdebug" tools/pbdebug.c src/game/pinball.c $CORE $ASM -lm
+    "$CC" $CFLAGS -o "$OUT/pbrun" tools/pbrun.c src/game/pinball.c src/game/srp.c $CORE $ASM -lm
+    "$CC" $CFLAGS -o "$OUT/pbdebug" tools/pbdebug.c src/game/pinball.c src/game/srp.c $CORE $ASM -lm
     "$CC" $CFLAGS -o "$OUT/testrom" tools/testrom.c $CORE $ASM -lm
     "$CC" $CFLAGS -o "$OUT/cpucheck" tools/cpucheck.c $CORE $ASM -lm
     echo "$OUT: pbrun pbdebug testrom cpucheck"

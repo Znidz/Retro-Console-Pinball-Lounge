@@ -75,4 +75,18 @@ int srp_visible_sprites(const GBC *g, SrpSprite *out, int max);
 /* The part of the table the screen shows (tx, ty in table pixels) from the scroll registers. */
 void srp_viewport(const GBC *g, int *tx, int *ty);
 
+/* ----- the picture ----- */
+#define SRP_HUD_H   10                              /* the game's own status bar: the top lines of its screen */
+#define SRP_PIC_W   SRP_TABLE_W
+#define SRP_PIC_H   (SRP_TABLE_H + SRP_HUD_H)       /* the largest picture */
+
+/* Super Robot Pinball, English patch (title S.PINBALL, code BSUJ, MBC5, 2 MB), with the two routines
+ * the runtime hooks where it expects them */
+bool srp_rom_ok(const uint8_t *rom, size_t size);
+
+/* The picture of the last frame into dst (row stride `stride` pixels, at least SRP_PIC_W; SRP_PIC_H rows):
+ * on the table, the whole table with the game's status bar (160 pixels, centred) under it, *w x *h =
+ * 208 x 410; anywhere else (menus, bonus screens) the game's own 160 x 144 screen. */
+void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h);
+
 #endif

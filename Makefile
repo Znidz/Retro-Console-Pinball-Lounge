@@ -27,7 +27,7 @@ CORE  += src/core/cpu_a64.S
 CFLAGS += -DPB_ASM
 endif
 endif
-GAME   = src/game/pinball.c
+GAME   = src/game/pinball.c src/game/srp.c
 MOBILE = platform/mobile/app.c platform/mobile/ui.c platform/mobile/design.c platform/mobile/screen.c
 HDRS   = $(wildcard src/core/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
 

@@ -59,7 +59,7 @@ typedef struct {
                                   * shows with its list of objects one frame late (the OAM is copied at the VBlank) */
     int nlast;
     /* the tile data and palettes at the end of each of the last frames (srp_compose) */
-    struct { uint8_t vram[2][0x1800]; uint8_t bgpal[64], obpal[64]; } hist[3];
+    uint8_t bgpal_hist[3][64];   /* the background palettes at the end of each of the last frames, newest first */
     int hist_n;
 } Srp;
 

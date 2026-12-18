@@ -184,14 +184,9 @@ void srp_run_frame(Srp *srp)
     srp->calls = 0;
     srp->wvalid = false;
     gbc_run_frame(g);
-    {   /* the tiles of this frame's end, newest first */
-        memmove(&srp->hist[1], &srp->hist[0], sizeof srp->hist[0] * 2);
-        memcpy(srp->hist[0].vram[0], g->s.page[0].vram[0], 0x1800);
-        memcpy(srp->hist[0].vram[1], g->s.page[0].vram[1], 0x1800);
-        memcpy(srp->hist[0].bgpal, g->s.page[0].bgpal, 64);
-        memcpy(srp->hist[0].obpal, g->s.page[0].obpal, 64);
-        if (srp->hist_n < 3) srp->hist_n++;
-    }
+    memmove(srp->bgpal_hist[1], srp->bgpal_hist[0], 64 * 2);       /* this frame's end, newest first */
+    memcpy(srp->bgpal_hist[0], g->s.page[0].bgpal, 64);
+    if (srp->hist_n < 3) srp->hist_n++;
     if (srp->table && srp->calls > 0) {          /* the game drew its objects in this frame */
         memcpy(srp->last, srp->pend, sizeof(SrpSprite) * (size_t)srp->npend);
         srp->nlast = srp->npend;
@@ -278,22 +273,16 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
         for (int y = 0; y < *h; y++) memcpy(&dst[(size_t)y * stride], g->fb[y], (size_t)*w * sizeof(uint32_t));
         return;
     }
-    {
-        /* The sprites are shown late (the list above) and the game changes the tiles they are made of from frame
-         * to frame as a flipper turns: with the tiles of the end of the frame, a flipper loses the part of its
-         * pivot that the tiles of its own frame have. Two frames back matches the real screen best. */
-        int L = srp->hist_n > 2 ? 2 : srp->hist_n ? srp->hist_n - 1 : 0;
+    {   /* The game changes its palettes at the VBlank (the fades, the lit parts of the table) and the real screen shows
+         * them one or two frames after the work RAM map is changed: with the palettes of the end of the frame, parts of
+         * the table (the flipper pivots) come out in colours that do not belong to their frame. Two frames back matches
+         * the real screen best. */
         GBCPage *pg = &g->s.page[0];
-        static uint8_t keep0[0x1800], keep1[0x1800], kb[64], ko[64];
-        memcpy(keep0, pg->vram[0], 0x1800); memcpy(keep1, pg->vram[1], 0x1800);
-        memcpy(kb, pg->bgpal, 64); memcpy(ko, pg->obpal, 64);
-        if (srp->hist_n) {
-            memcpy(pg->vram[0], srp->hist[L].vram[0], 0x1800); memcpy(pg->vram[1], srp->hist[L].vram[1], 0x1800);
-            memcpy(pg->bgpal, srp->hist[L].bgpal, 64); memcpy(pg->obpal, srp->hist[L].obpal, 64);
-        }
+        uint8_t keep[64];
+        memcpy(keep, pg->bgpal, 64);
+        if (srp->hist_n) memcpy(pg->bgpal, srp->bgpal_hist[srp->hist_n > 2 ? 2 : srp->hist_n - 1], 64);
         srp_render_table(g, dst, stride, srp->last, srp->nlast);
-        memcpy(pg->vram[0], keep0, 0x1800); memcpy(pg->vram[1], keep1, 0x1800);
-        memcpy(pg->bgpal, kb, 64); memcpy(pg->obpal, ko, 64);
+        memcpy(pg->bgpal, keep, 64);
     }
     /* The game also draws over the table with changes of the scroll in the middle of the screen (the slot's
      * reels, the fades): a line of the real screen that is not the table's (many more pixels differ than

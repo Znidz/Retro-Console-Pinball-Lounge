@@ -399,6 +399,18 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     if (ky < kmin) ky = kmin;
     L->btn[ND_LFLIP] = (NdRect){ x0 + 5, ky, key, key };
     L->btn[ND_RFLIP] = (NdRect){ x0 + ND_W - 5 - key, ky, key, key };
+    if (gw > ND_W) {
+        /* a table wider than the Game Boy's screen (Super Robot Pinball's, whole): the flipper keys are bigger and at
+         * the very sides of the screen, where the thumbs rest, the pad between them */
+        int k2 = (int)lroundf(52 * f);
+        if (k2 < key) k2 = key;
+        int m = 2 + L->corner / 3;
+        ky = gy0 + body / 2 - k2 / 2;
+        if (ky + k2 > b - 2) ky = b - 2 - k2;
+        if (ky < kmin) ky = kmin;
+        L->btn[ND_LFLIP] = (NdRect){ m, ky, k2, k2 };
+        L->btn[ND_RFLIP] = (NdRect){ cw - m - k2, ky, k2, k2 };
+    }
 
     int ctl_top = (gy0 < ky ? gy0 : ky) - 3;
     if (hidden) {

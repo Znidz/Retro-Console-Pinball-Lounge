@@ -1,4 +1,4 @@
-# SRP NS
+# GBCPB Suite
 
 **Super Robot Pinball on one tall screen.** This is a fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) (by Reinhard Sharapov) that adds the Game Boy Color game *Super Robot Pinball* (Banpresto, 1999), so that you see the whole table at once instead of a small window that scrolls after the ball.
 
@@ -6,7 +6,7 @@ The game is played from your own ROM. Nothing of it is included here, and the RO
 
 ## What it does
 
-- **The whole table on one screen.** The game keeps the table as one big map and shows a 160 × 144 window of it. SRP NS draws all of it: 208 × 400 pixels, with the game's status bar (balls, score, messages) under the table.
+- **The whole table on one screen.** The game keeps the table as one big map and shows a 160 × 144 window of it. GBCPB Suite draws all of it: 208 × 400 pixels, with the game's status bar (balls, score, messages) under the table.
 - **Flippers and objects drawn wherever they are.** In the original they exist only while they are in the window. Here the ball, the flippers and the other objects are always drawn, so the flippers move even when the ball is at the top.
 - **Everything else is the game's own screen.** Menus, the end-of-ball bonus, the corridor bonus stage, results, the enemy screen and game over stay 160 × 144, exactly as the game draws them. The slot machine is shown on the table where the game puts it.
 - **The game itself is not changed.** The program is a Game Boy Color emulator; it reads the game's own tables and hooks two of its routines (the visibility test and the sprite writer). Physics, rules and timing are the original's.
@@ -18,12 +18,12 @@ The English patch of *Super Robot Pinball* (title `S.PINBALL`, code `BSUJ`, with
 
 ## Android
 
-The app is called **SRP NS** (it installs next to Pinball NS, with its own saves). The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
+The app is called **GBCPB Suite** (it installs next to Pinball NS, with its own saves). The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
 
 1. Open the **Actions** tab, choose **Android APK** and press **Run workflow** (pick the `super-robot-pinball` branch). Enable Actions first if GitHub asks.
-2. When the run is finished, open it and download the **SRP-NS-apk** artifact. Unzip it to get `SRP-NS.apk`.
+2. When the run is finished, open it and download the **GBCPB-Suite-apk** artifact. Unzip it to get `GBCPB-Suite.apk`.
 3. Install the APK on the phone (allow apps from unknown sources if asked).
-4. Open your Super Robot Pinball `.gbc` file with **SRP NS** ("Open with" or "Share" in the file manager). The app keeps it from then on.
+4. Open your Super Robot Pinball `.gbc` file with **GBCPB Suite** ("Open with" or "Share" in the file manager). The app keeps it from then on.
 
 Android 8.0 or later, 64-bit ARM.
 

@@ -712,13 +712,13 @@ static void flippad_view(Ui *ui, UiList *l)
         push_box(l, r, 0, 0x00000000u, 0xC0FFFFFFu, fmaxf(2.0f, s * 0.6f));
     }
     /* black under the pictures, but MENU and START (the colour the game's picture continues with does not belong here) */
-    float cb = it->y + it->h, pb = whole ? cb : (L->gy + L->gh) * s;
-    if (pb > cb) cb = pb;
+    float cb = it->y + it->h, pb = whole ? cb : (L->gy + L->gh) * s, xr = whole ? 0 : L->gx * s - 1;
     const NdRect *mn = &L->btn[ND_MENU], *st = &L->btn[ND_START];
     float py0 = mn->y * s - 2, py1 = (mn->y + mn->h + 2) * s, end = L->ch * s;
-    UiRect cover[4] = { { 0, cb, (float)ui->W, py0 - cb }, { 0, py0, mn->x * s - 2, py1 - py0 },
+    UiRect cover[5] = { { 0, cb, xr, py0 - cb }, { xr, pb, (float)ui->W - xr, py0 - pb }, { 0, py0, mn->x * s - 2, py1 - py0 },
                         { (st->x + st->w) * s + 2, py0, (float)ui->W, py1 - py0 }, { 0, py1, (float)ui->W, end - py1 } };
-    for (int k = 0; k < 4; k++)
+    if (whole) cover[0].w = (float)ui->W;
+    for (int k = 0; k < 5; k++)
         if (cover[k].w > 0 && cover[k].h > 0 && l->n < UI_MAX_ITEMS) push_box(l, cover[k], 0, 0xFF000000u, 0, 0);
 }
 

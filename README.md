@@ -64,6 +64,26 @@ Not tested, or not done:
 - the optimised assembly interpreter with this game (the plain C core is what was tested);
 - a build for handhelds (PortMaster, 640 × 480): planned, notes are in [`platform/portmaster/NOTES.md`](platform/portmaster/NOTES.md).
 
+## Roadmap
+
+The games to add next. Each console needs its emulator built into the app first; the ROMs stay the player's own.
+
+**Mega Drive** (first, Psycho Pinball the priority)
+
+- Psycho Pinball (Codemasters, 1994; Europe and Australia only)
+- Devil Crash MD / Dragon's Fury
+- Dragon's Revenge
+- Sonic Spinball
+
+**Super Nintendo / Super Famicom**
+
+- Battle Pinball (Banpresto, 1995; Japan only)
+- Jaki Crush (Compile / Naxat, 1992; Japan only)
+- Pinball Dreams (the Super Nintendo version: all four tables; the Game Boy and Game Gear ones have three)
+- Pinball Fantasies (the Super Nintendo version: all four tables and the Amiga music)
+
+**Also**: finishing Little Mermaid II (its graphics, then its whole table), the ROM folder (the app reads a folder of ROMs and lists the games it knows), and a PortMaster build for 640 × 480 handhelds (R36S, knulli) once the Android app is complete. The Game Boy Advance Pokémon pinball games are left out on purpose (another project covers them).
+
 ## How it works
 
 - `src/game/srp.c` and `srp.h`: the Super Robot Pinball support. The table is a tile map in the game's work RAM; the screen position on it is found from the game's camera and the rows of the video map; objects are taken in table coordinates from the two hooked routines; lines the game draws over the table with scroll changes (the slot) are copied in.

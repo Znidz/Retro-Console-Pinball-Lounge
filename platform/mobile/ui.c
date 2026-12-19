@@ -189,7 +189,7 @@ static const char *MENU_HINT =
     "only; the pad's buttons play.\n\n"
     "MOTION TILT: tap a side of the phone, even lightly, to tilt that way; shake it up and down for the "
     "upper tilt.\n\n"
-    "GAME: Pokémon Pinball, or Pokémon Pinball Generations once its ROM or IPS patch is opened.\n\n"
+    "CHANGE GAME: the games added, and + ADD A GAME for a ROM, a patch or a zip of them.\n\n"
     "Tap for more.";
 static const char *MENU_CREDITS = "Made by Reinhard Sharapov 2026. Controls after a design by Gianchy3000. Pokémon Pinball "
     "Generations by RainbowDevs (formerly TPPDevs).";
@@ -199,7 +199,8 @@ static const char *MENU_CREDITS = "Made by Reinhard Sharapov 2026. Controls afte
     "Super Robot Pinball: Copyright 1999 Banpresto, Jupiter Corp. " \
     "Pokémon Pinball: Copyright 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. Copyright 1999 " \
     "HAL Laboratory, Inc., Jupiter Corp. Pokémon, Pokémon character names and Game Boy Color are " \
-    "trademarks of Nintendo."
+    "trademarks of Nintendo. Kirby's Pinball Land: Copyright 1993 HAL Laboratory, Inc., Nintendo. Revenge of the 'Gator: "\
+    "Copyright HAL Laboratory, Inc., licensed by Nintendo."
 static const char *MENU_RIGHTS = RIGHTS;
 
 UiRect ui_menu_item(const Ui *ui, int i)
@@ -615,9 +616,9 @@ static const char *no_rom_msg(const Ui *ui)
 {
     static char buf[1024];
     snprintf(buf, sizeof buf, "%s%s%s",
-             "Console Pinball Lounge needs the ROM of your own Super Robot Pinball cartridge (English patch, .gbc file). "
-             "It is not included. It also plays Pokémon Pinball (US version) and Pokémon Pinball Generations 1.6: "
-             "open its ROM, or its IPS patch once the US ROM is installed.\n\n",
+             "Console Pinball Lounge plays the ROMs of your own cartridges, which are not included: Super Robot Pinball "
+             "(English patch), Pokémon Pinball (US) and Generations 1.6, Kirby's Pinball Land, Revenge of the 'Gator and "
+             "Little Mermaid II. Colour and Generations patches (.ips, .bps) are applied to their games.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
              "The app keeps its own copy: you only have to do it once.\n\n"
              "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS);

@@ -61,6 +61,7 @@ static bool on_table(const Kirby *k)
 void kirby_reset(Kirby *k)
 {
     memset(k->have, 0, sizeof k->have);
+    memset(k->clean, 0, sizeof k->clean);
     k->table = false;
     k->settle = 0;
     k->retry = 0;
@@ -83,15 +84,27 @@ static int view_top(const Kirby *k)
 }
 
 /* the background of the view (its 136 rows above the score bar) into the canvas */
+#define KB_CORNER_W 24                                  /* the balls left (see capture) */
+#define KB_CORNER_H 8
+
 static void capture(Kirby *k, int vt)
 {
     GBC *g = k->g;
     uint8_t lcdc = g->s.io[0x40];
     g->s.io[0x40] = (uint8_t)(lcdc & ~0x22);           /* no sprites, no window */
+    /* The game writes the balls left into the background, in the top left corner of the view: kept there, it would be
+     * copied at the top of every floor. That corner is taken from another view of those rows when there was one. */
     for (int ly = 0; ly < 136; ly++) {
         int row = vt + ly - k->p->top;
         if (row < 0 || row >= k->p->play) continue;
+        if (ly < KB_CORNER_H && k->clean[row]) {
+            uint32_t line[KB_W];
+            gbc_render_band_line(g, 0, ly, line, KB_W, 0, 0);
+            memcpy(&k->canvas[row][KB_CORNER_W], &line[KB_CORNER_W], (KB_W - KB_CORNER_W) * sizeof(uint32_t));
+            continue;
+        }
         gbc_render_band_line(g, 0, ly, k->canvas[row], KB_W, 0, 0);
+        if (ly >= KB_CORNER_H) k->clean[row] = true;
     }
     g->s.io[0x40] = lcdc;
     int stop = (vt + 36) / 72;
@@ -157,7 +170,8 @@ void kirby_run_frame(Kirby *k)
         return;
     }
     k->vt = vt;
-    if (++k->settle < 30) return;                       /* the table is shown once it is played */
+    if (++k->settle < 8) return;                        /* the table is shown once it is played (soon: until then, the
+                                                           floors not seen yet are blank) */
     if (k->retry > 0) k->retry--;
     if (!k->table && k->retry == 0 && k->rides < 3) {
         ride(k);
@@ -226,6 +240,9 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
         int ly = r + p->top - vt;
         const uint32_t *src = ly >= 0 && ly < 136 ? g->fb[ly] : k->canvas[r];
         memcpy(&dst[(size_t)r * stride], src, KB_W * sizeof(uint32_t));
+        if (!(ly >= 0 && ly < 136) && !k->clean[r])      /* rows only ever seen under the balls left: */
+            for (int x = 0; x < KB_CORNER_W; x++)        /* the corner from the other side (the tables are symmetric) */
+                dst[(size_t)r * stride + x] = src[KB_W - 1 - x];
     }
     for (int r = 0; r < KB_BAR; r++) memcpy(&dst[(size_t)(p->play + r) * stride], g->fb[136 + r], KB_W * sizeof(uint32_t));
     /* the flippers of the other floors: the game's own, a floor (144 rows) up or down, out of the view */

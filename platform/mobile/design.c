@@ -1280,6 +1280,30 @@ static void game_fade(const uint32_t *game, int stride, int w, int h, int *to_wh
     *to_black = hi >= 247 ? 0 : (247 - hi) * 256 / 247;
 }
 
+/* a row's wall at the side of the picture (0 left, 1 right) is a texture when its outermost three tiles are alike: then
+ * its outermost tile continues it. Otherwise (the table's outline, a light, the balls left touch the side) the nearest row
+ * that is one, 8 rows apart (the texture's lines in step), within 64 rows; else the row itself. */
+static bool wall_texture(const uint32_t *row, int gw, int side)
+{
+    int a = side == 0 ? 0 : gw - 8, b = side == 0 ? 8 : gw - 16, c = side == 0 ? 16 : gw - 24;
+    for (int x = 0; x < 8; x++) {
+        uint32_t p = row[a + x] & 0xFFFFFFu;
+        if ((row[b + x] & 0xFFFFFFu) != p || (row[c + x] & 0xFFFFFFu) != p) return false;
+    }
+    return true;
+}
+
+static int wall_row(const uint32_t *game, int stride, int gw, int y0, int y1, int y, int side)
+{
+    for (int d = 0; d <= 64; d += 8)
+        for (int s = 0; s < 2; s++) {
+            int r = s ? y + d : y - d;
+            if ((s && !d) || r < y0 || r >= y1) continue;
+            if (wall_texture(game + (size_t)r * stride, gw, side)) return r;
+        }
+    return y;
+}
+
 void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, int game_stride, uint32_t *bg, int fade[2])
 {
     Canvas c = { bg, L->cw, L->ch, 0, 0 };
@@ -1317,6 +1341,28 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
             uint32_t *dst = bg + (size_t)Y * c.w + x0;
             for (int x = 0; x < x1 - x0; x++) dst[x] = src[x] & 0xFFFFFFu;
         }
+
+    /* a whole table: its walls continued to the sides of the screen (not beside the zoomed view of the split layout, on
+     * its left) */
+    int ty0, ty1;
+    bool el, er;
+    if (game && pb && pb_table_edges(pb, &ty0, &ty1, &el, &er) && L->gw >= 32) {
+        if (L->split) el = false;
+        if (ty1 > L->gh) ty1 = L->gh;
+        for (int side = 0; side < 2; side++) {
+            if (side == 0 ? !el : !er) continue;
+            int sx = side == 0 ? 0 : L->gw - 8;                 /* the outermost tile of the row */
+            for (int y = ty0; y < ty1; y++) {
+                int Y = L->gy + y;
+                if (Y < 0 || Y >= c.h) continue;
+                int from = wall_row(game, game_stride, L->gw, ty0, ty1, y, side);
+                const uint32_t *src = game + (size_t)from * game_stride + sx;
+                uint32_t *dst = bg + (size_t)Y * c.w;
+                if (side == 0) for (int x = 0; x < L->gx && x < c.w; x++) dst[x] = src[((x - L->gx) % 8 + 8) % 8] & 0xFFFFFFu;
+                else for (int x = L->gx + L->gw; x < c.w; x++) if (x >= 0) dst[x] = src[(x - L->gx - L->gw) % 8] & 0xFFFFFFu;
+            }
+        }
+    }
 }
 
 void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg, const int fade[2], uint32_t *out)

@@ -27,7 +27,15 @@ CORE  += src/core/cpu_a64.S
 CFLAGS += -DPB_ASM
 endif
 endif
-GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c
+# the Mega Drive: Genesis Plus GX (src/md/gpgx, its own licence) and its front end; its own options (the core's)
+MD_SRC := $(sort $(wildcard src/md/*.c src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c))
+MD_DIRS := src/md $(sort $(dir $(wildcard src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))
+MD_CFLAGS = -O2 -std=gnu11 -w -DLSB_FIRST -DUSE_32BPP_RENDERING -DMAXROMSIZE=0x800000 $(addprefix -I,$(MD_DIRS))
+build/md.a: $(MD_SRC) $(wildcard src/md/*.h) | build
+	rm -rf build/mdobj && mkdir -p build/mdobj
+	for f in $(MD_SRC); do $(CC) $(MD_CFLAGS) -c $$f -o build/mdobj/$$(basename $$f .c).o || exit 1; done
+	ar rcs $@ build/mdobj/*.o
+GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c build/md.a
 MOBILE = platform/mobile/app.c platform/mobile/ui.c platform/mobile/design.c platform/mobile/screen.c
 HDRS   = $(wildcard src/core/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
 

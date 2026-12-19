@@ -200,7 +200,10 @@ static const char *MENU_CREDITS = "Made by Reinhard Sharapov 2026. Controls afte
     "Pokémon Pinball: Copyright 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. Copyright 1999 " \
     "HAL Laboratory, Inc., Jupiter Corp. Pokémon, Pokémon character names and Game Boy Color are " \
     "trademarks of Nintendo. Kirby's Pinball Land: Copyright 1993 HAL Laboratory, Inc., Nintendo. Revenge of the 'Gator: "\
-    "Copyright HAL Laboratory, Inc., licensed by Nintendo."
+    "Copyright HAL Laboratory, Inc., licensed by Nintendo. Psycho Pinball: Copyright 1994 Codemasters Software Co. Ltd. " \
+    "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge: Copyright 1993 Tengen, Inc. Mega Drive " \
+    "and Genesis are trademarks of Sega. The Mega Drive is Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, " \
+    "2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team (its licence: not for sale)."
 static const char *MENU_RIGHTS = RIGHTS;
 
 UiRect ui_menu_item(const Ui *ui, int i)
@@ -351,9 +354,11 @@ static int menu_hit(Ui *ui, float x, float y, bool *in)
 /* ------------------------------------------------------------------ the game picker */
 
 static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKéMON PINBALL", "POKéMON PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
-                                                       "LITTLE MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR" };
+                                                       "LITTLE MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
+                                                       "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
 static const char *const PICK_NAME_SHORT[UI_PICK_GAMES] = { "POKéMON PINBALL", "PKMN PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
-                                                             "MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR" };
+                                                             "MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
+                                                             "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
 
 /* the button of game i: x, y, w, h (the same for the drawing and the touches) */
 static UiRect pick_rect(const Ui *ui, int i)
@@ -361,8 +366,13 @@ static UiRect pick_rect(const Ui *ui, int i)
     float m = ui->W * 0.07f;
     if (ui->inset_l > m) m = (float)ui->inset_l;
     if (ui->inset_r > m) m = (float)ui->inset_r;
-    float w = ui->W - 2 * m, h = ui->H * 0.075f, gap = ui->H * 0.014f;
-    float top = (float)ui->inset_t + ui->H * 0.2f;
+    /* the games and ADD A GAME between the title and the help under them, at most as tall as for six games */
+    float px = floorf(ui->W / 190.0f);
+    if (px < 2) px = 2;
+    float top = (float)ui->inset_t + ui->H * 0.07f + FONT_H * px * 8.2f;      /* under CHOOSE A GAME (draw_picker) */
+    float bottom = ui->H - ui->inset_b - ui->H * 0.11f;
+    float row = fminf(ui->H * 0.089f, (bottom - top) / (UI_PICK_GAMES + 1));
+    float w = ui->W - 2 * m, h = row * 0.84f, gap = row - h;
     UiRect r = { m, top + i * (h + gap), w, h };
     return r;
 }
@@ -394,8 +404,8 @@ static void draw_picker(const Ui *ui, UiList *l)
     float px = floorf(ui->W / 190.0f);
     if (px < 2) px = 2;
     float cx = ui->W / 2.0f, y = (float)ui->inset_t + ui->H * 0.07f;
-    float ts = fminf(px * 4, floorf(ui->W * 0.92f / text_w("Console Pinball Lounge", 1.0f)));      /* as large as fits */
-    push_text_c(l, cx, y + FONT_H * px * 2, ts, COL_ACCENT, "Console Pinball Lounge");
+    float ts = fminf(px * 4, floorf(ui->W * 0.92f / text_w("Retro Console Pinball Lounge", 1.0f)));      /* as large as fits */
+    push_text_c(l, cx, y + FONT_H * px * 2, ts, COL_ACCENT, "Retro Console Pinball Lounge");
     push_text_c(l, cx, y + FONT_H * px * 6.4f, px * 1.5f, COL_DIM, "CHOOSE A GAME");
     for (int i = 0; i < UI_PICK_GAMES; i++) {
         UiRect r = pick_rect(ui, i);
@@ -419,7 +429,7 @@ static void draw_picker(const Ui *ui, UiList *l)
     push_text_c(l, ar.x + ar.w / 2, ar.y + ar.h * 0.5f, px * 1.5f, COL_ACCENT, "+ ADD A GAME");
     float yy = ar.y + ar.h + ui->H * 0.025f;
     yy += push_para(l, cx, yy, ui->W * 0.84f, px, COL_DIM,
-                    "Choose a game's ROM file (.gbc, .gb or a .zip of it). A colour patch (.ips or .bps) is kept and applied to its game. It all stays inside this app.");
+                    "Choose a game's ROM file (.gbc, .gb, .md, .bin or a .zip of it). A colour patch (.ips or .bps) is kept and applied to its game. It all stays inside this app.");
 }
 
 void ui_touch(Ui *ui, int action, int id, float x, float y)
@@ -600,7 +610,7 @@ void ui_nd_state(const Ui *ui, NdState *st)
         int entry[NMENU];
         st->menu_n = menu_rows(ui, entry);
         st->menu_hot = ui->menu_hot >= 0 ? ui->menu_hot : ui->menu_sel;
-        st->menu_title = "Console Pinball Lounge";
+        st->menu_title = "Retro Console Pinball Lounge";
         for (int i = 0; i < st->menu_n && i < ND_MENU_MAX; i++) st->menu_label[i] = menu_label(ui, entry[i]);
     }
     if (ui->toast[0] && ui->now < ui->toast_until) st->toast = ui->toast;
@@ -610,16 +620,17 @@ void ui_nd_state(const Ui *ui, NdState *st)
 
 #define HOW_TO_IMPORT \
     "Copy it to the phone, then in your file manager, tap it and choose \"Open with\" " \
-    "Console Pinball Lounge (or \"Share\" to Console Pinball Lounge).\n\n"
+    "Retro Console Pinball Lounge (or \"Share\" to Retro Console Pinball Lounge).\n\n"
 
 /* the explanation, with the platform's way to open a ROM (Ui.no_rom_how) */
 static const char *no_rom_msg(const Ui *ui)
 {
-    static char buf[1024];
+    static char buf[2048];
     snprintf(buf, sizeof buf, "%s%s%s",
-             "Console Pinball Lounge plays the ROMs of your own cartridges, which are not included: Super Robot Pinball "
-             "(English patch), Pokémon Pinball (US) and Generations 1.6, Kirby's Pinball Land, Revenge of the 'Gator and "
-             "Little Mermaid II. Colour and Generations patches (.ips, .bps) are applied to their games.\n\n",
+             "Retro Console Pinball Lounge plays the ROMs of your own cartridges, which are not included. Game Boy: Super "
+             "Robot Pinball (English patch), Pokémon Pinball (US) and Generations 1.6, Kirby's Pinball Land, Revenge of the "
+             "'Gator and Little Mermaid II. Mega Drive: Psycho Pinball, Devil Crash MD and Dragon's Revenge. Colour and "
+             "Generations patches (.ips, .bps) are applied to their games.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
              "The app keeps its own copy: you only have to do it once.\n\n"
              "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS);
@@ -646,7 +657,7 @@ static float no_rom_layout(const Ui *ui, UiList *l, float px)
     float top = (float)ui->inset_t + ui->H * 0.04f;
     float cx = ui->W / 2.0f, w = no_rom_width(ui);
     float y = top;
-    y += push_para(l, cx, y, w, px * 2, COL_ACCENT, "Console Pinball Lounge");
+    y += push_para(l, cx, y, w, px * 2, COL_ACCENT, "Retro Console Pinball Lounge");
     y += FONT_CELL_H * px * 0.4f;
     y += push_para(l, cx, y, w, px, COL_DIM, NO_ROM_SUB);
     y += FONT_CELL_H * px;
@@ -663,7 +674,7 @@ static float no_rom_layout(const Ui *ui, UiList *l, float px)
 static bool no_rom_fits(const Ui *ui, float px)
 {
     float w = no_rom_width(ui);
-    if (text_w("Console Pinball Lounge", px * 2) > w || text_w(NO_ROM_SUB, px) > w) return false;   /* each on one line */
+    if (text_w("Retro Console Pinball Lounge", px * 2) > w || text_w(NO_ROM_SUB, px) > w) return false;   /* each on one line */
     return no_rom_layout(ui, NULL, px) <= ui->H - ui->inset_t - ui->inset_b - ui->H * 0.06f;
 }
 

@@ -48,7 +48,7 @@ enum {
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
 };
 #define UI_FLIPPAD_TOP 0.47f          /* the part of the screen above an 8BitDo FlipPad */
-#define UI_PICK_GAMES 6
+#define UI_PICK_GAMES 9
 
 #define UI_MENU_ITEMS 14
 #define UI_ABOUT_PAGES 3

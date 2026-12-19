@@ -408,7 +408,7 @@ void desk_sram_flush(Desk *d, bool force, bool later)
 void desk_state_save(Desk *d)
 {
     if (!d->pb) return;
-    size_t n = pb_snapshot_size();
+    size_t n = pb_snapshot_size(d->pb);
     void *buf = malloc(n);
     if (!buf) return;
     pb_snapshot_save(d->pb, buf);

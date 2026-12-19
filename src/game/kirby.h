@@ -48,6 +48,7 @@ typedef struct Kirby {
     int h;                            /* the picture's height: p->play + KB_BAR */
     uint32_t canvas[KB_PLAY_MAX][KB_W];   /* the table's background, as last drawn */
     bool have[8];                     /* the stops seen (2..6) */
+    bool clean[KB_PLAY_MAX];          /* the row was drawn under the top of the view (not under the ball count) */
     bool table;                       /* the whole table is shown */
     bool field;                       /* a screen with flippers (table, hub, bosses): the pinball controls */
     int vt;                           /* the world row of the view's top (table) */

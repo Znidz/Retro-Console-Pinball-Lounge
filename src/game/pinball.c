@@ -1393,12 +1393,74 @@ static void status_bar_tiles(Pinball *pb)
 
 bool pb_is_srp(const Pinball *pb) { return pb->srp != NULL; }
 
+int pb_md_game(const Pinball *pb) { return pb->md ? mdt_id(pb->md->p) : 0; }
+
+int pb_md_rom(const uint8_t *rom, size_t size) { return md_is_rom(rom, size) ? mdt_id(mdt_profile(rom, size)) : 0; }
+
+/* The app's buttons (the Game Boy's, as its controls make them) on the Mega Drive pad of each game. On the table: the
+ * left flipper LEFT, the right one the game's (Psycho Pinball: C, and DOWN, its plunger, held and let go; Devil Crash
+ * and Dragon's Revenge: B, also their plunger); the tilts (the app's DOWN, B and SELECT) the game's nudges (Psycho: B
+ * held with LEFT, RIGHT or UP; Devil Crash: A; Dragon's Revenge: A, C, both). Elsewhere (menus, the screens of the bonus stages): the arrows, the
+ * left flipper key (B there) the left flipper, the right one the right flipper (and A or C, which choose in the menus
+ * of Psycho and Devil Crash). START: START. */
+static uint16_t md_buttons(const Pinball *pb, uint8_t b)
+{
+    int game = pb_md_game(pb);
+    uint16_t right = game == MDT_PSYCHO ? MD_C : MD_B, m = 0;
+    if (b & GBC_START) m |= MD_START;
+    if (pb->md->table) {
+        if (b & GBC_LEFT) m |= MD_LEFT;
+        if (b & GBC_A) m |= right | (game == MDT_PSYCHO ? MD_DOWN : 0);
+        uint8_t tilt = b & (GBC_DOWN | GBC_B | GBC_SELECT);
+        if (tilt) {
+            if (game == MDT_DEVIL) m |= MD_A;
+            else if (game == MDT_PSYCHO) {                /* its tilts: LEFT or RIGHT with B held (its CONTROL SETUP) */
+                m |= MD_B;
+                if (b & GBC_DOWN) m |= MD_LEFT;
+                if (b & GBC_B) m |= MD_RIGHT;
+                if (b & GBC_SELECT) m |= MD_UP;
+            } else {
+                if (b & GBC_DOWN) m |= MD_A;
+                if (b & GBC_B) m |= MD_C;
+                if (b & GBC_SELECT) m |= MD_A | MD_C;
+            }
+        }
+        return m;
+    }
+    if (b & GBC_LEFT) m |= MD_LEFT;
+    if (b & GBC_RIGHT) m |= MD_RIGHT;
+    if (b & GBC_UP) m |= MD_UP;
+    if (b & GBC_DOWN) m |= MD_DOWN;
+    if (b & GBC_B) m |= MD_LEFT;
+    if (b & GBC_A) m |= right | (game == MDT_DEVIL ? MD_C : 0);
+    return m;
+}
+
+static int md_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
+{
+    const MdtProfile *p = mdt_profile(rom, size);
+    if (!p) {
+        snprintf(pb->error, sizeof pb->error, "Mega Drive ROM not supported (Psycho Pinball, Devil Crash MD or Dragon's Revenge)");
+        return -1;
+    }
+    pb->md = (MdTall *)calloc(1, sizeof(MdTall));
+    if (!pb->md || mdt_init(pb->md, p) != 0 || md_open(rom, size, sample_rate) != 0) {
+        snprintf(pb->error, sizeof pb->error, "ROM invalide");
+        return -1;
+    }
+    pb->md_owner = true;
+    pb->st.magic = PB_MAGIC;
+    mdt_frame(pb->md);
+    return 0;
+}
+
 bool pb_is_gator(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_GATOR; }
 
 bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_KIRBY; }
 
 int pb_focus_y(Pinball *pb)
 {
+    if (pb->md) return mdt_focus_y(pb->md);
     int w, h, stride;
     pb_frame(pb, &w, &h, &stride);
     if (pb->srp) {
@@ -1419,9 +1481,29 @@ int pb_focus_y(Pinball *pb)
     return W(W_BallYPos + 1) + (is_top(pb, st) ? 0 : 0x88);
 }
 
+bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right)
+{
+    *y0 = *y1 = 0;
+    *left = *right = true;
+    if (pb->md) {
+        if (!pb->md->table) return false;
+        return mdt_edges(pb->md, y0, y1, left, right);
+    }
+    if (!pb->srp) return false;
+    if (pb->srp->kirby) {
+        if (!pb->srp->kirby->table) return false;
+        *y1 = pb->srp->kirby->p->play;                 /* the status bar under it left out */
+        return true;
+    }
+    if (pb->srp->plain || !pb->srp->table) return false;
+    *y1 = pb->srp_h - SRP_HUD_H;                       /* the status bar under the table */
+    return *y1 > 0;
+}
+
 void pb_layout_size(const Pinball *pb, int *w, int *h)
 {
     *w = *h = 0;
+    if (pb->md) { mdt_layout_size(pb->md, w, h); return; }
     if (!pb->srp) return;
     if (pb->srp->kirby) { *w = KB_W; *h = pb->srp->kirby->h; }
     else if (!pb->srp->plain) { *w = SRP_PIC_W; *h = SRP_PIC_H; }
@@ -1452,6 +1534,7 @@ int pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
     memset(pb, 0, sizeof(*pb));
     pb->watch_prev_page = -1;
     pb->oam_buf_stage = pb->oam_other_stage = 0xFF;
+    if (md_is_rom(rom, size)) return md_start(pb, rom, size, sample_rate);
     if (srp_rom_ok(rom, size)) return srp_start(pb, rom, size, sample_rate, false);
     if (srp_plain_game(rom, size)) return srp_start(pb, rom, size, sample_rate, true);
     char sha[41];
@@ -1525,6 +1608,13 @@ void pb_free(Pinball *pb)
     free(pb->held);
     pb->held = NULL;
     pb->hold = false;
+    if (pb->md) {
+        if (pb->md_owner) md_close();
+        mdt_free(pb->md);
+        free(pb->md);
+        pb->md = NULL;
+        pb->md_owner = false;
+    }
     srp_free(pb->srp);
     free(pb->srp);
     free(pb->srp_pic);
@@ -1532,17 +1622,22 @@ void pb_free(Pinball *pb)
     pb->srp_pic = NULL;
 }
 
-void pb_load_sram(Pinball *pb, const uint8_t *data, size_t size) { gbc_load_sram(&pb->g, data, size); }
+void pb_load_sram(Pinball *pb, const uint8_t *data, size_t size)
+{
+    if (pb->md) { md_load_sram(data, size); return; }
+    gbc_load_sram(&pb->g, data, size);
+}
 
 const uint8_t *pb_sram(Pinball *pb, size_t *size)
 {
+    if (pb->md) return md_sram(size);
     *size = pb->g.s.sram_size;
     return pb->g.s.sram;
 }
 
 void pb_set_antilag(Pinball *pb, bool on) { pb->antilag = on; }
 
-void pb_set_frame_palettes(Pinball *pb, bool on) { gbc_set_frame_palettes(&pb->g, on); }
+void pb_set_frame_palettes(Pinball *pb, bool on) { if (!pb->md) gbc_set_frame_palettes(&pb->g, on); }
 
 void pb_set_double_speed(Pinball *pb, bool on) { pb->double_speed = on; }
 
@@ -1636,7 +1731,7 @@ static void view_now(Pinball *pb)
     v->table = pb_table(pb);
     v->in_game = pb_in_game(pb);
     v->playing = pb_playing(pb);
-    v->lcd_on = (pb->g.s.io[0x40] & 0x80) != 0;
+    v->lcd_on = !pb->md && (pb->g.s.io[0x40] & 0x80) != 0;
 }
 
 #define FLASH_STEP 64            /* whiter by more than this in one frame: a flash, not a fade */
@@ -1701,6 +1796,14 @@ static void view_now(Pinball *pb);
 
 void pb_run_frame(Pinball *pb, uint8_t buttons)
 {
+    if (pb->md) {
+        md_set_pad(md_buttons(pb, buttons));
+        md_run_frame();
+        mdt_frame(pb->md);
+        pb->st.frame++;
+        view_now(pb);
+        return;
+    }
     if (pb->srp) {
         gbc_set_buttons(&pb->g, buttons);
         srp_run_frame(pb->srp);
@@ -1727,6 +1830,12 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
 
 const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride)
 {
+    if (pb->md) {
+        *w = pb->md->w;
+        *h = pb->md->h;
+        *stride = pb->md->w;
+        return pb->md->pic;
+    }
     if (pb->srp) {
         *w = pb->srp_w;
         *h = pb->srp_h;
@@ -1745,18 +1854,24 @@ const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride)
     return &pb->g.fb[0][0];
 }
 
-int pb_audio(Pinball *pb, int16_t *out, int max_frames) { return gbc_audio_read(&pb->g, out, max_frames); }
+int pb_audio(Pinball *pb, int16_t *out, int max_frames)
+{
+    return pb->md ? md_audio_read(out, max_frames) : gbc_audio_read(&pb->g, out, max_frames);
+}
 
-void pb_set_audio_rate(Pinball *pb, double sample_rate) { gbc_set_audio_rate(&pb->g, sample_rate); }
-void pb_set_audio_highpass(Pinball *pb, double hz) { gbc_set_audio_highpass(&pb->g, hz); }
+void pb_set_audio_rate(Pinball *pb, double sample_rate)
+{
+    if (pb->md) md_set_audio_rate(sample_rate); else gbc_set_audio_rate(&pb->g, sample_rate);
+}
+void pb_set_audio_highpass(Pinball *pb, double hz) { if (!pb->md) gbc_set_audio_highpass(&pb->g, hz); }
 
-bool pb_rumble(Pinball *pb) { return pb->g.s.rumble; }
+bool pb_rumble(Pinball *pb) { return !pb->md && pb->g.s.rumble; }
 
 bool pb_unified(const Pinball *pb) { return pb->st.unified; }
 
 void pb_set_narrow(Pinball *pb, bool on)
 {
-    if (pb->srp || pb->narrow == on) return;
+    if (pb->srp || pb->md || pb->narrow == on) return;
     pb->narrow = on;
     set_bands(pb);                       /* the camera follows from the next frame */
 }
@@ -1765,6 +1880,7 @@ bool pb_narrow(const Pinball *pb) { return pb->narrow; }
 
 int pb_screen(const Pinball *pb)
 {
+    if (pb->md) return pb->md->table ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     if (pb->srp) return pb->srp->table || pb->srp->field ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     return pb->g.s.wram[W_CurrentScreen - 0xC000];
 }
@@ -1773,6 +1889,7 @@ bool pb_in_game(const Pinball *pb) { return pb_screen(pb) == SCREEN_PINBALL_GAME
 
 bool pb_playing(const Pinball *pb)
 {
+    if (pb->md) return pb->md->table;
     if (pb->srp) return pb->srp->table || pb->srp->field;
     /* the in-game menus stop the bottom message box and raise the window */
     return pb_in_game(pb) && pb->g.s.wram[W_DrawBottomMessageBox - 0xC000] && pb->g.s.hram[H_WY - 0xFF80] >= 0x80;
@@ -1780,7 +1897,7 @@ bool pb_playing(const Pinball *pb)
 
 int pb_table(const Pinball *pb)
 {
-    if (pb->srp) return -1;
+    if (pb->srp || pb->md) return -1;
     if (!pb_in_game(pb)) return -1;
     uint8_t st = pb->g.s.wram[W_CurrentStage - 0xC000];
     return st < 32 ? PBR->table[st] : -1;
@@ -1788,19 +1905,19 @@ int pb_table(const Pinball *pb)
 
 int pb_stage(const Pinball *pb)
 {
-    if (pb->srp) return -1;
+    if (pb->srp || pb->md) return -1;
     return pb_in_game(pb) ? pb->g.s.wram[W_CurrentStage - 0xC000] : -1;
 }
 
-int pb_stage_table(const Pinball *pb, int stage) { return !pb->srp && stage >= 0 && stage < 32 ? PBR->table[stage] : -1; }
+int pb_stage_table(const Pinball *pb, int stage) { return !pb->srp && !pb->md && stage >= 0 && stage < 32 ? PBR->table[stage] : -1; }
 
-int pb_stage_bonus(const Pinball *pb, int stage) { return !pb->srp && stage >= 0 && stage < 32 ? PBR->bonus[stage] : PB_BONUS_NONE; }
+int pb_stage_bonus(const Pinball *pb, int stage) { return !pb->srp && !pb->md && stage >= 0 && stage < 32 ? PBR->bonus[stage] : PB_BONUS_NONE; }
 
 int pb_fix_key_config(Pinball *pb)
 {
     /* DefaultKeyConfigs: ball start A, flippers LEFT and A, tilts DOWN, B and SELECT, menu START */
     static const uint8_t def[14] = { 0x01, 0, 0x20, 0, 0x01, 0, 0x80, 0, 0x02, 0, 0x04, 0, 0x08, 0 };
-    if (pb->srp) return 0;                                             /* its keys are its own */
+    if (pb->srp || pb->md) return 0;                                   /* its keys are its own */
     int scr = pb_screen(pb);
     if (scr < SCREEN_TITLESCREEN || scr == SCREEN_OPTIONS) return 0;   /* not loaded yet, or being changed */
     uint8_t *w = &pb->g.s.wram[W_KeyConfigs - 0xC000];
@@ -1848,13 +1965,28 @@ static uint32_t snap_layout(void)
     return h;
 }
 
-static uint32_t rom_key(const Pinball *pb) { return (pb->srp ? (pb->srp->plain ? 0x50u : 0x53u) : (uint32_t)pb->rom->id) * 0x9E3779B9u; }
+static uint32_t rom_key(const Pinball *pb)
+{
+    if (pb->md) return (0x60u + (uint32_t)pb_md_game(pb)) * 0x9E3779B9u;
+    return (pb->srp ? (pb->srp->plain ? 0x50u : 0x53u) : (uint32_t)pb->rom->id) * 0x9E3779B9u;
+}
 
-size_t pb_snapshot_size(void) { return sizeof(SnapHeader) + sizeof(GBCState) + sizeof(PinballState); }
+size_t pb_snapshot_size(const Pinball *pb)
+{
+    if (pb && pb->md) return sizeof(SnapHeader) + md_state_size();
+    return sizeof(SnapHeader) + sizeof(GBCState) + sizeof(PinballState);
+}
 
 void pb_snapshot_save(const Pinball *pb, void *dst)
 {
     uint8_t *d = (uint8_t *)dst;
+    if (pb->md) {                                         /* the Mega Drive's own state */
+        SnapHeader h = { PB_SNAP_MAGIC, PB_SNAP_VERSION, rom_key(pb), 0 };
+        md_state_save(d + sizeof h);
+        h.check = fnv1a(2166136261u, d + sizeof h, md_state_size());
+        memcpy(d, &h, sizeof h);
+        return;
+    }
     SnapHeader h = { PB_SNAP_MAGIC, PB_SNAP_VERSION, snap_layout() ^ rom_key(pb), 0 };
     gbc_state_save(&pb->g, d + sizeof h);
     memcpy(d + sizeof h + sizeof(GBCState), &pb->st, sizeof(PinballState));
@@ -1877,10 +2009,18 @@ static bool snap_sane(const Pinball *pb, const GBCState *s, const PinballState *
 
 int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
 {
-    if (size != pb_snapshot_size()) return -1;
+    if (size != pb_snapshot_size(pb)) return -1;
     const uint8_t *d = (const uint8_t *)src;
     SnapHeader h;
     memcpy(&h, d, sizeof h);
+    if (pb->md) {
+        if (h.magic != PB_SNAP_MAGIC || h.version != PB_SNAP_VERSION || h.layout != rom_key(pb)) return -1;
+        if (h.check != fnv1a(2166136261u, d + sizeof h, md_state_size())) return -1;
+        if (md_state_load(d + sizeof h) != 0) return -1;
+        mdt_reset(pb->md);
+        mdt_frame(pb->md);
+        return 0;
+    }
     /* (the layout carries the ROM: the other game's state is refused) */
     if (h.magic != PB_SNAP_MAGIC || h.version != PB_SNAP_VERSION || h.layout != (snap_layout() ^ rom_key(pb))) return -1;
     if (h.check != fnv1a(2166136261u, d + sizeof h, sizeof(GBCState) + sizeof(PinballState))) return -1;

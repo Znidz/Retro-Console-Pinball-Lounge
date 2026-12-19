@@ -68,7 +68,7 @@ int main(int argc, char **argv)
         }
     }
     /* snapshot round trip */
-    size_t sz = pb_snapshot_size();
+    size_t sz = pb_snapshot_size(&pb);
     void *snap = malloc(sz);
     pb_snapshot_save(&pb, snap);
     int r = pb_snapshot_load(&pb, snap, sz);

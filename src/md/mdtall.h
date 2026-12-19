@@ -1,0 +1,65 @@
+/*
+ * mdtall.h - a Mega Drive pinball table on one tall picture.
+ *
+ * The console shows 224 lines of a table two to four screens tall, scrolled to follow the ball. Here the
+ * whole table is drawn at once, from the video chip's memory, at every frame:
+ *
+ *  - a table kept whole in the background plane (Devil Crash MD: its plane is 1024 lines tall) is drawn
+ *    straight from it;
+ *  - a table streamed into a plane of 256 lines as the camera moves (Psycho Pinball, Dragon's Revenge) is
+ *    kept as a map of its cells: every line the camera shows is recorded at its place on the table, and the
+ *    map is drawn with the patterns and colours of the moment (a light changed out of the camera's sight
+ *    shows its change when the camera comes back to it);
+ *  - a table streamed into a plane of 256 lines as the camera moves (Psycho Pinball, Dragon's Revenge: its
+ *    patterns are streamed too, the video memory cannot hold them all) is kept as a picture of its planes'
+ *    pixels: every line the camera shows is recorded at its place on the table (each pixel's colour number
+ *    and priority), and drawn with the colours of the moment. A light changed out of the camera's sight
+ *    shows its change when the camera comes back to it;
+ *  - the sprites are placed on the table where the game put them on the screen;
+ *  - the game's fixed displays (score, balls, panels) are copied from the screen around the table.
+ *
+ * Outside a table (menus, bonus screens the game shows whole) the picture is the console's screen.
+ */
+#ifndef MDTALL_H
+#define MDTALL_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define MDT_W_MAX 336
+#define MDT_H_MAX 1100
+
+enum { MDT_NONE = 0, MDT_PSYCHO, MDT_DEVIL, MDT_DRAGON };
+
+typedef struct MdtProfile MdtProfile;
+
+typedef struct {
+    const MdtProfile *p;
+    bool table;                     /* on the table: the tall picture */
+    int settle;                     /* frames the table's layout has been seen (it must hold before use) */
+    /* streamed tables: each pixel of the table as last shown (plane A, plane B), and whether its line was */
+    uint8_t *map_a, *map_b;
+    uint8_t *known;                 /* per line */
+    int cam;                        /* the camera: the table's line at the top of the screen's table rows */
+    int w, h;                       /* the picture */
+    uint32_t *pic;
+} MdTall;
+
+/* the game's profile by its ROM (NULL: an ordinary Mega Drive game, its screen as it is) */
+const MdtProfile *mdt_profile(const uint8_t *rom, size_t size);
+int  mdt_id(const MdtProfile *p);
+int  mdt_init(MdTall *t, const MdtProfile *p);
+void mdt_free(MdTall *t);
+void mdt_reset(MdTall *t);          /* after a snapshot is loaded */
+/* after each frame: the picture of the frame (t->pic, t->w x t->h) */
+void mdt_frame(MdTall *t);
+/* the size the phone's layout is made for (the tall picture's) */
+void mdt_layout_size(const MdTall *t, int *w, int *h);
+/* the table's rows of the picture (the fixed displays above left out), and whether its edges are the table's walls */
+bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right);
+/* the row of the picture the camera's middle is at (the ball is near it), -1 off the table */
+int  mdt_focus_y(const MdTall *t);
+/* a flipper button (the pad's buttons that work the flippers in this game, MD_*) */
+uint16_t mdt_map_buttons(const MdTall *t, uint8_t gb_buttons);
+
+#endif

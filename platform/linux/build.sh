@@ -15,7 +15,7 @@ mkdir -p "$OUT"
 CFLAGS="-O2 -std=c11 -Wall -Wextra -Wno-unused-function -Wno-missing-field-initializers -D_DEFAULT_SOURCE"
 [ "$SANITIZE" = 1 ] && CFLAGS="-O1 -g -std=c11 -Wall -D_DEFAULT_SOURCE -fsanitize=address,undefined -fno-omit-frame-pointer"
 SRCS="platform/linux/main_linux.c platform/desktop/desk.c platform/mobile/ui.c platform/mobile/design.c platform/mobile/screen.c
-      src/game/pinball.c src/game/srp.c src/game/kirby.c src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c src/core/gbc_apu.c"
+      src/game/pinball.c src/game/srp.c src/game/kirby.c src/md/md_none.c src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c src/core/gbc_apu.c"
 $CC $CFLAGS -o "$OUT/pinball-ns" $SRCS -lX11 -lXext -lasound -lpthread -lm
 echo "built $OUT/pinball-ns"
 [ "$SANITIZE" = 1 ] && exit 0
@@ -28,7 +28,7 @@ mkdir -p "$PKG"
 cp "$OUT/pinball-ns" "$PKG/"
 cp platform/linux/README.md "$PKG/README.md"
 cp platform/linux/pinball-ns.desktop "$PKG/"
-if [ -x build/linux/ndicon ] || $CC -O2 -std=c11 -o build/linux/ndicon tools/ndicon.c platform/mobile/design.c src/game/pinball.c src/game/srp.c src/game/kirby.c \
+if [ -x build/linux/ndicon ] || $CC -O2 -std=c11 -o build/linux/ndicon tools/ndicon.c platform/mobile/design.c src/game/pinball.c src/game/srp.c src/game/kirby.c src/md/md_none.c \
         src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c src/core/gbc_apu.c -lm 2>/dev/null; then
     build/linux/ndicon -key 256 8 "$PKG/pinball-ns.png" >/dev/null 2>&1 || true
 fi

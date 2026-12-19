@@ -12,6 +12,8 @@
 #include "../core/gbc.h"
 #include "pinball_rom.h"
 #include "srp.h"
+#include "../md/md.h"
+#include "../md/mdtall.h"
 
 #define PB_PAGE_MAIN 0       /* bottom half, bonus stages, menus */
 #define PB_PAGE_TOP  1       /* top half of the field            */
@@ -94,6 +96,9 @@ typedef struct {
     /* the other half's watched variables at the previous frame (watch_moved); not in snapshots */
     uint8_t watch_prev[64];
     int watch_prev_page;                 /* the page they were read for, -1: none */
+    /* a Mega Drive game (md.h: its machine, the only one; mdtall.h: its tall picture), else NULL; not in snapshots */
+    MdTall *md;
+    bool md_owner;                       /* this one opened the Mega Drive (and closes it) */
     /* tools only: called for each byte of game state merged from the other half's run */
     void (*merge_fn)(void *pb, uint16_t addr, uint8_t before, uint8_t after, int kind);
 } Pinball;
@@ -103,10 +108,17 @@ typedef struct {
  * screen in the menus. See srp.h. */
 bool pb_is_srp(const Pinball *pb);
 bool pb_is_kirby(const Pinball *pb);
+/* a Mega Drive game (Psycho Pinball, Devil Crash MD, Dragon's Revenge: its whole table too, mdtall.h): MDT_*, else 0 */
+int  pb_md_game(const Pinball *pb);
+/* a Mega Drive ROM this app plays: its MDT_*, else 0 (the ROM is not run) */
+int  pb_md_rom(const uint8_t *rom, size_t size);
 bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its whole table too: kirby.h) */            /* Kirby's Pinball Land (its whole table: kirby.h) */
 /* the size the phone's layout is made for, whatever the picture of the moment (a game with a tall table: its menus and
  * screens get the same scale, the controls stay where they are); 0 x 0: the picture's own */
 void pb_layout_size(const Pinball *pb, int *w, int *h);
+/* the rows of the picture that are table (its fixed displays left out), and whether its left and right edges are the
+ * table's walls (the screen beside them can continue them); false when the picture is not a whole table */
+bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right);
 /* the row of the picture (pb_frame) the ball is at, -1 when the picture has no ball to follow */
 int  pb_focus_y(Pinball *pb);
 
@@ -192,7 +204,7 @@ int  pb_fix_key_config(Pinball *pb);
 
 /* whole-machine snapshots (to resume after the app is suspended); only loaded into the game of the
  * same ROM */
-size_t pb_snapshot_size(void);
+size_t pb_snapshot_size(const Pinball *pb);
 void   pb_snapshot_save(const Pinball *pb, void *dst);
 int    pb_snapshot_load(Pinball *pb, const void *src, size_t size);
 

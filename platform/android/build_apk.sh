@@ -111,6 +111,14 @@ build_lib() {
     for f in $SRCS; do
         "$CC" $CFLAGS -c "$f" -o "$O/$(basename "$f" .c).o"
     done
+    # the Mega Drive: Genesis Plus GX (src/md/gpgx, its own licence) and its front end, with the core's own options
+    MD_CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC -O2 -std=gnu11 -w -fvisibility=hidden -ffunction-sections \
+ -fdata-sections -fno-stack-protector $ARCHFLAGS -DNDEBUG -DLSB_FIRST -DUSE_32BPP_RENDERING -DMAXROMSIZE=0x800000"
+    MD_INC=""
+    for d in $(find src/md -type d | sort); do MD_INC="$MD_INC -I$d"; done
+    for f in $(find src/md -name '*.c' | sort); do
+        "$CC" $MD_CFLAGS $MD_INC -c "$f" -o "$O/md_$(basename "$f" .c).o"
+    done
     [ -z "$ASM" ] || "$CC" $CFLAGS -c "$ASM" -o "$O/$(basename "$ASM" .S).o"
 
     # stub system libraries: one empty function per symbol the code uses

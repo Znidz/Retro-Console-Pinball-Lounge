@@ -607,7 +607,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(a, "-save")) {
             FILE *sf = fopen(argv[++i], "wb");
             static uint8_t buf[1 << 20];
-            pb_snapshot_save(&pb, buf); fwrite(buf, 1, pb_snapshot_size(), sf); fclose(sf);
+            pb_snapshot_save(&pb, buf); fwrite(buf, 1, pb_snapshot_size(&pb), sf); fclose(sf);
         } else if (!strcmp(a, "-sram")) {
             FILE *sf = fopen(argv[++i], "rb");
             static uint8_t buf[0x8000];

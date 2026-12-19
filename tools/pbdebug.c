@@ -885,7 +885,7 @@ static int selftest(void)
     }
     ST_CHECK(pb.st.unified, "a game is running on the unified field (stage %d)", rd(W_CurrentStage));
 
-    size_t n = pb_snapshot_size();
+    size_t n = pb_snapshot_size(&pb);
     uint8_t *a = (uint8_t *)malloc(n), *b = (uint8_t *)malloc(n + 1);
     pb_snapshot_save(&pb, a);
     for (int i = 0; i < 900; i++) run1(fixed_input(i));

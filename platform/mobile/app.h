@@ -18,7 +18,9 @@
  * take tens of milliseconds (fsync), which the game thread must never wait for. */
 /* the games of the app, each with its own ROM and saves */
 enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2,
-       APP_GAME_MERMAID = 3, APP_GAME_KIRBY = 4, APP_GAME_GATOR = 5, APP_GAMES };   /* the last three: srp_plain_game + 2 */
+       APP_GAME_MERMAID = 3, APP_GAME_KIRBY = 4, APP_GAME_GATOR = 5,       /* these three: srp_plain_game + 2 */
+       APP_GAME_PSYCHO = 6, APP_GAME_DEVIL = 7, APP_GAME_DRAGON = 8,        /* the Mega Drive's: pb_md_rom + 5 */
+       APP_GAMES };
 
 typedef struct {
     _Atomic int state;              /* 0: free, 1: waiting for the writer */

@@ -532,6 +532,10 @@ void ui_set_external_buttons(Ui *ui, uint8_t b)
 {
     uint8_t pressed = (uint8_t)(b & ~ui->ext_buttons);
     ui->ext_buttons = b;
+    /* a flipper pressed on a gamepad (an 8BitDo FlipPad...) clicks as a flipper key touched does: every game, the phone
+     * vibrating (the flippers: LEFT and A, Kirby's DOWN too) */
+    uint8_t flip = (uint8_t)(GBC_LEFT | GBC_A | (ui->kirby ? GBC_DOWN : 0));
+    if (!ui->menu_open && ui->field && (pressed & flip)) haptic(ui, UI_HAPTIC_CLICK);
     if (!ui->menu_open || !pressed) return;
     if (ui->about_open) {                               /* A, START: its next page, then the menu; B: the menu */
         if ((pressed & (GBC_A | GBC_START)) && ui->about_page < UI_ABOUT_PAGES - 1) ui->about_page++;

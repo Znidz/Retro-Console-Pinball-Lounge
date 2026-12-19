@@ -495,29 +495,48 @@ static int in_pad(const NdRect *r, int px, int py, bool tee)
  * included. Up to 2.6 margins around the controls, in 2.8 the whole quarter of the screen beside
  * the pad for the flipper keys. With the controls hidden, MENU and START only.
  */
-int nd_hit(const NdLayout *L, float sx, float sy, uint8_t *dirs)
+/* The corners of the screen belong to the flipper keys: a thumb comes down anywhere in a large area around each key
+ * (to the middle of the screen across, as far as the pad, and two keys and a bit up from the key, over the lower
+ * part of the table too) and flips. The pad and the MENU and START keys are checked first. */
+static int flip_zone(const NdLayout *L, int px, int py)
+{
+    const NdRect *l = &L->btn[ND_LFLIP], *r = &L->btn[ND_RFLIP], *p = &L->btn[ND_PAD];
+    if (l->w <= 0 || r->w <= 0) return -1;
+    for (int i = 0; i < 2; i++) {
+        const NdRect *k = i ? r : l;
+        int n = k->w, e = n * 75 / 100, top = k->y - n * 23 / 10;
+        int lo = k->x - e, hi = k->x + k->w + e;
+        if (i == 0) lo = 0; else hi = L->cw;
+        if (p->w > 0) {                                  /* not into the pad's side */
+            if (p->x >= k->x + k->w) { if (hi > p->x - 2) hi = p->x - 2; }
+            else if (p->x + p->w <= k->x) { if (lo < p->x + p->w + 2) lo = p->x + p->w + 2; }
+        }
+        if (py >= top && px >= lo && px < hi) return i ? ND_RFLIP : ND_LFLIP;
+    }
+    return -1;
+}
+
+int nd_hit_zones(const NdLayout *L, float sx, float sy, uint8_t *dirs, bool zones)
 {
     float x = sx / L->scale, y = sy / L->scale;
     *dirs = 0;
     int px = (int)floorf(x), py = (int)floorf(y);
     if (in_pill(&L->btn[ND_MENU], px, py)) return ND_MENU;
     if (in_pill(&L->btn[ND_START], px, py)) return ND_START;
-    if (L->hidden || y < L->play_h) return -1;
+    if (L->hidden) return -1;
     const NdRect *p = &L->btn[ND_PAD];
+    if (y >= L->play_h && p->w > 0) {
+        int d0 = in_pad(p, px, py, L->tee);
+        if (d0 >= 0) { *dirs = (uint8_t)d0; return ND_PAD; }
+    }
+    int z = zones ? flip_zone(L, px, py) : -1;
+    if (z >= 0) return z;
+    if (y < L->play_h) return -1;
     if (p->w <= 0) return -1;
     int d = in_pad(p, px, py, L->tee);
     if (d >= 0) { *dirs = (uint8_t)d; return ND_PAD; }
     if (in_key(&L->btn[ND_LFLIP], px, py)) return ND_LFLIP;
     if (in_key(&L->btn[ND_RFLIP], px, py)) return ND_RFLIP;
-    /* A thumb that misses a small key still flips: the area around each key (half a key to the sides and above,
-     * down to the bottom of the screen; the pad's own area stays the pad's) belongs to it. */
-    for (int i = 0; i < 2; i++) {
-        const NdRect *r = &L->btn[i ? ND_RFLIP : ND_LFLIP];
-        if (r->w <= 0) continue;
-        int e = r->w / 2;
-        int x0 = r->x - e, x1 = r->x + r->w + e, y0 = r->y - e;
-        if (px >= x0 && px < x1 && py >= y0) return i ? ND_RFLIP : ND_LFLIP;
-    }
     return -1;
 }
 
@@ -1335,3 +1354,5 @@ void nd_icon(uint32_t *out, int n)
     draw_key(&c, &r, &SETS[ND_SET_BLUE], true, 0, NULL);
     for (int i = 0; i < n * n; i++) out[i] = out[i] == none ? 0 : (out[i] | 0xFF000000u);
 }
+
+int nd_hit(const NdLayout *L, float sx, float sy, uint8_t *dirs) { return nd_hit_zones(L, sx, sy, dirs, false); }

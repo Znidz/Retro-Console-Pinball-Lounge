@@ -251,7 +251,7 @@ static bool on_play(const Ui *ui, float x, float y)
 {
     if (ui->no_rom || !ui->in_game) return false;
     uint8_t d;
-    if (nd_hit(&ui->nd, x, y, &d) >= 0) return false;
+    if (nd_hit_zones(&ui->nd, x, y, &d, ui->field) >= 0) return false;
     if (under_game(ui, y)) return true;
     float gx, gy, gw, gh;
     nd_play_rect(&ui->nd, &gx, &gy, &gw, &gh);
@@ -305,7 +305,7 @@ static uint8_t control_at(Ui *ui, float x, float y, bool play, int *key)
         return play_zone(ui, x, y, key, &dirs);
     }
     uint8_t dirs;
-    int k = nd_hit(&ui->nd, x, y, &dirs);
+    int k = nd_hit_zones(&ui->nd, x, y, &dirs, ui->field);
     *key = k;
     return key_buttons(ui, k, dirs, ui->tee);
 }

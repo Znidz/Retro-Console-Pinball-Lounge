@@ -120,6 +120,8 @@ void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg
  * octagon of a flipper key, the arm of the pad, the rounded box of a pill); the controls hidden, MENU and
  * START only. For the pad, the arm under the point (ND_DIR_*; 0: its centre). */
 int  nd_hit(const NdLayout *L, float sx, float sy, uint8_t *dirs);
+/* the same with the corners of the screen as large flipper areas (zones: on the table) */
+int  nd_hit_zones(const NdLayout *L, float sx, float sy, uint8_t *dirs, bool zones);
 /* menu entry under a screen point (-1: none), and whether the point is inside the menu box */
 int  nd_menu_hit(const NdLayout *L, const NdState *st, float sx, float sy, bool *inside);
 /* the game image in screen pixels */

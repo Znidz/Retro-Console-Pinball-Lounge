@@ -1393,10 +1393,20 @@ static void status_bar_tiles(Pinball *pb)
 
 bool pb_is_srp(const Pinball *pb) { return pb->srp != NULL; }
 
+bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby; }
+
+void pb_layout_size(const Pinball *pb, int *w, int *h)
+{
+    *w = *h = 0;
+    if (!pb->srp) return;
+    if (pb->srp->kirby) { *w = KB_W; *h = KB_H; }
+    else if (!pb->srp->plain) { *w = SRP_PIC_W; *h = SRP_PIC_H; }
+}
+
 static int srp_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate, bool plain)
 {
     pb->srp = (Srp *)calloc(1, sizeof(Srp));
-    pb->srp_pic = (uint32_t *)calloc((size_t)SRP_PIC_W * SRP_PIC_H, sizeof(uint32_t));
+    pb->srp_pic = (uint32_t *)calloc((size_t)SRP_PIC_W * SRP_PIC_ALLOC_H, sizeof(uint32_t));
     pb->snap_c = (GBCState *)malloc(sizeof(GBCState));                 /* pb_snapshot_load's copy */
     if (!pb->srp || !pb->srp_pic || !pb->snap_c) {
         snprintf(pb->error, sizeof pb->error, "memoire insuffisante");
@@ -1491,6 +1501,7 @@ void pb_free(Pinball *pb)
     free(pb->held);
     pb->held = NULL;
     pb->hold = false;
+    srp_free(pb->srp);
     free(pb->srp);
     free(pb->srp_pic);
     pb->srp = NULL;
@@ -1730,7 +1741,7 @@ bool pb_narrow(const Pinball *pb) { return pb->narrow; }
 
 int pb_screen(const Pinball *pb)
 {
-    if (pb->srp) return pb->srp->table ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
+    if (pb->srp) return pb->srp->table || pb->srp->field ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     return pb->g.s.wram[W_CurrentScreen - 0xC000];
 }
 
@@ -1738,7 +1749,7 @@ bool pb_in_game(const Pinball *pb) { return pb_screen(pb) == SCREEN_PINBALL_GAME
 
 bool pb_playing(const Pinball *pb)
 {
-    if (pb->srp) return pb->srp->table;
+    if (pb->srp) return pb->srp->table || pb->srp->field;
     /* the in-game menus stop the bottom message box and raise the window */
     return pb_in_game(pb) && pb->g.s.wram[W_DrawBottomMessageBox - 0xC000] && pb->g.s.hram[H_WY - 0xFF80] >= 0x80;
 }
@@ -1877,6 +1888,7 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
     pb->flash = 0;
     if (pb->srp) {                                        /* the screen decides again; nothing of the last frames is kept */
         pb->srp->table = !pb->srp->plain && srp_on_table(&pb->g);
+        if (pb->srp->kirby) kirby_reset(pb->srp->kirby);
         pb->srp->nspr = pb->srp->npend = pb->srp->nlast = 0;
         srp_compose(pb->srp, pb->srp_pic, SRP_PIC_W, &pb->srp_w, &pb->srp_h);
         return 0;

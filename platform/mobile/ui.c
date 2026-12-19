@@ -123,11 +123,12 @@ static void nd_update(Ui *ui, int fw, int fh)
     int scene = ui->scene;
     if (fw <= 0 || fh <= 0) { fw = PB_FIELD_W_NARROW; fh = PB_FIELD_H; }
     bool hidden = ui->hide_controls && ui->tee;
-    int lw = ui->srp ? ND_SRP_W : 0;
-    if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == ui->H && ui->nd.tee == ui->tee &&
+    int lw = ui->lay_w, lh = ui->lay_h;
+    if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == ui->H && ui->nd.tee == ui->tee &&
         ui->nd.hidden == hidden) return;
-    nd_layout(&ui->nd, ui->W, ui->H, ui->inset_t, ui->inset_b, ui->corner, fw, fh, scene, ui->tee, hidden, lw);
+    nd_layout(&ui->nd, ui->W, ui->H, ui->inset_t, ui->inset_b, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
     ui->nd_lw = lw;
+    ui->nd_lh = lh;
     ui->nd_fw = fw;
     ui->nd_fh = fh;
     ui->nd_sc = scene;
@@ -263,9 +264,16 @@ static bool on_play(const Ui *ui, float x, float y)
 
 /* The buttons of a key. In Super Robot Pinball the pad of the table is one nudge (UP) whichever side it is touched
  * on; the keys are the same as the Pokémon games'. */
+uint8_t ui_tilt_buttons(const Ui *ui, uint8_t dirs)
+{
+    if (ui->kirby) return (uint8_t)((dirs & (ND_DIR_LEFT | ND_DIR_UP) ? ND_GB_UP : 0) | (dirs & ND_DIR_RIGHT ? ND_GB_B : 0));
+    if (ui->srp) return ND_GB_UP;
+    return nd_key_buttons(ND_PAD, dirs, true, true);
+}
+
 static uint8_t key_buttons(const Ui *ui, int key, uint8_t dirs, bool tee)
 {
-    if (ui->srp && ui->field && key == ND_PAD) return ND_GB_UP;
+    if ((ui->srp || ui->kirby) && ui->field && key == ND_PAD) return ui_tilt_buttons(ui, dirs ? dirs : ND_DIR_UP);
     return nd_key_buttons(key, dirs, ui->field, tee);
 }
 

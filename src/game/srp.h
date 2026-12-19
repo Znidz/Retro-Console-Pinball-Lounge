@@ -15,6 +15,7 @@
 #define SRP_H
 
 #include "../core/gbc.h"
+#include "kirby.h"
 
 #define SRP_TABLE_W   208
 #define SRP_TABLE_H   400
@@ -64,9 +65,12 @@ typedef struct {
     uint8_t bgpal_hist[3][64];   /* the background palettes at the end of each of the last frames, newest first */
     int hist_n;
     bool plain;                  /* not Super Robot Pinball: a game played on its own 160 x 144 screen (srp_init_plain) */
+    bool field;                  /* plain: a screen with flippers (the pinball controls) */
+    Kirby *kirby;                /* plain: Kirby's Pinball Land, its whole table (kirby.h) */
 } Srp;
 
-void srp_init_plain(Srp *srp, GBC *g);         /* another game, shown as the game's own screen (no hooks) */
+void srp_init_plain(Srp *srp, GBC *g);
+void srp_free(Srp *srp);         /* another game, shown as the game's own screen (no hooks) */
 void srp_init(Srp *srp, GBC *g);               /* installs the hooks (once per machine) */
 void srp_run_frame(Srp *srp);                  /* gbc_run_frame, then what the frame drew */
 void srp_board_size(const GBC *g, int *w, int *h);   /* the part of the map the board uses (<= SRP_TABLE_W x SRP_TABLE_H) */
@@ -89,7 +93,8 @@ void srp_viewport(const GBC *g, int *tx, int *ty);
 #define SRP_PATCH_PIXELS 64                         /* a screen line with more pixels than this different from the table's is taken as it is */
 #define SRP_HUD_H   10                              /* the game's own status bar: the top lines of its screen */
 #define SRP_PIC_W   SRP_TABLE_W
-#define SRP_PIC_H   (SRP_TABLE_H + SRP_HUD_H)       /* the largest picture */
+#define SRP_PIC_H   (SRP_TABLE_H + SRP_HUD_H)       /* the largest picture of Super Robot Pinball */
+#define SRP_PIC_ALLOC_H (SRP_PIC_H > KB_H ? SRP_PIC_H : KB_H)   /* the picture buffer: also Kirby's Pinball Land's whole table */
 
 /* Super Robot Pinball, English patch (title S.PINBALL, code BSUJ, MBC5, 2 MB), with the two routines
  * the runtime hooks where it expects them */

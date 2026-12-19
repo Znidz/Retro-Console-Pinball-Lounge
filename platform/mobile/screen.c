@@ -38,7 +38,9 @@ void screen_context(NdScreen *s, const Pinball *pb, Ui *ui)
     if (!pb) return;
     ui->in_game = pb_in_game(pb);
     ui->field = pb_playing(pb);
-    ui->srp = pb->srp != NULL;
+    ui->srp = pb->srp != NULL && !pb->srp->plain;
+    ui->kirby = pb_is_kirby(pb);
+    pb_layout_size(pb, &ui->lay_w, &ui->lay_h);
     int t = pb_table(pb);
     if (t >= 0 && t != ui->table) ui->table = t;     /* kept for its bonus stages */
 }

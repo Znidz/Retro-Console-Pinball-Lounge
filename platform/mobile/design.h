@@ -97,12 +97,11 @@ typedef struct {
  * corner: radius of its rounded corners), a game image of gw x gh and what is shown under it
  * (nd_scene: the TILT pad sits under the funnel of the tables); tee: during a game, hidden: its
  * controls hidden (see NdLayout; with them, a short screen gives the game more room). */
-/* lw: the width the layout is made for, when it is wider than the game's screen (Super Robot Pinball: its main table, whatever the
- * board shown): the scale and the controls then stay the same from board to board, the controls over the playfield where the board is
- * tall; 0: the width of the picture */
-void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw);
-#define ND_SRP_W 208                    /* the main table of Super Robot Pinball, with its status bar: 208 x 410 */
-#define ND_SRP_H 410
+/* lw x lh: the size the layout is made for, whatever picture is shown (pb_layout_size: a game whose table is a tall picture):
+ * one scale for all its screens, that fits the table and the controls, and the controls always at the same place (over the
+ * playfield where a picture is taller); 0 x 0: the picture's own size */
+void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden,
+               int lw, int lh);
 /* the game's own flipper in the flipper keys: its tiles in the ROM played (18 tiles of 16 bytes,
  * pb_flipper_tiles), NULL: a flipper drawn by this program (the icon) */
 void nd_set_flipper(const uint8_t *tiles);

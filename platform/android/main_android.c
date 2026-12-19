@@ -1212,7 +1212,7 @@ static void process_sensors(Activity *a)
                                      ev[i].acceleration.y, ev[i].acceleration.z, shaking);
             if (!tilt) continue;
             if (now_s() - a->last_touch < 0.2) continue;   /* (2.9) the jolt of a finger on the screen: the touch says it */
-            a->tilt_buttons = g_app.ui.srp ? GBC_UP : tilt == MOTION_LEFT ? GBC_DOWN : tilt == MOTION_RIGHT ? GBC_B : GBC_SELECT;
+            a->tilt_buttons = ui_tilt_buttons(&g_app.ui, tilt == MOTION_LEFT ? ND_DIR_LEFT : tilt == MOTION_RIGHT ? ND_DIR_RIGHT : ND_DIR_UP);
             a->tilt_until = now_s() + MOTION_HOLD;
             pthread_mutex_lock(&g_game);
             update_pad(a);

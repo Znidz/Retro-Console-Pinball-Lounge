@@ -21,7 +21,7 @@ call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul 2>nul || exit /b 1
 if not exist build\obj mkdir build\obj
 set CFLAGS=/nologo /O2 /std:c11 /W3 /utf-8 /D_CRT_SECURE_NO_WARNINGS /wd4244 /wd4267 /wd4305
 set CORE=src\core\gbc.c src\core\gbc_exec.c src\core\gbc_ppu.c src\core\gbc_apu.c
-set GAME=src\game\pinball.c src\game\srp.c
+set GAME=src\game\pinball.c src\game\srp.c src\game\kirby.c
 rem the assembly version of the interpreter (src\core\cpu_x64.asm, written by tools\gencpu.c:
 rem "build_msvc.bat gencpu" after a change of the structure GBC); NOASM=1: the C version only
 if "%NOASM%"=="1" goto noasm

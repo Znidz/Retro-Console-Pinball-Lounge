@@ -79,7 +79,7 @@ typedef struct {
     /* screen and layout (design.h), made for the game image being shown */
     int W, H;
     NdLayout nd;
-    int nd_lw, nd_fw, nd_fh, nd_sc;        /* game image and scene the layout was made for */
+    int nd_lw, nd_lh, nd_fw, nd_fh, nd_sc;        /* game image and scene the layout was made for */
     int scene;                      /* what continues the game now (ND_SCENE_*, set by the app) */
     float press[ND_NBTN];           /* key animations */
     int inset_t, inset_b, inset_l, inset_r;   /* screen covered by the system (cut-out) */
@@ -91,6 +91,8 @@ typedef struct {
     uint8_t touch_buttons, ext_buttons;
     bool in_game;                   /* the pinball screen (the table, its menus, its bonus stages) */
     bool srp;                       /* Super Robot Pinball is the game: its one nudge is UP, whichever side the pad is touched */
+    bool kirby;                     /* Kirby's Pinball Land: its shakes are UP (from the left) and B (from the right) */
+    int lay_w, lay_h;               /* pb_layout_size */
     bool field;                     /* the table or a bonus stage is played: its keys, the TILT pad */
     bool tee;                       /* the layout of a game (design.h: NdLayout.tee), set by the app */
     int table;                      /* the table played, or the last one (PB_TABLE_*) */
@@ -129,7 +131,7 @@ typedef struct {
     int picker_hot;
     /* no game yet: explanation screen */
     bool no_rom;
-    char no_rom_detail[256];
+    char no_rom_detail[400];
 } Ui;
 
 void ui_init(Ui *ui);
@@ -153,5 +155,8 @@ void ui_nd_state(const Ui *ui, NdState *st);
 void ui_nd_prepare(Ui *ui, int frame_w, int frame_h, int scene, bool tee);   /* lays the screen out for this image */
 void ui_set_insets(Ui *ui, int top, int bottom, int left, int right, int corner);
 UiRect ui_menu_item(const Ui *ui, int i);                 /* menu entry i (0..UI_MENU_ITEMS-1) */
+
+/* the game buttons of a tilt (ND_DIR_LEFT, _UP, _RIGHT) on a table: the pad of the table and the motion tilt */
+uint8_t ui_tilt_buttons(const Ui *ui, uint8_t dirs);
 
 #endif

@@ -324,7 +324,7 @@ static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b)
 /* the last row of a funnel's lines, under the status bar (its tip) */
 static int funnel_bottom(int hv, int depth, int nb) { return -1 + floor_div((hv - 1) * depth, hv) + nb; }
 
-void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw)
+void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw, int lh)
 {
     memset(L, 0, sizeof *L);
     L->scene = scene;
@@ -334,8 +334,9 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     if (sh < 1) sh = 1;
     if (gw < 1) gw = ND_W;
     if (gh < 1) gh = 144;
-    if (lw < gw) lw = gw;
-    bool wide = lw > ND_W;
+    bool wide = lw > 0 && lh > 0;
+    if (wide && lw < gw) lw = gw;
+    if (wide && lh < gh) lh = gh;
     L->sw = sw;
     L->sh = sh;
     /* as wide as the screen; a screen too short for the table and its controls gets a smaller
@@ -343,7 +344,7 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     float s = (float)sw / (wide ? lw : ND_W);
     float smax = (float)sh / (gh + (hidden ? HIDDEN_H : BLOCK_MIN));
     /* wide: one scale for every board (the tallest one and the controls, as big as ever, fit), so that nothing moves from one board to another */
-    if (wide) smax = (float)(sh - inset_b) / (ND_SRP_H + BLOCK_H);
+    if (wide) smax = (float)(sh - inset_b) / (lh + BLOCK_H);
     if (wide && smax * gh > sh) smax = (float)sh / gh;
     if (s > smax) s = smax;
     if (s < 0.01f) s = 0.01f;

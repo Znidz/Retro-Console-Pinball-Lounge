@@ -233,8 +233,6 @@ enum { GBC_EXEC_BUDGET = 0, GBC_EXEC_DONE = 1, GBC_EXEC_TRACE = 2, GBC_EXEC_MORE
 struct GBC {
     const uint8_t *rom;
     uint32_t rom_size, rom_banks;
-    bool dmg;                  /* the cartridge is an original Game Boy one (header 0143 bit 7 clear): its palettes are
-                                  made from BGP/OBP0/OBP1 (gbc_dmg_palettes), sprites pick their palette with attribute bit 4 */
     uint32_t rom_mask;         /* rom_banks - 1 when it is a power of two (a mask instead of a division), else 0 */
     GBCState s;
     /* frame buffer (0x00RRGGBB) */
@@ -295,6 +293,8 @@ struct GBC {
      * goes on frozen from there (pinball.c: a late frame finished out of time); call_late counts them */
     bool call_in_frame;
     long call_late;
+    bool dmg;                  /* the cartridge is an original Game Boy one (header 0143 bit 7 clear): its palettes are
+                                  made from BGP/OBP0/OBP1 (gbc_dmg_palettes), sprites pick their palette with attribute bit 4 */
 };
 
 /* lifecycle */

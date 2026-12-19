@@ -30,7 +30,7 @@ static void path_of(const MobileApp *a, const char *name, char *out, size_t n)
 /* the files of each game: the original's have no prefix (its saves stay where they were) */
 static void game_path(const MobileApp *a, int game, const char *name, char *out, size_t n)
 {
-    static const char *const prefix[APP_GAMES] = { "", "gen_", "srp_" };
+    static const char *const prefix[APP_GAMES] = { "", "gen_", "srp_", "mer_", "kir_", "gat_" };
     snprintf(out, n, "%s/%s%s", a->dir, prefix[game], name);
 }
 
@@ -467,8 +467,8 @@ static bool name_has_ext(const uint8_t *nm, size_t n, const char *ext)
     return true;
 }
 
-/* the first game file (.gbc .gb) or patch (.ips) of a zip, or NULL; the caller frees it */
-static uint8_t *zip_first_rom(const uint8_t *z, size_t n, size_t *out_size)
+/* The nth game file (pass 0: .gbc .gb) or patch (pass 1: .ips .bps) of a zip, or NULL; the caller frees it */
+static uint8_t *zip_entry(const uint8_t *z, size_t n, int pass, int nth, size_t *out_size)
 {
     if (n < 22) return NULL;
     size_t e = n - 22;
@@ -482,7 +482,8 @@ static uint8_t *zip_first_rom(const uint8_t *z, size_t n, size_t *out_size)
         const uint8_t *nm = z + cd + 46;
         cd += 46 + nl + xl + cl;
         if (cd > n) return NULL;
-        if (!(name_has_ext(nm, nl, ".gbc") || name_has_ext(nm, nl, ".gb") || name_has_ext(nm, nl, ".ips"))) continue;
+        if (pass == 0 ? !(name_has_ext(nm, nl, ".gbc") || name_has_ext(nm, nl, ".gb")) : !(name_has_ext(nm, nl, ".ips") || name_has_ext(nm, nl, ".bps"))) continue;
+        if (nth > 0) { nth--; continue; }
         if (usize == 0 || usize > (16u << 20) || lh + 30 > n || rd32(z + lh) != 0x04034B50u) continue;
         size_t data = lh + 30 + rd16(z + lh + 26) + rd16(z + lh + 28);
         if (data > n || csize > n - data) continue;
@@ -535,62 +536,224 @@ static uint8_t *ips_apply(const uint8_t *rom, size_t rom_size, const uint8_t *ip
     return out;
 }
 
-bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
+/* ------------------------------------------------------------------ patches
+ * A colour patch (Kirby's Pinball Land DX, Revenge of the 'Gator Gold...) is not part of the app: the player adds the
+ * patch file as he adds a ROM. It is kept (patch_N.bin: the game it is for, then the patch) and applied to the original
+ * ROM of its game, now or when that ROM is added later. The original ROM is kept as base.gbc, the patched game is rom.gbc. */
+
+#define PATCH_SLOTS 8
+
+static const char *const GAME_NAME[APP_GAMES] = { "Pokémon Pinball", "Pokémon Pinball Generations", "Super Robot Pinball",
+                                                   "Little Mermaid II Pinball Frenzy", "Kirby's Pinball Land", "Revenge of the 'Gator" };
+
+static uint32_t crc32_of(const uint8_t *d, size_t n)
 {
-    if (size >= 4 && !memcmp(data, "PK\3\4", 4)) {                /* a zip: the game inside it */
-        size_t n = 0;
-        uint8_t *inner = zip_first_rom(data, size, &n);
-        if (!inner) { ui_toast(&a->ui, "No game file (.gbc, .gb) found in this zip", 4); return false; }
-        bool ok = app_import_rom(a, inner, n);
-        free(inner);
-        return ok;
+    uint32_t c = 0xFFFFFFFFu;
+    for (size_t i = 0; i < n; i++) {
+        c ^= d[i];
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
     }
-    /* the patch of Generations: applied to the US ROM, if it is installed */
-    uint8_t *patched = NULL;
-    if (size >= 5 && !memcmp(data, "PATCH", 5)) {
-        char p[600];
-        game_path(a, false, "rom.gbc", p, sizeof p);
-        size_t n;
-        uint8_t *us = a->installed[APP_GAME_POKEMON] ? read_all(p, &n, 8u << 20) : NULL;
-        if (!us) {
-            ui_toast(&a->ui, "Install the US ROM of Pokémon Pinball first, then open the patch again", 5);
-            return false;
+    return ~c;
+}
+
+static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static bool is_ips(const uint8_t *d, size_t n) { return n >= 8 && !memcmp(d, "PATCH", 5); }
+static bool is_bps(const uint8_t *d, size_t n) { return n >= 19 && !memcmp(d, "BPS1", 4); }
+
+/* a number of a BPS patch (variable length) */
+static bool bps_num(const uint8_t *p, size_t end, size_t *i, uint64_t *out)
+{
+    uint64_t v = 0, shift = 1;
+    for (;;) {
+        if (*i >= end || shift > (1ull << 56)) return false;
+        uint8_t x = p[(*i)++];
+        v += (uint64_t)(x & 0x7F) * shift;
+        if (x & 0x80) break;
+        shift <<= 7;
+        v += shift;
+    }
+    *out = v;
+    return true;
+}
+
+/* A BPS patch applied to `src`: the patched copy (malloc), or NULL when the patch is damaged or is not for this ROM
+ * (its checksums say: the ROM it needs, the patch itself and the result). */
+static uint8_t *bps_apply(const uint8_t *src, size_t sn, const uint8_t *p, size_t n, size_t *out_n)
+{
+    if (!is_bps(p, n) || crc32_of(p, n - 4) != le32(p + n - 4) || crc32_of(src, sn) != le32(p + n - 12)) return NULL;
+    size_t end = n - 12, i = 4;
+    uint64_t ssz, tsz, msz;
+    if (!bps_num(p, end, &i, &ssz) || !bps_num(p, end, &i, &tsz) || !bps_num(p, end, &i, &msz)) return NULL;
+    if (ssz != sn || tsz == 0 || tsz > (8u << 20) || msz > end - i) return NULL;
+    i += (size_t)msz;
+    uint8_t *o = (uint8_t *)calloc(1, (size_t)tsz);
+    if (!o) return NULL;
+    size_t op = 0;
+    int64_t srel = 0, trel = 0;
+    while (i < end) {
+        uint64_t c, d;
+        if (!bps_num(p, end, &i, &c)) goto bad;
+        uint64_t len = (c >> 2) + 1;
+        if (len > tsz - op) goto bad;
+        switch (c & 3) {
+        case 0: if (op + len > sn) goto bad; memcpy(o + op, src + op, (size_t)len); op += (size_t)len; break;
+        case 1: if (len > end - i) goto bad; memcpy(o + op, p + i, (size_t)len); i += (size_t)len; op += (size_t)len; break;
+        case 2:
+            if (!bps_num(p, end, &i, &d)) goto bad;
+            srel += (d & 1) ? -(int64_t)(d >> 1) : (int64_t)(d >> 1);
+            if (srel < 0 || (uint64_t)srel + len > sn) goto bad;
+            memcpy(o + op, src + srel, (size_t)len);
+            srel += (int64_t)len; op += (size_t)len;
+            break;
+        default:
+            if (!bps_num(p, end, &i, &d)) goto bad;
+            trel += (d & 1) ? -(int64_t)(d >> 1) : (int64_t)(d >> 1);
+            if (trel < 0) goto bad;
+            for (uint64_t k = 0; k < len; k++, trel++, op++) {
+                if ((size_t)trel >= op) goto bad;
+                o[op] = o[trel];
+            }
         }
-        patched = ips_apply(us, n, data, size, &size);
-        free(us);
-        if (!patched) { ui_toast(&a->ui, "This patch could not be applied", 4); return false; }
-        data = patched;
     }
+    if (op != tsz || crc32_of(o, op) != le32(p + n - 8)) goto bad;
+    *out_n = op;
+    return o;
+bad:
+    free(o);
+    return NULL;
+}
+
+/* the game a file name speaks of ("Kirby's Pinball Land DX.bps"): the APP_GAME_* of the three games with colour patches, or -1 */
+static int name_hint(const char *name)
+{
+    if (!name) return -1;
+    char low[160];
+    size_t i = 0;
+    for (; name[i] && i < sizeof low - 1; i++) low[i] = (char)((name[i] >= 'A' && name[i] <= 'Z') ? name[i] + 32 : name[i]);
+    low[i] = 0;
+    if (strstr(low, "kirby")) return APP_GAME_KIRBY;
+    if (strstr(low, "gator")) return APP_GAME_GATOR;
+    if (strstr(low, "mermaid") || strstr(low, "frenzy")) return APP_GAME_MERMAID;
+    return -1;
+}
+
+/* the patched ROM of the original ROM `base` of game `game` (malloc), or NULL when the patch is not for it. A BPS patch
+ * says so itself (the checksum of the ROM it needs); an IPS one does not: the result must still be that game, and not much
+ * larger than it (the patch of Pokemon Pinball Generations must not be taken for a patch of a small game). */
+static uint8_t *patch_for_base(const uint8_t *base, size_t bn, int game, const uint8_t *p, size_t pn, size_t *out_n)
+{
+    uint8_t *r = NULL;
+    if (is_bps(p, pn)) r = bps_apply(base, bn, p, pn, out_n);
+    else if (is_ips(p, pn)) r = ips_apply(base, bn, p, pn, out_n);
+    if (!r) return NULL;
+    size_t limit = is_bps(p, pn) ? (size_t)8 << 20 : bn >= 0x80000 ? bn + bn / 2 : bn * 4;
+    if (srp_plain_game(r, *out_n) != game - 2 || *out_n > limit) { free(r); return NULL; }
+    return r;
+}
+
+static void patch_path(const MobileApp *a, int k, char *out, size_t n) { snprintf(out, n, "%s/patch_%d.bin", a->dir, k); }
+
+/* the patch kept in slot k: its game (APP_GAME_*, or -1: not known yet) and the patch (malloc; the whole file otherwise) */
+static uint8_t *patch_load(const MobileApp *a, int k, int *game, size_t *n)
+{
+    char p[600];
+    patch_path(a, k, p, sizeof p);
+    size_t m;
+    uint8_t *d = read_all(p, &m, 4u << 20);
+    if (!d || m < 9) { free(d); return NULL; }
+    *game = d[0] == 0xFF ? -1 : d[0];
+    *n = m - 1;
+    memmove(d, d + 1, m - 1);
+    return d;
+}
+
+static void patch_store(MobileApp *a, const uint8_t *d, size_t n, int game)
+{
+    char p[600];
+    for (int k = 0; k < PATCH_SLOTS; k++) {              /* the same patch already: only the game it is for may be new */
+        int g;
+        size_t m;
+        uint8_t *x = patch_load(a, k, &g, &m);
+        bool same = x && m == n && !memcmp(x, d, n);
+        free(x);
+        if (same) {
+            if (g != game && game >= 0) {
+                uint8_t *w = (uint8_t *)malloc(n + 1);
+                if (w) { w[0] = (uint8_t)game; memcpy(w + 1, d, n); patch_path(a, k, p, sizeof p); write_all(p, w, n + 1); free(w); }
+            }
+            return;
+        }
+    }
+    int slot = -1;
+    for (int k = 0; k < PATCH_SLOTS && slot < 0; k++) { patch_path(a, k, p, sizeof p); if (!file_exists(p)) slot = k; }
+    if (slot < 0) {                                       /* full: the oldest goes */
+        char q[600];
+        patch_path(a, 0, p, sizeof p);
+        remove(p);
+        for (int k = 1; k < PATCH_SLOTS; k++) { patch_path(a, k, p, sizeof p); patch_path(a, k - 1, q, sizeof q); rename(p, q); }
+        slot = PATCH_SLOTS - 1;
+    }
+    uint8_t *w = (uint8_t *)malloc(n + 1);
+    if (!w) return;
+    w[0] = game >= 0 ? (uint8_t)game : 0xFF;
+    memcpy(w + 1, d, n);
+    patch_path(a, slot, p, sizeof p);
+    write_all(p, w, n + 1);
+    free(w);
+}
+
+/* the original ROM of a game with colour patches (malloc), or NULL when it is not installed */
+static uint8_t *base_rom(const MobileApp *a, int game, size_t *n)
+{
+    if (!a->installed[game]) return NULL;
+    char p[600];
+    game_path(a, game, "base.gbc", p, sizeof p);
+    uint8_t *d = read_all(p, n, 8u << 20);
+    if (!d) { game_path(a, game, "rom.gbc", p, sizeof p); d = read_all(p, n, 8u << 20); }
+    return d;
+}
+
+/* ------------------------------------------------------------------ importing */
+
+/* A ROM (checked here), installed as game `game`'s and started. `base`: the original ROM it was made from by a patch
+ * (kept as base.gbc, rom.gbc being the patched game); for a game with colour patches the ROM itself, when it has none. */
+static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool patched, const uint8_t *base, size_t base_n)
+{
     char sha[41];
     pb_sha1_hex(data, size, sha);
     const PbRom *rom = pb_rom_profile(sha);
     bool gen = rom && rom->id == PB_ROM_GENERATIONS;
-    int game = gen ? APP_GAME_GENERATIONS : srp_rom_ok(data, size) ? APP_GAME_SRP : APP_GAME_POKEMON;
+    int plain = srp_plain_game(data, size);
+    int game = gen ? APP_GAME_GENERATIONS : srp_rom_ok(data, size) ? APP_GAME_SRP : plain ? 2 + plain : APP_GAME_POKEMON;
     if (a->rom && a->pb && game == a->game && a->rom_size == size && memcmp(a->rom, data, size) == 0) {
         ui_toast(&a->ui, "This ROM is already installed", 3);
-        free(patched);
         return true;
     }
     Pinball *probe = (Pinball *)calloc(1, sizeof(Pinball));
-    if (!probe) { free(patched); return false; }
+    if (!probe) return false;
     int bad = pb_init(probe, data, size, a->rate);
     if (bad) {
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
                  "This file is not a ROM GBCPB Lounge knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
-                 "Pokémon Pinball, US version (USA, Australia), or Pokémon Pinball Generations 1.6.", sha);
-        if (a->pb || a->ui.picker) ui_toast(&a->ui, patched ? "The patched ROM is not Pokémon Pinball Generations 1.6" : a->ui.picker ? "This file is not a game GBCPB Lounge supports" : "This file is not the right ROM", 4);
+                 "Pokémon Pinball, US version (USA, Australia), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, "
+                 "Kirby's Pinball Land or Revenge of the 'Gator.", sha);
+        if (a->pb || a->ui.picker) ui_toast(&a->ui, patched ? "The patched ROM is not a game GBCPB Lounge supports" : a->ui.picker ? "This file is not a game GBCPB Lounge supports" : "This file is not the right ROM", 4);
     }
     pb_free(probe);
     free(probe);
-    if (bad) { free(patched); return false; }
+    if (bad) return false;
 
     uint8_t *copy = (uint8_t *)malloc(size);
-    if (!copy) { free(patched); return false; }
+    if (!copy) return false;
     memcpy(copy, data, size);
-    free(patched);
     char p[600];
     game_path(a, game, "rom.gbc", p, sizeof p);
     write_all(p, copy, size);
+    if (plain) {                                         /* the original ROM, for the patches added later */
+        game_path(a, game, "base.gbc", p, sizeof p);
+        if (base) write_all(p, base, base_n); else if (!patched) write_all(p, data, size);
+    }
     if (a->pb) app_suspend(a);                          /* the game played: kept to come back to */
     sram_flush_now(a);
     if (a->pb) { pb_free(a->pb); free(a->pb); a->pb = NULL; }
@@ -602,17 +765,118 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     a->gen = gen;
     settings_save(a);
     if (!start_game(a, false)) return false;
-    ui_toast(&a->ui, gen ? "Pokémon Pinball Generations installed. Have fun!" : game == APP_GAME_SRP ? "Super Robot Pinball installed. Have fun!" : "ROM installed. Have fun!", 4);
+    char msg[96];
+    snprintf(msg, sizeof msg, patched && plain ? "%s installed, with its patch. Have fun!" : "%s installed. Have fun!", GAME_NAME[game]);
+    ui_toast(&a->ui, game == APP_GAME_MERMAID ? "Mermaid II installed. Early support: some graphics are wrong" : msg, 5);
     return true;
 }
 
+/* A patch file opened: for the game its name speaks of, or the one its checksum says, or the only one of the games it
+ * can be for. Kept, and applied now when the original ROM is installed, else when it is added. */
+static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const char *name)
+{
+    int want = name_hint(name);
+    /* the patch of Pokemon Pinball Generations (IPS, for the US ROM) */
+    if (want < 0 && is_ips(data, size) && a->installed[APP_GAME_POKEMON]) {
+        char p[600];
+        game_path(a, APP_GAME_POKEMON, "rom.gbc", p, sizeof p);
+        size_t n;
+        uint8_t *us = read_all(p, &n, 8u << 20);
+        size_t pn = 0;
+        uint8_t *gen = us ? ips_apply(us, n, data, size, &pn) : NULL;
+        free(us);
+        if (gen) {
+            char sha[41];
+            pb_sha1_hex(gen, pn, sha);
+            const PbRom *r = pb_rom_profile(sha);
+            if (r && r->id == PB_ROM_GENERATIONS) { bool ok = install_rom(a, gen, pn, true, NULL, 0); free(gen); return ok; }
+            free(gen);
+        }
+    }
+    uint8_t *base[APP_GAMES] = { 0 };
+    size_t bn[APP_GAMES] = { 0 };
+    int pick = -1, tried = 0;
+    for (int g = APP_GAME_MERMAID; g < APP_GAMES; g++) {
+        if (want >= 0 && g != want) continue;
+        base[g] = base_rom(a, g, &bn[g]);
+        if (!base[g]) continue;
+        if (is_bps(data, size)) {                         /* its checksum picks the game */
+            size_t on;
+            uint8_t *r = patch_for_base(base[g], bn[g], g, data, size, &on);
+            if (r) { free(r); pick = g; break; }
+        } else { tried++; pick = g; }
+    }
+    if (want >= 0) pick = base[want] ? want : -1;
+    else if (!is_bps(data, size) && tried != 1) pick = -1;      /* IPS: no checksum, so no guess between games */
+    bool ok = true;
+    if (pick >= 0) {
+        size_t on;
+        uint8_t *r = patch_for_base(base[pick], bn[pick], pick, data, size, &on);
+        if (!r) {
+            ui_toast(&a->ui, "This patch does not fit the ROM of that game", 5);
+            ok = false;
+        } else {
+            patch_store(a, data, size, pick);
+            ok = install_rom(a, r, on, true, base[pick], bn[pick]);
+            free(r);
+        }
+    } else if (want >= 0 || is_bps(data, size) || tried) {
+        patch_store(a, data, size, want >= 0 ? want : -1);
+        char msg[160];
+        snprintf(msg, sizeof msg, want >= 0 ? "Patch kept. Add the original %s ROM and it is applied" : "Patch kept. Add the original ROM of its game and it is applied", want >= 0 ? GAME_NAME[want] : "");
+        ui_toast(&a->ui, msg, 5);
+    } else {
+        patch_store(a, data, size, -1);
+        ui_toast(&a->ui, "Patch kept. If it is for Kirby, Gator or Mermaid, add that ROM; or put the game's name in the file name", 6);
+    }
+    for (int g = 0; g < APP_GAMES; g++) free(base[g]);
+    return ok;
+}
+
+bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const char *name)
+{
+    if (size >= 4 && !memcmp(data, "PK\3\4", 4)) {                /* a zip: the game inside it */
+        bool any = false, ok = false;                               /* its games first, then its patches */
+        for (int pass = 0; pass < 2; pass++)
+            for (int k = 0; k < 8; k++) {
+                size_t n = 0;
+                uint8_t *inner = zip_entry(data, size, pass, k, &n);
+                if (!inner) break;
+                any = true;
+                ok = app_import_rom_named(a, inner, n, name) || ok;
+                free(inner);
+            }
+        if (!any) ui_toast(&a->ui, "No game file (.gbc, .gb) or patch (.ips, .bps) found in this zip", 4);
+        return ok;
+    }
+    if (is_ips(data, size) || is_bps(data, size)) return import_patch(a, data, size, name);
+    int plain = srp_plain_game(data, size);
+    if (plain) {                                                    /* a patch kept for this game: applied to the ROM added */
+        int game = 2 + plain;
+        for (int k = PATCH_SLOTS - 1; k >= 0; k--) {
+            int pg;
+            size_t pn, on;
+            uint8_t *pt = patch_load(a, k, &pg, &pn);
+            if (!pt) continue;
+            uint8_t *r = pg < 0 || pg == game ? patch_for_base(data, size, game, pt, pn, &on) : NULL;
+            free(pt);
+            if (r) { bool ok = install_rom(a, r, on, true, data, size); free(r); return ok; }
+        }
+    }
+    return install_rom(a, data, size, false, NULL, 0);
+}
+
+bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size) { return app_import_rom_named(a, data, size, NULL); }
+
 bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
 {
-    if (size >= 5 && !memcmp(data, "PATCH", 5)) return a->installed[APP_GAME_GENERATIONS];
+    if (is_ips(data, size) || is_bps(data, size)) return false;      /* a patch is always taken (it is kept, and applied) */
     char sha[41];
     pb_sha1_hex(data, size, sha);
     const PbRom *rom = pb_rom_profile(sha);
     if (!rom && srp_rom_ok(data, size)) return a->installed[APP_GAME_SRP];
+    int plain = srp_plain_game(data, size);
+    if (!rom && plain) return a->installed[2 + plain];
     return rom && a->installed[rom->id == PB_ROM_GENERATIONS ? APP_GAME_GENERATIONS : APP_GAME_POKEMON];
 }
 
@@ -620,7 +884,6 @@ bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
  * chosen one resumed */
 static void pick_game(MobileApp *a, int game)
 {
-    static const char *const NAME[APP_GAMES] = { "Pokémon Pinball", "Pokémon Pinball Generations", "Super Robot Pinball" };
     char p[600];
     game_path(a, game, "rom.gbc", p, sizeof p);
     size_t n;
@@ -635,7 +898,7 @@ static void pick_game(MobileApp *a, int game)
     a->gen = game == APP_GAME_GENERATIONS;
     settings_save(a);
     ui_open_menu(&a->ui, false);
-    if (start_game(a, true)) ui_toast(&a->ui, NAME[game], 2);
+    if (start_game(a, true)) ui_toast(&a->ui, GAME_NAME[game], 2);
 }
 
 /* back to the picker (the menu entry CHANGE GAME): the game played is suspended */

@@ -233,6 +233,8 @@ enum { GBC_EXEC_BUDGET = 0, GBC_EXEC_DONE = 1, GBC_EXEC_TRACE = 2, GBC_EXEC_MORE
 struct GBC {
     const uint8_t *rom;
     uint32_t rom_size, rom_banks;
+    bool dmg;                  /* the cartridge is an original Game Boy one (header 0143 bit 7 clear): its palettes are
+                                  made from BGP/OBP0/OBP1 (gbc_dmg_palettes), sprites pick their palette with attribute bit 4 */
     uint32_t rom_mask;         /* rom_banks - 1 when it is a power of two (a mask instead of a division), else 0 */
     GBCState s;
     /* frame buffer (0x00RRGGBB) */
@@ -296,6 +298,7 @@ struct GBC {
 };
 
 /* lifecycle */
+void gbc_dmg_palettes(GBC *g);   /* original Game Boy cartridge: rebuild the CGB palettes from BGP, OBP0 and OBP1 */
 int  gbc_init(GBC *g, const uint8_t *rom, size_t size, uint32_t sample_rate);
 void gbc_load_sram(GBC *g, const uint8_t *data, size_t size);
 void gbc_run_frame(GBC *g);

@@ -1393,7 +1393,7 @@ static void status_bar_tiles(Pinball *pb)
 
 bool pb_is_srp(const Pinball *pb) { return pb->srp != NULL; }
 
-static int srp_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
+static int srp_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate, bool plain)
 {
     pb->srp = (Srp *)calloc(1, sizeof(Srp));
     pb->srp_pic = (uint32_t *)calloc((size_t)SRP_PIC_W * SRP_PIC_H, sizeof(uint32_t));
@@ -1407,7 +1407,7 @@ static int srp_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t samp
         return -1;
     }
     pb->st.magic = PB_MAGIC;
-    srp_init(pb->srp, &pb->g);
+    if (plain) srp_init_plain(pb->srp, &pb->g); else srp_init(pb->srp, &pb->g);
     pb->srp_w = 160;
     pb->srp_h = 144;
     return 0;
@@ -1418,7 +1418,8 @@ int pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
     memset(pb, 0, sizeof(*pb));
     pb->watch_prev_page = -1;
     pb->oam_buf_stage = pb->oam_other_stage = 0xFF;
-    if (srp_rom_ok(rom, size)) return srp_start(pb, rom, size, sample_rate);
+    if (srp_rom_ok(rom, size)) return srp_start(pb, rom, size, sample_rate, false);
+    if (srp_plain_game(rom, size)) return srp_start(pb, rom, size, sample_rate, true);
     char sha[41];
     pb_sha1_hex(rom, size, sha);
     pb->rom = pb_rom_profile(sha);
@@ -1812,7 +1813,7 @@ static uint32_t snap_layout(void)
     return h;
 }
 
-static uint32_t rom_key(const Pinball *pb) { return (pb->srp ? 0x53u : (uint32_t)pb->rom->id) * 0x9E3779B9u; }
+static uint32_t rom_key(const Pinball *pb) { return (pb->srp ? (pb->srp->plain ? 0x50u : 0x53u) : (uint32_t)pb->rom->id) * 0x9E3779B9u; }
 
 size_t pb_snapshot_size(void) { return sizeof(SnapHeader) + sizeof(GBCState) + sizeof(PinballState); }
 
@@ -1875,7 +1876,7 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
     pb->held_pending = false;
     pb->flash = 0;
     if (pb->srp) {                                        /* the screen decides again; nothing of the last frames is kept */
-        pb->srp->table = srp_on_table(&pb->g);
+        pb->srp->table = !pb->srp->plain && srp_on_table(&pb->g);
         pb->srp->nspr = pb->srp->npend = pb->srp->nlast = 0;
         srp_compose(pb->srp, pb->srp_pic, SRP_PIC_W, &pb->srp_w, &pb->srp_h);
         return 0;

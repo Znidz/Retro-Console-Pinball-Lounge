@@ -63,8 +63,10 @@ typedef struct {
     /* the tile data and palettes at the end of each of the last frames (srp_compose) */
     uint8_t bgpal_hist[3][64];   /* the background palettes at the end of each of the last frames, newest first */
     int hist_n;
+    bool plain;                  /* not Super Robot Pinball: a game played on its own 160 x 144 screen (srp_init_plain) */
 } Srp;
 
+void srp_init_plain(Srp *srp, GBC *g);         /* another game, shown as the game's own screen (no hooks) */
 void srp_init(Srp *srp, GBC *g);               /* installs the hooks (once per machine) */
 void srp_run_frame(Srp *srp);                  /* gbc_run_frame, then what the frame drew */
 void srp_board_size(const GBC *g, int *w, int *h);   /* the part of the map the board uses (<= SRP_TABLE_W x SRP_TABLE_H) */
@@ -92,6 +94,11 @@ void srp_viewport(const GBC *g, int *tx, int *ty);
 /* Super Robot Pinball, English patch (title S.PINBALL, code BSUJ, MBC5, 2 MB), with the two routines
  * the runtime hooks where it expects them */
 bool srp_rom_ok(const uint8_t *rom, size_t size);
+
+/* The other pinball games, played on their own screen: the cartridge header says which (also for their colour
+ * patches, which keep the title). 0: not one of them. */
+enum { SRP_PLAIN_NONE = 0, SRP_PLAIN_MERMAID = 1, SRP_PLAIN_KIRBY = 2, SRP_PLAIN_GATOR = 3 };
+int srp_plain_game(const uint8_t *rom, size_t size);
 
 /* The picture of the last frame into dst (row stride `stride` pixels, at least SRP_PIC_W; SRP_PIC_H rows):
  * on the table, the whole table with the game's status bar (160 pixels, centred) under it, *w x *h =

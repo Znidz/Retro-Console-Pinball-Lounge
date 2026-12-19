@@ -6,28 +6,31 @@ The game is played from your own ROM. Nothing of it is included here, and the RO
 
 ## What it does
 
-- **The whole table on one screen.** The game keeps the table as one big map and shows a 160 × 144 window of it. GBCPB Lounge draws all of it: 208 × 400 pixels, with the game's status bar (balls, score, messages) under the table.
-- **Flippers and objects drawn wherever they are.** In the original they exist only while they are in the window. Here the ball, the flippers and the other objects are always drawn, so the flippers move even when the ball is at the top.
-- **Everything else is the game's own screen.** Menus, the end-of-ball bonus, the corridor bonus stage, results, the enemy screen and game over stay 160 × 144, exactly as the game draws them. The slot machine is shown on the table where the game puts it.
-- **The game itself is not changed.** The program is a Game Boy Color emulator; it reads the game's own tables and hooks two of its routines (the visibility test and the sprite writer). Physics, rules and timing are the original's.
-- **Pokémon Pinball still works.** The phone app keeps one ROM in its main slot, so installing Super Robot Pinball replaces an installed Pokémon US ROM (Generations needs that US ROM). Everything else Pinball NS did is still there (see [README-Pinball-NS.md](README-Pinball-NS.md) for its documentation, controls and screens).
+GBCPB Lounge keeps several Game Boy pinball games in one app, with a game picker. You add each game's ROM yourself with **+ ADD A GAME**; nothing of any game is included here, and a ROM must never be added to this repository.
+
+| Game | How it plays here |
+|---|---|
+| Super Robot Pinball (English patch) | The whole table on one tall screen, flippers and ball drawn wherever they are (the game itself is unchanged: physics, rules and timing are the original's). Menus and bonus screens are the game's own 160 × 144 screen |
+| Pokémon Pinball (US) and Pokémon Pinball Generations 1.6 | As in Pinball NS (see [README-Pinball-NS.md](README-Pinball-NS.md)) |
+| Kirby's Pinball Land, Revenge of the 'Gator | The game's own screen (original Game Boy cartridges: the core has an original Game Boy mode, MBC1 and MBC2) |
+| Little Mermaid II Pinball Frenzy | Early support: boots and plays on the game's own screen, but some graphics are wrong |
+
+**Colour patches.** Kirby's Pinball Land DX (kkzero) and Revenge of the 'Gator Gold (IPS patches) are not included. Add the patch file with + ADD A GAME like a ROM: it is kept in the app and applied to the original ROM of its game, now or whenever that ROM is added (a .zip holding both works too). IPS and BPS patches are supported; a BPS patch checks that it fits the ROM. An IPS patch has no check, so put the game's name in the file name (kirby, gator, mermaid) when you add it before the ROM. The patched game replaces the original in its slot; the original is kept inside the app.
 
 ## What you need
 
-The English patch of *Super Robot Pinball* (title `S.PINBALL`, code `BSUJ`, with the Library menu), dumped or patched from your own cartridge. Any copy of that version is recognised from its header.
+Your own ROMs: Super Robot Pinball (English patch, title `S.PINBALL`, code `BSUJ`), Pokémon Pinball (US), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, Kirby's Pinball Land, Revenge of the 'Gator. Games are recognised from their headers. A .zip with the ROM inside is fine.
 
 ## Android
 
-The app is called **GBCPB Lounge** (it installs next to Pinball NS, with its own saves). The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
+The app is called **GBCPB Lounge**. The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
 
-1. Open the **Actions** tab, choose **Android APK** and press **Run workflow** (pick the `super-robot-pinball` branch). Enable Actions first if GitHub asks.
-2. When the run is finished, open it and download the **GBCPB-Lounge-apk** artifact. Unzip it to get `GBCPB-Lounge.apk`.
-3. Install the APK on the phone (allow apps from unknown sources if asked).
-4. Open your Super Robot Pinball `.gbc` file with **GBCPB Lounge** ("Open with" or "Share" in the file manager). The app keeps it from then on.
+1. Download `GBCPB-Lounge.apk` from the Releases page and install it (allow apps from unknown sources if asked).
+2. On the game picker, press **+ ADD A GAME** and choose a ROM, a patch, or a zip of them. You can choose several files at once.
 
-Android 8.0 or later, 64-bit ARM.
+Android 8.0 or later, 64-bit ARM. To keep updates installing over each other, builds are signed with a fixed key when the repository has the secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASS` (the key itself is never in the repository).
 
-**Controls on a phone:** the two flipper keys play the left and right flippers; the tilt pad bumps the table; MENU and START are under it. Bluetooth and USB gamepads and keyboards work too.
+**Controls on a phone:** in Super Robot Pinball the two flipper keys play the left and right flippers and the tilt pad bumps the table. The other games show the Game Boy's own D-pad, A, B and START. Bluetooth and USB gamepads and keyboards work too.
 
 ## Computers
 
@@ -52,7 +55,8 @@ Works and tested on a PC with scripted play:
 
 Not tested, or not done:
 
-- the **Android APK has not been built or run on a real phone yet** (the GitHub workflow was written without being run);
+- the **picker and the file chooser have not been run on a real phone yet** (the APK builds, and the import code is tested in the simulator);
+- Kirby's Pinball Land, Revenge of the 'Gator and Mermaid II have no whole-table view yet, and their touch controls are the plain Game Boy pad;
 - the cartridge save (SRAM), the key mapping screen, and the boss and bonus details beyond what random play reached;
 - the optimised assembly interpreter with this game (the plain C core is what was tested);
 - a build for handhelds (PortMaster, 640 × 480): planned, notes are in [`platform/portmaster/NOTES.md`](platform/portmaster/NOTES.md).

@@ -333,8 +333,10 @@ static int menu_hit(Ui *ui, float x, float y, bool *in)
 
 /* ------------------------------------------------------------------ the game picker */
 
-static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKéMON PINBALL", "POKéMON PINBALL GENERATIONS", "SUPER ROBOT PINBALL" };
-static const char *const PICK_NAME_SHORT[UI_PICK_GAMES] = { "POKéMON PINBALL", "PKMN PINBALL GENERATIONS", "SUPER ROBOT PINBALL" };
+static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKéMON PINBALL", "POKéMON PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
+                                                       "LITTLE MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR" };
+static const char *const PICK_NAME_SHORT[UI_PICK_GAMES] = { "POKéMON PINBALL", "PKMN PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
+                                                             "MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR" };
 
 /* the button of game i: x, y, w, h (the same for the drawing and the touches) */
 static UiRect pick_rect(const Ui *ui, int i)
@@ -342,8 +344,8 @@ static UiRect pick_rect(const Ui *ui, int i)
     float m = ui->W * 0.07f;
     if (ui->inset_l > m) m = (float)ui->inset_l;
     if (ui->inset_r > m) m = (float)ui->inset_r;
-    float w = ui->W - 2 * m, h = ui->H * 0.11f, gap = ui->H * 0.025f;
-    float top = (float)ui->inset_t + ui->H * 0.26f;
+    float w = ui->W - 2 * m, h = ui->H * 0.075f, gap = ui->H * 0.014f;
+    float top = (float)ui->inset_t + ui->H * 0.2f;
     UiRect r = { m, top + i * (h + gap), w, h };
     return r;
 }
@@ -388,10 +390,11 @@ static void draw_picker(const Ui *ui, UiList *l)
         const char *name = PICK_NAME[i];
         if (text_w(name, tpx) > r.w - 2 * px * 6) name = PICK_NAME_SHORT[i];
         while (tpx > px && text_w(name, tpx) > r.w - 2 * px * 6) tpx -= 0.5f;
-        push_text_c(l, r.x + r.w / 2, r.y + r.h * (on ? 0.5f : 0.36f), tpx, on ? COL_TEXT : COL_DIM, name);
-        if (!on) push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.70f, px, COL_DIM, "NOT INSTALLED");
+        bool sub = !on || i == ui->picker_current;
+        push_text_c(l, r.x + r.w / 2, r.y + r.h * (sub ? 0.34f : 0.5f), tpx, on ? COL_TEXT : COL_DIM, name);
+        if (!on) push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.74f, px * 0.9f, COL_DIM, "NOT INSTALLED");
         else if (i == ui->picker_current)
-            push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.84f, px * 0.9f, COL_ACCENT, "LAST PLAYED");
+            push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.74f, px * 0.9f, COL_ACCENT, "LAST PLAYED");
     }
     UiRect ar = pick_rect(ui, UI_PICK_GAMES);
     ar.h *= 0.72f;
@@ -399,7 +402,7 @@ static void draw_picker(const Ui *ui, UiList *l)
     push_text_c(l, ar.x + ar.w / 2, ar.y + ar.h * 0.5f, px * 1.5f, COL_ACCENT, "+ ADD A GAME");
     float yy = ar.y + ar.h + ui->H * 0.025f;
     yy += push_para(l, cx, yy, ui->W * 0.84f, px, COL_DIM,
-                    "Choose a game's ROM file (.gbc, .gb or a .zip of it). It stays inside this app.");
+                    "Choose a game's ROM file (.gbc, .gb or a .zip of it). A colour patch (.ips or .bps) is kept and applied to its game. It all stays inside this app.");
 }
 
 void ui_touch(Ui *ui, int action, int id, float x, float y)

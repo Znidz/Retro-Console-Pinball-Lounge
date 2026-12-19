@@ -88,7 +88,11 @@ uint8_t gbc_read(GBC *g, uint16_t a)
     if (a < 0x4000) return g->rom[a];
     if (a < 0x8000) return g->rom[(rom_bank_index(g) << 14) | (a & 0x3FFFu)];
     if (a < 0xA000) return s->page[s->cpu_page].vram[s->vbk & 1][a & 0x1FFF];
-    if (a < 0xC000) return (s->ram_enable && s->sram_size) ? *sram_ptr(s, a) : 0xFF;
+    if (a < 0xC000) {
+        if (!(s->ram_enable && s->sram_size)) return 0xFF;
+        if (g->rom[0x147] == 0x05 || g->rom[0x147] == 0x06) return (uint8_t)(0xF0 | s->sram[a & 0x1FF]);   /* MBC2: 512 x 4 bits */
+        return *sram_ptr(s, a);
+    }
     if (a < 0xD000) return s->wram[a & 0xFFF];
     if (a < 0xE000) return s->wram[((uint32_t)s->wram_bank << 12) | (a & 0xFFF)];
     if (a < 0xF000) return s->wram[a & 0xFFF];
@@ -110,11 +114,21 @@ void gbc_write(GBC *g, uint16_t a, uint8_t v)
 {
     GBCState *s = &g->s;
     if (a < 0x8000) {
-        if (a < 0x2000) s->ram_enable = (v & 0x0F) == 0x0A;
-        else if (g->rom[0x147] >= 0x01 && g->rom[0x147] <= 0x03) {   /* MBC1 (test ROMs only) */
-            if (a < 0x4000) { uint8_t b = v & 0x1F; s->rom_bank = (uint16_t)(b ? b : 1); }
-            else if (a < 0x6000) s->ram_bank = v & 3;
+        uint8_t ct = g->rom[0x147];
+        if (ct == 0x05 || ct == 0x06) {            /* MBC2: bit 8 of the address picks RAM enable or the ROM bank (4 bits) */
+            if (a < 0x4000) {
+                if (a & 0x100) { uint8_t b = v & 0x0F; s->rom_bank = (uint16_t)(b ? b : 1); }
+                else s->ram_enable = (v & 0x0F) == 0x0A;
+            }
         }
+        else if (ct >= 0x01 && ct <= 0x03) {       /* MBC1: rom_bank = bank2 << 5 | bank1; ram_bank bit 7 = banking mode */
+            if (a < 0x2000) s->ram_enable = (v & 0x0F) == 0x0A;
+            else if (a < 0x4000) { uint8_t b = v & 0x1F; s->rom_bank = (uint16_t)((s->rom_bank & 0x60) | (b ? b : 1)); }
+            else if (a < 0x6000) s->rom_bank = (uint16_t)((s->rom_bank & 0x1F) | ((v & 3) << 5));
+            else s->ram_bank = (uint8_t)((s->ram_bank & 0x7F) | ((v & 1) << 7));
+            s->ram_bank = (uint8_t)((s->ram_bank & 0x80) | ((s->ram_bank & 0x80) ? ((s->rom_bank >> 5) & 3) : 0));
+        }
+        else if (a < 0x2000) s->ram_enable = (v & 0x0F) == 0x0A;
         else if (a < 0x3000) s->rom_bank = (uint16_t)((s->rom_bank & 0x100) | v);
         else if (a < 0x4000) s->rom_bank = (uint16_t)((s->rom_bank & 0xFF) | ((v & 1) << 8));
         else if (a < 0x6000) {
@@ -136,7 +150,12 @@ void gbc_write(GBC *g, uint16_t a, uint8_t v)
         }
         return;
     }
-    if (a < 0xC000) { if (s->ram_enable && s->sram_size) *sram_ptr(s, a) = v; return; }
+    if (a < 0xC000) {
+        if (!(s->ram_enable && s->sram_size)) return;
+        if (g->rom[0x147] == 0x05 || g->rom[0x147] == 0x06) s->sram[a & 0x1FF] = (uint8_t)(v & 0x0F);
+        else *sram_ptr(s, a) = v;
+        return;
+    }
     if (a < 0xD000) {
         s->wram[a & 0xFFF] = v;
         if (g->nwatch) wram_written(g, a, v);
@@ -313,6 +332,7 @@ void gbc_io_write(GBC *g, uint16_t a, uint8_t v)
         for (int i = 0; i < 0xA0; i++) oam[i] = gbc_read(g, (uint16_t)(src + i));
         break;
     }
+    case 0x47: case 0x48: case 0x49: s->io[r] = v; if (g->dmg) gbc_dmg_palettes(g); break;
     case 0x4D: s->io[0x4D] = v & 1; break;
     case 0x4F: s->vbk = v & 1; break;
     case 0x51: case 0x52: case 0x53: case 0x54: s->io[r] = v; break;
@@ -794,6 +814,24 @@ void gbc_set_bands(GBC *g, const GBCBand *bands, int n, int fw, int fh)
     s->fh = fh > GBC_FB_H ? GBC_FB_H : fh;
 }
 
+/* Original Game Boy cartridge: the four shades (RGB555, light to dark) and the CGB palettes made from them. BG
+ * palette 0 follows BGP, object palettes 0 and 1 follow OBP0 and OBP1 (a sprite picks one with attribute bit 4). */
+static const uint16_t dmg_shades[4] = { 0x7FFF, 0x56B5, 0x2D6B, 0x0000 };
+
+void gbc_dmg_palettes(GBC *g)
+{
+    GBCState *s = &g->s;
+    for (int p = 0; p < GBC_PAGES; p++)
+        for (int n = 0; n < 3; n++) {
+            uint8_t reg = s->io[0x47 + n];
+            uint8_t *pal = n == 0 ? s->page[p].bgpal : s->page[p].obpal + (n - 1) * 8;
+            for (int i = 0; i < 4; i++) {
+                uint16_t c = dmg_shades[(reg >> (i * 2)) & 3];
+                pal[i * 2] = (uint8_t)c; pal[i * 2 + 1] = (uint8_t)(c >> 8);
+            }
+        }
+}
+
 int gbc_init(GBC *g, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     memset(g, 0, sizeof(*g));
@@ -813,6 +851,8 @@ int gbc_init(GBC *g, const uint8_t *rom, size_t size, uint32_t sample_rate)
     static const uint32_t ram_sizes[6] = { 0, 0x800, 0x2000, 0x8000, 0x8000, 0x8000 };
     uint8_t rs = rom[0x149];
     s->sram_size = rs < 6 ? ram_sizes[rs] : 0;
+    if (rom[0x147] == 0x05 || rom[0x147] == 0x06) s->sram_size = 0x200;      /* MBC2: its own 512 x 4 bits */
+    g->dmg = !(rom[0x143] & 0x80);
     if (s->sram_size > sizeof(s->sram)) s->sram_size = sizeof(s->sram);
     memset(s->sram, 0xFF, sizeof(s->sram));
 
@@ -832,6 +872,12 @@ int gbc_init(GBC *g, const uint8_t *rom, size_t size, uint32_t sample_rate)
             s->page[p].bgpal[i] = 0xFF; s->page[p].bgpal[i + 1] = 0x7F;
             s->page[p].obpal[i] = 0xFF; s->page[p].obpal[i + 1] = 0x7F;
         }
+    if (g->dmg) {                                  /* the original Game Boy's post-boot state */
+        s->a = 0x01; s->f = 0xB0; s->b = 0x00; s->c = 0x13;
+        s->d = 0x00; s->e = 0xD8; s->h = 0x01; s->l = 0x4D;
+        s->io[0x48] = 0xFF; s->io[0x49] = 0xFF;
+        gbc_dmg_palettes(g);
+    }
     GBCBand b = { 0, 0, 144, 0, 0, 0 };
     gbc_set_bands(g, &b, 1, 160, 144);
     gbc_ppu_reset(g);

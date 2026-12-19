@@ -17,7 +17,8 @@
 /* A file to write, handed to the writer thread of the platform (app_io_run): the storage can
  * take tens of milliseconds (fsync), which the game thread must never wait for. */
 /* the games of the app, each with its own ROM and saves */
-enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2, APP_GAMES };
+enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2,
+       APP_GAME_MERMAID = 3, APP_GAME_KIRBY = 4, APP_GAME_GATOR = 5, APP_GAMES };   /* the last three: srp_plain_game + 2 */
 
 typedef struct {
     _Atomic int state;              /* 0: free, 1: waiting for the writer */
@@ -67,6 +68,9 @@ void app_free(MobileApp *a);
 /* a ROM opened with the app: the US Pokemon Pinball, Pokemon Pinball Generations 1.6, or the IPS patch
  * of Generations (applied to the US ROM installed) */
 bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size);
+/* the same, with the file's name (a patch file is for the game its name speaks of); IPS and BPS patches are kept and applied
+ * to the original ROM of their game, now or when it is added */
+bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const char *name);
 /* the game of this ROM (or of this patch of Generations) is installed already */
 bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size);
 bool app_has_game(const MobileApp *a);

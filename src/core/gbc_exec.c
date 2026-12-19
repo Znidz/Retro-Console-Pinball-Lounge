@@ -143,7 +143,7 @@ void gbc_exec_prepare(GBC *g)
     x->vmir_a0 = 0x8000u + g->tile_mirror_lo;
     x->vmir_a1 = 0x8000u + g->tile_mirror_hi;
     /* MBC5 bank writes (2000-3FFF) without gbc_write: the ROM pointers of 4000-7FFF follow */
-    x->mbc5 = g->rom_mask && !(g->rom[0x147] >= 0x01 && g->rom[0x147] <= 0x03);
+    x->mbc5 = g->rom_mask && !(g->rom[0x147] >= 0x01 && g->rom[0x147] <= 0x06);
 
     /* the write table of the assembly versions (per 256 bytes) */
     for (int i = 0; i < 256; i++) x->wrf[i] = x->wr[i >> 4];

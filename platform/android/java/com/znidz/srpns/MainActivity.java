@@ -15,7 +15,7 @@ import java.io.InputStream;
 public class MainActivity extends NativeActivity {
     private static final int REQUEST_ROM = 7421;
 
-    private static native void nativeRom(byte[] data);
+    private static native void nativeRom(byte[] data, String name);
 
     /** Called from the game thread of the C code. */
     public void pickRom() {
@@ -32,6 +32,19 @@ public class MainActivity extends NativeActivity {
                 }
             }
         });
+    }
+
+    // the file's name (a patch file is for the game its name speaks of)
+    private String displayName(Uri u) {
+        try {
+            android.database.Cursor c = getContentResolver().query(u, new String[] { android.provider.OpenableColumns.DISPLAY_NAME }, null, null, null);
+            if (c != null) {
+                try { if (c.moveToFirst()) return c.getString(0); } finally { c.close(); }
+            }
+        } catch (Exception e) {
+            // no name
+        }
+        return u.getLastPathSegment();
     }
 
     @Override
@@ -57,7 +70,7 @@ public class MainActivity extends NativeActivity {
                             if (out.size() > (16 << 20)) break;
                         }
                         in.close();
-                        if (out.size() > 0 && out.size() <= (16 << 20)) nativeRom(out.toByteArray());
+                        if (out.size() > 0 && out.size() <= (16 << 20)) nativeRom(out.toByteArray(), displayName(u));
                     } catch (Exception e) {
                         // an unreadable file: skipped
                     }

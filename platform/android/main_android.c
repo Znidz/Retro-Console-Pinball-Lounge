@@ -775,7 +775,7 @@ static void import_from_intent(JNIEnv *env, jobject act)
 /* MainActivity.nativeRom (Java, the system file picker): a file chosen with ADD A GAME, as its bytes. Called on a
  * thread of the Java side. */
 __attribute__((visibility("default")))
-void Java_com_znidz_srpns_MainActivity_nativeRom(JNIEnv *env, jclass cls, jbyteArray arr)
+void Java_com_znidz_srpns_MainActivity_nativeRom(JNIEnv *env, jclass cls, jbyteArray arr, jstring jname)
 {
     (void)cls;
     if (!arr || !g_app_ready) return;
@@ -784,8 +784,13 @@ void Java_com_znidz_srpns_MainActivity_nativeRom(JNIEnv *env, jclass cls, jbyteA
     uint8_t *buf = (uint8_t *)malloc((size_t)n);
     if (!buf) return;
     (*env)->GetByteArrayRegion(env, arr, 0, n, (jbyte *)buf);
+    char name[160] = "";
+    if (jname) {
+        const char *s = (*env)->GetStringUTFChars(env, jname, NULL);
+        if (s) { snprintf(name, sizeof name, "%s", s); (*env)->ReleaseStringUTFChars(env, jname, s); }
+    }
     pthread_mutex_lock(&g_game);
-    app_import_rom(&g_app, buf, (size_t)n);
+    app_import_rom_named(&g_app, buf, (size_t)n, name);
     pthread_mutex_unlock(&g_game);
     free(buf);
 }

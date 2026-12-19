@@ -666,7 +666,7 @@ int main(int argc, char **argv)
             static uint8_t buf[8 << 20];
             size_t r = f ? fread(buf, 1, sizeof buf, f) : 0;
             if (f) fclose(f);
-            printf("import %s: %s\n", a + 7, app_import_rom(&app, buf, r) ? "ok" : "refused");
+            printf("import %s: %s\n", a + 7, app_import_rom_named(&app, buf, r, strrchr(a + 7, '/') ? strrchr(a + 7, '/') + 1 : a + 7) ? "ok" : "refused");
         } else if (!strcmp(a, "suspend")) app_suspend(&app);
         else if (!strcmp(a, "restart")) {
             app_free(&app);

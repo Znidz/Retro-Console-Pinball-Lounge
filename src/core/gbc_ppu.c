@@ -260,7 +260,7 @@ static uint64_t sprites_on_line(const uint8_t *oam, int n, int ly, int h)
  * and after the line, done[] set there (as the pixels out of the line). */
 static void draw_sprites_line(const GBCPage *pg, const uint32_t *obrgb, const uint8_t *oam, int n, uint8_t lcdc, int ly,
                               int width, uint32_t *col, const uint8_t *bgci, const uint8_t *bgpr, uint8_t *done,
-                              const uint8_t (*priv)[32])
+                              const uint8_t (*priv)[32], bool dmg)
 {
     int h = (lcdc & 0x04) ? 16 : 8;
     uint64_t m = sprites_on_line(oam, n, ly, h);
@@ -272,7 +272,7 @@ static void draw_sprites_line(const GBCPage *pg, const uint32_t *obrgb, const ui
         if (h == 16) tile &= 0xFE;
         int row = ly - sy;
         if (attr & 0x40) row = h - 1 - row;
-        const uint8_t *td = priv ? &priv[o[2] % 40][row * 2] : &pg->vram[(attr >> 3) & 1][tile * 16 + row * 2];
+        const uint8_t *td = priv ? &priv[o[2] % 40][row * 2] : &pg->vram[dmg ? 0 : (attr >> 3) & 1][tile * 16 + row * 2];
         uint64_t ci8 = tile_row(td[0], td[1], (attr & 0x20) != 0);
         uint64_t d8;
         memcpy(&d8, &done[sx], 8);
@@ -286,7 +286,7 @@ static void draw_sprites_line(const GBCPage *pg, const uint32_t *obrgb, const ui
             memcpy(&bp, &bgpr[sx], 8);
             draw &= ~((bc | bc >> 1) & ((attr & 0x80) ? ONES : bp >> 7) & ONES);
         }
-        const uint32_t *pc = &obrgb[(attr & 7) * 4];
+        const uint32_t *pc = &obrgb[(dmg ? (attr >> 4) & 1 : attr & 7) * 4];
         for (; draw; draw &= draw - 1) {
             int b = ctz64(draw) >> 3;
             col[sx + b] = pc[(ci8 >> (8 * b)) & 3];
@@ -373,8 +373,14 @@ void gbc_render_band_line(GBC *g, int page, int ly, uint32_t *out, int width, in
         }
     }
 
+    /* original Game Boy: LCDC bit 0 clear = background and window off (colour 0), sprites still drawn */
+    bool dmg_bg_off = g->dmg && !(lcdc & 0x01);
+    if (dmg_bg_off) {
+        for (int x = 0; x < width; x++) { col[x] = bgrgb[0]; bgci[x] = 0; bgpr[x] = 0; }
+    }
+
     /* window */
-    if ((lcdc & 0x20) && !(flags & GBC_BAND_NO_WINDOW) && p->win_trig && wx < width + 7) {
+    if (!dmg_bg_off && (lcdc & 0x20) && !(flags & GBC_BAND_NO_WINDOW) && p->win_trig && wx < width + 7) {
         int wend = (flags & GBC_BAND_WIN_CLIP) && width > 160 ? 160 : width;
         for (int x = wend; x < width; x++) { col[x] = 0; bgci[x] = 0; bgpr[x] = 0; }
         draw_window_line(pg, bgrgb, lcdc, p->win_line, wx - 7, 0, wend, col, bgci, bgpr);
@@ -387,11 +393,11 @@ void gbc_render_band_line(GBC *g, int page, int ly, uint32_t *out, int width, in
         memset(done_p, 1, 8);                     /* out of the line: as done */
         memset(done, 0, (size_t)width);
         memset(done + width, 1, 8);
-        draw_sprites_line(pg, pal_cached(g, page, 1), pg->oam, 40, lcdc, ly, width, col, bgci, bgpr, done, NULL);
+        draw_sprites_line(pg, pal_cached(g, page, 1), pg->oam, 40, lcdc, ly, width, col, bgci, bgpr, done, NULL, g->dmg);
         if (g->xobj_n[page] && g->xobj_src[page] >= 0)
             draw_sprites_line(&s->page[g->xobj_src[page]], pal_cached(g, g->xobj_src[page], 1), g->xobj[page], g->xobj_n[page],
                               lcdc, ly, width, col, bgci, bgpr, done,
-                              g->xobj_private[page] ? (const uint8_t (*)[32])g->xobj_tiles[page] : NULL);
+                              g->xobj_private[page] ? (const uint8_t (*)[32])g->xobj_tiles[page] : NULL, g->dmg);
     }
 }
 

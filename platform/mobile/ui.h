@@ -46,7 +46,7 @@ enum {
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
 };
-#define UI_PICK_GAMES 3
+#define UI_PICK_GAMES 6
 
 #define UI_MENU_ITEMS 14
 #define UI_ABOUT_PAGES 3

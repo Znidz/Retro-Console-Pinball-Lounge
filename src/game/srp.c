@@ -198,9 +198,17 @@ void srp_init(Srp *srp, GBC *g)
     gbc_add_hook(g, -1, 0x2226, hk_sprites, srp);
 }
 
+void srp_init_plain(Srp *srp, GBC *g)
+{
+    memset(srp, 0, sizeof *srp);
+    srp->g = g;
+    srp->plain = true;
+}
+
 void srp_run_frame(Srp *srp)
 {
     GBC *g = srp->g;
+    if (srp->plain) { gbc_run_frame(g); return; }
     srp->nspr = 0;
     srp->calls = 0;
     srp->wvalid = false;
@@ -293,6 +301,17 @@ bool srp_rom_ok(const uint8_t *rom, size_t size)
     static const uint8_t writer[12] = { 0x5F, 0xF0, 0xF8, 0xF5, 0x7A, 0xE0, 0xF8, 0xEA, 0x00, 0x20, 0xAF, 0xE0 };
     return size >= 0x200000 && !memcmp(rom + 0x134, "S.PINBALL", 9) && !memcmp(rom + 0x13F, "BSUJ", 4) &&
            !memcmp(rom + 0x2332, test, sizeof test) && !memcmp(rom + 0x2226, writer, sizeof writer);
+}
+
+int srp_plain_game(const uint8_t *rom, size_t size)
+{
+    if (size < 0x8000 || size > 0x400000) return SRP_PLAIN_NONE;
+    if (!memcmp(rom + 0x134, "PNBALFRENZY", 11)) return SRP_PLAIN_MERMAID;
+    if (!memcmp(rom + 0x134, "KIRBY'S PINBALL", 15)) return SRP_PLAIN_KIRBY;
+    if (!memcmp(rom + 0x134, "GATOR GOLD", 10)) return SRP_PLAIN_GATOR;       /* Revenge of the 'Gator Gold (colour patch) */
+    static const uint8_t zeros[9] = { 0 };
+    if (!memcmp(rom + 0x134, "PINBALL", 7) && !memcmp(rom + 0x13B, zeros, 8) && size <= 0x40000) return SRP_PLAIN_GATOR;
+    return SRP_PLAIN_NONE;
 }
 
 void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)

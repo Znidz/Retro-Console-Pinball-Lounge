@@ -116,7 +116,7 @@ build_lib() {
  -fdata-sections -fno-stack-protector $ARCHFLAGS -DNDEBUG -DLSB_FIRST -DUSE_32BPP_RENDERING -DMAXROMSIZE=0x800000"
     MD_INC=""
     for d in $(find src/md -type d | sort); do MD_INC="$MD_INC -I$d"; done
-    for f in $(find src/md -name '*.c' | sort); do
+    for f in $(find src/md -name '*.c' ! -name md_none.c | sort); do
         "$CC" $MD_CFLAGS $MD_INC -c "$f" -o "$O/md_$(basename "$f" .c).o"
     done
     [ -z "$ASM" ] || "$CC" $CFLAGS -c "$ASM" -o "$O/$(basename "$ASM" .S).o"

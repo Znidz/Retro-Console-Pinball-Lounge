@@ -28,7 +28,7 @@ CFLAGS += -DPB_ASM
 endif
 endif
 # the Mega Drive: Genesis Plus GX (src/md/gpgx, its own licence) and its front end; its own options (the core's)
-MD_SRC := $(sort $(wildcard src/md/*.c src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c))
+MD_SRC := $(sort $(filter-out src/md/md_none.c,$(wildcard src/md/*.c src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))
 MD_DIRS := src/md $(sort $(dir $(wildcard src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))
 MD_CFLAGS = -O2 -std=gnu11 -w -DLSB_FIRST -DUSE_32BPP_RENDERING -DMAXROMSIZE=0x800000 $(addprefix -I,$(MD_DIRS))
 build/md.a: $(MD_SRC) $(wildcard src/md/*.h) | build

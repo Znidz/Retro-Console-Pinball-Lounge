@@ -1281,8 +1281,9 @@ static void game_fade(const uint32_t *game, int stride, int w, int h, int *to_wh
 }
 
 /* a row's wall at the side of the picture (0 left, 1 right) is a texture when its outermost three tiles are alike: then
- * its outermost tile continues it. Otherwise (the table's outline, a light, the balls left touch the side) the nearest row
- * that is one, 8 rows apart (the texture's lines in step), within 64 rows; else the row itself. */
+ * its outermost tile continues it. Otherwise (the table's outline, a rail, the plunger's lane, the balls left touch the side)
+ * the nearest row that is one, a multiple of 8 rows away (the texture's lines in step), anywhere on the table; else the row
+ * itself. */
 static bool wall_texture(const uint32_t *row, int gw, int side)
 {
     int a = side == 0 ? 0 : gw - 8, b = side == 0 ? 8 : gw - 16, c = side == 0 ? 16 : gw - 24;
@@ -1295,7 +1296,7 @@ static bool wall_texture(const uint32_t *row, int gw, int side)
 
 static int wall_row(const uint32_t *game, int stride, int gw, int y0, int y1, int y, int side)
 {
-    for (int d = 0; d <= 64; d += 8)
+    for (int d = 0; d <= y1 - y0; d += 8)
         for (int s = 0; s < 2; s++) {
             int r = s ? y + d : y - d;
             if ((s && !d) || r < y0 || r >= y1) continue;

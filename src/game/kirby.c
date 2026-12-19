@@ -58,10 +58,22 @@ static bool on_table(const Kirby *k)
     return table_screen(g->s.wram[W_SCREEN]);
 }
 
+/* off the table (the score between balls, a bonus screen): the floors seen are kept, for a return to the same table */
+static void leave_table(Kirby *k)
+{
+    k->table = false;
+    k->refresh = false;
+    k->settle = 0;
+    k->retry = 0;
+    k->rides = 0;
+}
+
 void kirby_reset(Kirby *k)
 {
     memset(k->have, 0, sizeof k->have);
     memset(k->clean, 0, sizeof k->clean);
+    k->canvas_scr = -1;
+    k->refresh = false;
     k->table = false;
     k->settle = 0;
     k->retry = 0;
@@ -161,25 +173,39 @@ void kirby_run_frame(Kirby *k)
     int vt = view_top(k);
     bool tab = on_table(k);
     k->lcd_was_off = !(g->s.io[0x40] & 0x80);
-    if (!tab && !k->lcd_was_off) {                      /* another screen: the table is looked at again next time */
-        kirby_reset(k);
-    }
+    if (!tab && !k->lcd_was_off && (k->table || k->settle)) leave_table(k);   /* another screen */
     k->field = tab || (k->p->id == KB_KIRBY && scr == SCR_HUB);
     if (vt < 0) {                                       /* moving between stops: the last picture stays */
         if (!k->lcd_was_off && tab) k->settle = 0;
         return;
     }
     k->vt = vt;
-    if (++k->settle < 8) return;                        /* the table is shown once it is played (soon: until then, the
+    if (!k->table) {
+        bool all = true;
+        for (int s = k->p->stop_lo; s <= k->p->stop_hi; s++) all = all && k->have[s];
+        if (all && k->canvas_scr == scr) { k->table = true; k->refresh = true; }   /* back to the same table */
+        else if (k->canvas_scr != scr) {                                        /* another one: nothing kept */
+            memset(k->have, 0, sizeof k->have);
+            memset(k->clean, 0, sizeof k->clean);
+        }
+    }
+    k->canvas_scr = scr;
+    if (++k->settle < 8) return;
+    if (k->refresh && k->settle >= 60) {               /* the floors kept, taken again (the shown ones stay meanwhile) */
+        k->refresh = false;
+        memset(k->have, 0, sizeof k->have);
+        ride(k);
+        for (int s = k->p->stop_lo; s <= k->p->stop_hi; s++) k->have[s] = true;
+    }                        /* the table is shown once it is played (soon: until then, the
                                                            floors not seen yet are blank) */
     if (k->retry > 0) k->retry--;
-    if (!k->table && k->retry == 0 && k->rides < 3) {
+    if (!k->table && k->retry == 0 && k->rides < 20) {
         ride(k);
         k->rides++;
         bool all = true;
         for (int s = k->p->stop_lo; s <= k->p->stop_hi; s++) all = all && k->have[s];
         if (all) k->table = true;
-        else k->retry = 300;
+        else k->retry = 30;
         KDBG("kirby ride %d: screen %d stops %d%d%d%d%d%d%d\n", k->rides, g->s.wram[W_SCREEN], k->have[0], k->have[1], k->have[2], k->have[3], k->have[4], k->have[5], k->have[6]);
     }
     capture(k, vt);

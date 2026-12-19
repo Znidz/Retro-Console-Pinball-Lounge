@@ -212,15 +212,17 @@ static void draw_game(const UiItem *it)
     int fw, fh, stride;
     const uint32_t *px = app_frame(&app, &fw, &fh, &stride);
     if (!px) return;
-    float scale = it->w / fw;
+    float u0 = 0, v0 = 0, u1 = (float)fw, v1 = (float)fh;
+    if (it->sx1 > it->sx0) { u0 = it->sx0; v0 = it->sy0; u1 = it->sx1; v1 = it->sy1; }
+    float scale = it->w / (u1 - u0);
     for (int y = (int)it->y; y < (int)(it->y + it->h); y++) {
         if (y < 0 || y >= H) continue;
-        float v = (y + 0.5f - it->y) * fh / it->h;
+        float v = v0 + (y + 0.5f - it->y) * (v1 - v0) / it->h;
         int sy = (int)v;
         if (sy < 0 || sy >= fh) continue;
         for (int x = (int)it->x; x < (int)(it->x + it->w); x++) {
             if (x < 0 || x >= W) continue;
-            float u = (x + 0.5f - it->x) * fw / it->w;
+            float u = u0 + (x + 0.5f - it->x) * (u1 - u0) / it->w;
             int sx = (int)u;
             if (sx < 0 || sx >= fw) continue;
             if (it->filter && u >= it->fx0 && u < it->fx1 && v >= it->fy0 && v < it->fy1)

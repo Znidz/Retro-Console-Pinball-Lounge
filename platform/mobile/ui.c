@@ -128,8 +128,8 @@ static void nd_update(Ui *ui, int fw, int fh)
     int H = ui->flippad ? (int)(ui->H * UI_FLIPPAD_TOP) : ui->H, ib = ui->flippad ? 0 : ui->inset_b;
     int lw = ui->lay_w, lh = ui->lay_h;
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
-        ui->nd.hidden == hidden) return;
-    nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
+        ui->nd.hidden == hidden && ui->nd.split == ui->flippad) return;
+    nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh, ui->flippad);
     ui->nd_lw = lw;
     ui->nd_lh = lh;
     ui->nd_fw = fw;
@@ -668,6 +668,60 @@ static void draw_no_rom(const Ui *ui, UiList *l)
     no_rom_layout(ui, l, px);
 }
 
+/* FLIPPAD: the zoomed view. The picture is at the right of the canvas (nd_layout, split); the room on its left gets the part
+ * of it around the ball, as wide as that room, following the ball smoothly; the part shown is outlined on the picture. A
+ * picture the zoomed view shows whole (a menu, a screen of the Game Boy's size) is shown that way only, in the middle. */
+static void flippad_view(Ui *ui, UiList *l)
+{
+    const NdLayout *L = &ui->nd;
+    float s = L->scale, m = (float)ui->W * 0.015f;
+    float top = (float)ui->inset_t + m, bottom = L->btn[ND_MENU].y * s - m;
+    float zw = L->gx * s - 2 * m, room = bottom - top;
+    if (zw < 8 || room < 8 || l->n + 8 > UI_MAX_ITEMS) return;
+    float z = zw / L->gw, rows = room / z;
+    bool whole = rows >= L->gh;
+    if (whole) {                                        /* all of it: as large as fits, across the whole width */
+        z = fminf(((float)ui->W - 2 * m) / L->gw, room / L->gh);
+        rows = (float)L->gh;
+        zw = L->gw * z;
+    }
+    float target = ui->focus_y >= 0 ? (float)ui->focus_y : L->gh * 0.5f;
+    ui->cam += (target - ui->cam) * 0.18f;
+    if (ui->cam < 0 || ui->cam > L->gh) ui->cam = target;
+    float y0 = ui->cam - rows * 0.5f;
+    if (y0 > L->gh - rows) y0 = L->gh - rows;
+    if (y0 < 0) y0 = 0;
+    const UiItem *pic = &l->item[l->n - 1];
+    if (whole) {                                        /* the small picture hidden under the large one */
+        UiItem *bg = &l->item[l->n++];
+        memset(bg, 0, sizeof *bg);
+        bg->kind = UI_SHAPE;
+        bg->x = 0; bg->y = 0; bg->w = (float)ui->W; bg->h = bottom + m * 0.5f;
+        bg->color = 0xFF000000u;
+    }
+    UiItem *it = &l->item[l->n++];
+    *it = *pic;
+    it->x = whole ? ((float)ui->W - zw) / 2 : m;
+    it->y = top;
+    it->w = zw;
+    it->h = rows * z;
+    it->sx0 = (float)L->gx; it->sx1 = (float)(L->gx + L->gw);
+    it->sy0 = L->gy + y0;   it->sy1 = L->gy + y0 + rows;
+    if (!whole) {
+        UiRect r = { L->gx * s, (L->gy + y0) * s, L->gw * s, rows * s };
+        push_box(l, r, 0, 0x00000000u, 0xC0FFFFFFu, fmaxf(2.0f, s * 0.6f));
+    }
+    /* black under the pictures, but MENU and START (the colour the game's picture continues with does not belong here) */
+    float cb = it->y + it->h, pb = whole ? cb : (L->gy + L->gh) * s;
+    if (pb > cb) cb = pb;
+    const NdRect *mn = &L->btn[ND_MENU], *st = &L->btn[ND_START];
+    float py0 = mn->y * s - 2, py1 = (mn->y + mn->h + 2) * s, end = L->ch * s;
+    UiRect cover[4] = { { 0, cb, (float)ui->W, py0 - cb }, { 0, py0, mn->x * s - 2, py1 - py0 },
+                        { (st->x + st->w) * s + 2, py0, (float)ui->W, py1 - py0 }, { 0, py1, (float)ui->W, end - py1 } };
+    for (int k = 0; k < 4; k++)
+        if (cover[k].w > 0 && cover[k].h > 0 && l->n < UI_MAX_ITEMS) push_box(l, cover[k], 0, 0xFF000000u, 0, 0);
+}
+
 void ui_build(Ui *ui, UiList *l, int fw, int fh)
 {
     l->n = 0;
@@ -702,4 +756,5 @@ void ui_build(Ui *ui, UiList *l, int fw, int fh)
     it->fy0 = 0;
     it->fx1 = (float)ui->nd.cw;
     it->fy1 = (float)ui->nd.ch;
+    if (ui->nd.split && !ui->menu_open) flippad_view(ui, l);
 }

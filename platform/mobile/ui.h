@@ -26,6 +26,7 @@ typedef struct {
     float px;              /* size of one font pixel (text) */
     int filter;            /* the game image: UI_FILTER_* over the part fx0,fy0..fx1,fy1 (its pixels) */
     float fx0, fy0, fx1, fy1;
+    float sx0, sy0, sx1, sy1;  /* UI_GAME: the part of the image drawn (its pixels); sx1 == 0: all of it */
     int colors;            /* the game image: UI_COLORS_* (all of it) */
 } UiItem;
 
@@ -112,6 +113,8 @@ typedef struct {
     bool motion;                    /* tilt by moving the phone (the platform's accelerometer) */
     int touch_mode;                 /* UI_TOUCH_*: what a finger on the game does */
     bool hide_controls;             /* CONTROLS: HIDDEN (2.9): during a game, MENU and START only (design.h) */
+    int focus_y;                    /* the row of the game's picture to follow (the ball), -1: none (pb_focus_y) */
+    float cam;                      /* FLIPPAD: the row the zoomed view is centred on, following focus_y smoothly */
     bool flippad;                   /* CONTROLS: FLIPPAD: an 8BitDo FlipPad covers the screen under UI_FLIPPAD_TOP of its height: the game
                                      * fits above it, MENU and START only (the pad's buttons play) */
     /* set by the platform: the entries of the menu it has not (bit i: entry i; the desktop versions:

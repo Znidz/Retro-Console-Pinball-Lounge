@@ -1395,6 +1395,28 @@ bool pb_is_srp(const Pinball *pb) { return pb->srp != NULL; }
 
 bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby; }
 
+int pb_focus_y(Pinball *pb)
+{
+    int w, h, stride;
+    pb_frame(pb, &w, &h, &stride);
+    if (pb->srp) {
+        if (pb->srp->kirby) {                          /* the ball: its row in the view, the view's world row */
+            Kirby *k = pb->srp->kirby;
+            if (!k->table) return -1;
+            int y = 72 * pb->g.s.hram[0x4D] + pb->g.s.hram[0x0D] - 8 - KB_TOP;
+            return y < 0 ? 0 : y >= KB_PLAY ? KB_PLAY - 1 : y;
+        }
+        if (pb->srp->plain || !pb->srp->table) return -1;
+        int tx, ty;                                    /* the game's camera follows the ball: the middle of its view */
+        srp_viewport(&pb->g, &tx, &ty);
+        return ty + 72 < h ? ty + 72 : h - 1;
+    }
+    if (h != PB_FIELD_H || !pb_in_game(pb)) return -1;    /* the whole field: the ball, in the half it is in */
+    uint8_t st = W(W_CurrentStage);
+    if (!is_field(pb, st)) return -1;
+    return W(W_BallYPos + 1) + (is_top(pb, st) ? 0 : 0x88);
+}
+
 void pb_layout_size(const Pinball *pb, int *w, int *h)
 {
     *w = *h = 0;

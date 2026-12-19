@@ -320,9 +320,11 @@ void mr_frame(MtlRenderer *r, id layer, const UiList *l, int w, int h, const uin
             float *v = vspace(vb, &used, 16, enc, r->vbuf[s]);
             if (!v) break;
             float x0 = it->x, y0 = it->y, x1 = it->x + it->w, y1 = it->y + it->h;
-            float q[16] = { x0, y0, 0, 0,  x1, y0, (float)fw, 0,  x0, y1, 0, (float)fh,  x1, y1, (float)fw, (float)fh };
+            float u0 = 0, v0 = 0, u1 = (float)fw, v1 = (float)fh;
+            if (it->sx1 > it->sx0) { u0 = it->sx0; v0 = it->sy0; u1 = it->sx1; v1 = it->sy1; }
+            float q[16] = { x0, y0, u0, v0,  x1, y0, u1, v0,  x0, y1, u0, v1,  x1, y1, u1, v1 };
             memcpy(v, q, sizeof q);
-            GameU u = { { it->fx0, it->fy0, it->fx1, it->fy1 }, { (float)GAME_TEX_W, (float)GAME_TEX_H }, { it->w / fw, it->h / fh },
+            GameU u = { { it->fx0, it->fy0, it->fx1, it->fy1 }, { (float)GAME_TEX_W, (float)GAME_TEX_H }, { it->w / (u1 - u0), it->h / (v1 - v0) },
                         { (float)fw, (float)fh }, (float)it->filter, (float)it->colors };
             MSG(void, (const void *, NSUInteger, NSUInteger), enc, "setFragmentBytes:length:atIndex:", &u, sizeof u, 0);
             MSG(void, (id, NSUInteger), enc, "setFragmentTexture:atIndex:", r->tex_game[s], 0);

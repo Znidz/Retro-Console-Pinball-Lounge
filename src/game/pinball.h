@@ -106,6 +106,8 @@ bool pb_is_kirby(const Pinball *pb);            /* Kirby's Pinball Land (its who
 /* the size the phone's layout is made for, whatever the picture of the moment (a game with a tall table: its menus and
  * screens get the same scale, the controls stay where they are); 0 x 0: the picture's own */
 void pb_layout_size(const Pinball *pb, int *w, int *h);
+/* the row of the picture (pb_frame) the ball is at, -1 when the picture has no ball to follow */
+int  pb_focus_y(Pinball *pb);
 
 /* returns 0 on success; otherwise pb->error explains (ROM not recognised...) */
 int  pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate);

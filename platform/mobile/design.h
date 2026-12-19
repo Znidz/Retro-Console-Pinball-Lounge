@@ -72,6 +72,7 @@ typedef struct {
     int play_h;                        /* the game is touched from the top down to there; the controls below */
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
+    bool split;                        /* FLIPPAD: the picture at the right, a zoomed view on its left (nd_layout) */
     NdRect btn[ND_NBTN];               /* controls (canvas pixels); the pad: the box of its cross */
 } NdLayout;
 
@@ -100,8 +101,10 @@ typedef struct {
 /* lw x lh: the size the layout is made for, whatever picture is shown (pb_layout_size: a game whose table is a tall picture):
  * one scale for all its screens, that fits the table and the controls, and the controls always at the same place (over the
  * playfield where a picture is taller); 0 x 0: the picture's own size */
+/* split (FLIPPAD): the picture small at the right (the whole table, at most 40% of the width), the room on its left for a
+ * zoomed view that follows the ball (ui.c) */
 void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden,
-               int lw, int lh);
+               int lw, int lh, bool split);
 /* the game's own flipper in the flipper keys: its tiles in the ROM played (18 tiles of 16 bytes,
  * pb_flipper_tiles), NULL: a flipper drawn by this program (the icon) */
 void nd_set_flipper(const uint8_t *tiles);

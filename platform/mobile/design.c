@@ -324,9 +324,10 @@ static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b)
 /* the last row of a funnel's lines, under the status bar (its tip) */
 static int funnel_bottom(int hv, int depth, int nb) { return -1 + floor_div((hv - 1) * depth, hv) + nb; }
 
-void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw, int lh)
+void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw, int lh, bool split)
 {
     memset(L, 0, sizeof *L);
+    L->split = split;
     L->scene = scene;
     L->tee = tee;
     L->hidden = hidden;
@@ -347,6 +348,7 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     if (wide) smax = (float)(sh - inset_b) / (lh + (hidden ? HIDDEN_H : BLOCK_H));
     if (wide && smax * gh > sh) smax = (float)sh / gh;
     if (s > smax) s = smax;
+    if (split && s > 0.40f * sw / (lw > gw ? lw : gw)) s = 0.40f * sw / (lw > gw ? lw : gw);
     if (s < 0.01f) s = 0.01f;
     int cw = (int)ceilf(sw / s - 0.01f), ch = (int)ceilf(sh / s - 0.01f);
     if (cw > ND_MAX_W) cw = ND_MAX_W;
@@ -435,6 +437,7 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     }
     L->play_h = table || L->gy + gh > ctl_top ? L->gy + gh : ctl_top;
     if (hidden) L->play_h = L->vh;
+    if (split) L->gx = cw - gw - 1;                    /* the controls stay centred, the picture goes right */
 }
 
 void nd_play_rect(const NdLayout *L, float *x, float *y, float *w, float *h)

@@ -31,7 +31,7 @@ The app is called **GBCPB Lounge**. The APK is built by GitHub from this reposit
 
 Android 8.0 or later, 64-bit ARM. To keep updates installing over each other, builds are signed with a fixed key when the repository has the secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASS` (the key itself is never in the repository).
 
-**8BitDo FlipPad:** in the menu, set **CONTROLS : FLIPPAD**. The game is laid out in the part of the screen above the pad (the top 47%), smaller so all of it fits, with MENU and START just above the pad and no touch controls; the pad's buttons play (left: left flipper, A: right flipper).
+**8BitDo FlipPad:** in the menu, set **CONTROLS : FLIPPAD**. Everything goes in the part of the screen above the pad (the top 47%), with no touch controls (the pad's buttons play: left is the left flipper, A the right one) and MENU and START just above the pad. On a table, the left of the screen is a zoomed view that follows the ball and the right is the whole table, with the zoomed part outlined. Screens that fit whole (menus, the Game Boy-sized screens) are shown large across the width.
 
 **Controls on a phone:** in Super Robot Pinball the two flipper keys play the left and right flippers and the tilt pad bumps the table. The other games show the Game Boy's own D-pad, A, B and START. Bluetooth and USB gamepads and keyboards work too.
 

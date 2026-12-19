@@ -43,7 +43,7 @@ int main(int argc, char **argv)
             static uint32_t t2[SRP_TABLE_W * SRP_TABLE_H];
             static uint32_t pic[SRP_PIC_W * SRP_PIC_H]; int pw, ph;
             srp_compose(&srp, pic, SRP_PIC_W, &pw, &ph);
-            memcpy(t2, pic, sizeof t2);
+            memcpy(t2, pic, sizeof t2); printf("pic %dx%d\n", pw, ph);
             FILE *o = fopen("/home/claude/scan_tall.ppm", "wb");
             fprintf(o, "P6\n%d %d\n255\n", SRP_TABLE_W, SRP_TABLE_H);
             for (int i = 0; i < SRP_TABLE_W * SRP_TABLE_H; i++) { fputc(t2[i] >> 16, o); fputc(t2[i] >> 8, o); fputc(t2[i], o); }

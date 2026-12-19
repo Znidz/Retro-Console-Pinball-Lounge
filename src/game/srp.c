@@ -76,6 +76,27 @@ bool srp_on_table(const GBC *g)
     return sc >= 90;
 }
 
+/* The size of the board on show. The main table is the whole SRP_TABLE_W x SRP_TABLE_H map; the single-screen boards
+ * (the boss and mission arenas) reuse the same work RAM buffer but only draw their own few rows and columns, the rest
+ * being what the previous board left there: drawn as it is it shows as garbage below and to the right. The game
+ * keeps the camera's limits for the board in work RAM ($C51F: furthest x, $C521: furthest y; 40 and 176 on the table,
+ * 8 and 64 on the arenas), which gives the area its screen can ever show. */
+void srp_board_size(const GBC *g, int *w, int *h)
+{
+    const uint8_t *m = g->s.wram;
+    int xmax = m[SRP_W_LIMX - 0xC000] | (m[SRP_W_LIMX - 0xC000 + 1] << 8);
+    int ymax = m[SRP_W_LIMY - 0xC000] | (m[SRP_W_LIMY - 0xC000 + 1] << 8);
+    int tw = SRP_TABLE_W, th = SRP_TABLE_H;
+    if (xmax > 0 && xmax < 0x30 && ymax > 0 && ymax < 0x80) {
+        tw = xmax + 168;
+        th = ymax + 160;
+        if (tw > SRP_TABLE_W) tw = SRP_TABLE_W;
+        if (th > SRP_TABLE_H) th = SRP_TABLE_H;
+    }
+    *w = tw;
+    *h = th;
+}
+
 /* a routine of the game run in place by a hook, without time; false: it did not finish and the
  * registers and the program counter are back as they were (the caller then lets the game run it) */
 static bool run_orig(GBC *g, uint16_t addr)
@@ -299,20 +320,23 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
      * the sprites explain) goes into the picture as it is, at its place on the table. */
     int tx, ty;
     srp_viewport(g, &tx, &ty);
+    int tw, th;
+    srp_board_size(g, &tw, &th);
     for (int y = SRP_HUD_H; y < 144; y++) {
         int row = ty + y;
-        if (row < 0 || row >= SRP_TABLE_H) continue;
+        if (row < 0 || row >= th) continue;
         uint32_t *t = &dst[(size_t)row * stride + tx];
-        int n = tx + 160 <= SRP_TABLE_W ? 160 : SRP_TABLE_W - tx, diff = 0;
+        int n = tx + 160 <= tw ? 160 : tw - tx, diff = 0;
+        if (n <= 0) continue;
         for (int x = 0; x < n; x++) diff += (t[x] & 0xFFFFFF) != (g->fb[y][x] & 0xFFFFFF);
         if (diff > SRP_PATCH_PIXELS) memcpy(t, g->fb[y], (size_t)n * sizeof(uint32_t));
     }
-    int x0 = (SRP_PIC_W - 160) / 2;
+    int x0 = (tw - 160) / 2;
     for (int y = 0; y < SRP_HUD_H; y++) {
-        uint32_t *row = &dst[(size_t)(SRP_TABLE_H + y) * stride];
-        for (int x = 0; x < SRP_PIC_W; x++) row[x] = 0;
+        uint32_t *row = &dst[(size_t)(th + y) * stride];
+        for (int x = 0; x < tw; x++) row[x] = 0;
         memcpy(row + x0, g->fb[y], 160 * sizeof(uint32_t));
     }
-    *w = SRP_PIC_W;
-    *h = SRP_PIC_H;
+    *w = tw;
+    *h = th + SRP_HUD_H;
 }

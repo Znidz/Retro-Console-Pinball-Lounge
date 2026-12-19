@@ -24,6 +24,8 @@
 #define SRP_W_CAMX    0xC50F    /* 16 bits */
 #define SRP_W_CAMY    0xC511    /* 16 bits */
 #define SRP_W_BONUS   0xCBAD    /* 0 on the table, $FF on the corridor bonus stage, which has its own map in the same buffer */
+#define SRP_W_LIMX    0xC51F    /* the camera's furthest x and y for the board (16 bits each) */
+#define SRP_W_LIMY    0xC521
 #define SRP_OAM_BUF   0xC100    /* the game's sprite list ($A0 bytes), copied to the OAM at each VBlank */
 
 typedef struct {
@@ -65,6 +67,7 @@ typedef struct {
 
 void srp_init(Srp *srp, GBC *g);               /* installs the hooks (once per machine) */
 void srp_run_frame(Srp *srp);                  /* gbc_run_frame, then what the frame drew */
+void srp_board_size(const GBC *g, int *w, int *h);   /* the part of the map the board uses (<= SRP_TABLE_W x SRP_TABLE_H) */
 bool srp_on_table(const GBC *g);               /* the screen shows the table: its map, scroll and camera agree */
 
 /* Draws the table (SRP_TABLE_W x SRP_TABLE_H, 0x00RRGGBB, row stride `stride` pixels) from the work RAM

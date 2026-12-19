@@ -22,15 +22,18 @@ jobs:
           KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           if [ -n "$KS_B64" ]; then
-            # pasted secrets can pick up spaces, line breaks or quotes: keep only the base64 letters
-            CLEAN=$(printf '%s' "$KS_B64" | tr -cd 'A-Za-z0-9+/=')
-            printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/release.keystore" || {
+            # the secret can be the long line alone or the whole secrets file pasted: the key is its longest line
+            CLEAN=$(printf '%s\n' "$KS_B64" | tr -d ' \t\r"' | awk 'length > length(best) { best = $0 } END { print best }')
+            printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/release.keystore" 2>/dev/null || {
               # only sizes and a fingerprint, never the key: compare them with the file the secret came from
-              echo "pasted: $(printf '%s' "$KS_B64" | wc -c) characters, $(printf '%s' "$KS_B64" | wc -l) line breaks; base64 letters: ${#CLEAN}; '=' signs: $(printf '%s' "$CLEAN" | tr -cd '=' | wc -c); fingerprint $(printf '%s' "$CLEAN" | sha256sum | cut -c1-12)"
+              echo "pasted: $(printf '%s' "$KS_B64" | wc -c) characters; key line: ${#CLEAN}; fingerprint $(printf '%s' "$CLEAN" | sha256sum | cut -c1-12)"
               echo "::error::ANDROID_KEYSTORE_B64 is not the key: paste the long line again, all of it"; exit 1; }
-            PASS=$(printf '%s' "$KS_PASS" | tr -d ' \t\r\n"')
-            keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$PASS" > /dev/null 2>&1 || {
-              echo "::error::The key does not open with ANDROID_KEYSTORE_PASS: check both secrets against the file"; exit 1; }
+            # the password: ANDROID_KEYSTORE_PASS, or (a whole file pasted) whichever of its lines opens the key
+            PASS=""
+            for c in $(printf '%s\n%s\n' "$KS_PASS" "$KS_B64" | tr -d '\r"' | awk 'NF == 1 && length($1) <= 64 { print $1 }'); do
+              if keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$c" > /dev/null 2>&1; then PASS=$c; break; fi
+            done
+            [ -n "$PASS" ] || { echo "::error::The key does not open with ANDROID_KEYSTORE_PASS: check both secrets against the file"; exit 1; }
             echo "::add-mask::$PASS"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"

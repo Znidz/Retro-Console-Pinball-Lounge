@@ -32,6 +32,7 @@
 #include "png_write.h"
 #include <math.h>
 #include <stdio.h>
+#include <dirent.h>
 #include <stdlib.h>
 #include "botrand.h"
 #include <string.h>
@@ -669,6 +670,29 @@ int main(int argc, char **argv)
             size_t r = f ? fread(buf, 1, sizeof buf, f) : 0;
             if (f) fclose(f);
             printf("import %s: %s\n", a + 7, app_import_rom_named(&app, buf, r, strrchr(a + 7, '/') ? strrchr(a + 7, '/') + 1 : a + 7) ? "ok" : "refused");
+        } else if (!strncmp(a, "folder:", 7) || !strncmp(a, "autofolder:", 11)) {
+            /* as ADD A FOLDER on Android (or its look at the folder as the app starts): every file of the folder, a batch */
+            bool autos = a[0] == 'a';
+            const char *d = a + (autos ? 11 : 7);
+            app.ui.can_folder = true;
+            app_batch_begin(&app, autos);
+            DIR *dd = opendir(d);
+            struct dirent *e;
+            static uint8_t buf[16 << 20];
+            int n = 0;
+            while (dd && (e = readdir(dd)) != NULL) {
+                if (e->d_name[0] == '.') continue;
+                char path[1024];
+                snprintf(path, sizeof path, "%s/%s", d, e->d_name);
+                FILE *f = fopen(path, "rb");
+                if (!f) continue;
+                size_t r = fread(buf, 1, sizeof buf, f);
+                fclose(f);
+                if (r) { app_import_rom_named(&app, buf, r, e->d_name); n++; }
+            }
+            if (dd) closedir(dd);
+            app_batch_end(&app);
+            printf("folder %s: %d files, %d games added\n", d, n, app.batch_added);
         } else if (!strcmp(a, "suspend")) app_suspend(&app);
         else if (!strcmp(a, "restart")) {
             app_free(&app);

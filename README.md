@@ -34,6 +34,7 @@ Your own ROMs: Super Robot Pinball (English patch, title `S.PINBALL`, code `BSUJ
 The app is called **Retro Console Pinball Lounge**. The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
 
 1. Download `Retro-Console-Pinball-Lounge.apk` from the Releases page and install it (allow apps from unknown sources if asked).
+   To add your games, use **+ ADD GAMES** (choose one or several ROM files or zips) or **+ ADD FOLDER** (choose the folder where you keep your ROMs: every game in it, and in its folders, is added in one go; patches in it are applied; and the folder is looked at again each time the app starts, so a ROM copied there later appears by itself). Games installed already are kept as they are.
 2. On the game picker, press **+ ADD A GAME** and choose a ROM, a patch, or a zip of them. You can choose several files at once.
 
 Android 8.0 or later, 64-bit ARM. To keep updates installing over each other, builds are signed with a fixed key when the repository has the secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASS` (the key itself is never in the repository).
@@ -87,7 +88,7 @@ The games to add next. Each console needs its emulator built into the app first;
 - Pinball Dreams (the Super Nintendo version: all four tables; the Game Boy and Game Gear ones have three)
 - Pinball Fantasies (the Super Nintendo version: all four tables and the Amiga music)
 
-**Also**: finishing Little Mermaid II (its graphics, then its whole table), the ROM folder (the app reads a folder of ROMs and lists the games it knows), and a PortMaster build for 640 × 480 handhelds (R36S, knulli) once the Android app is complete. The Game Boy Advance Pokémon pinball games are left out on purpose (another project covers them).
+**Also**: finishing Little Mermaid II (its graphics, then its whole table), and a PortMaster build for 640 × 480 handhelds (R36S, knulli) once the Android app is complete. The Game Boy Advance Pokémon pinball games are left out on purpose (another project covers them).
 
 ## How it works
 

@@ -377,11 +377,28 @@ static UiRect pick_rect(const Ui *ui, int i)
     return r;
 }
 
+/* the buttons under the games: ADD A GAME, or ADD GAMES and ADD A FOLDER side by side (k: 0, 1) */
+static UiRect add_rect(const Ui *ui, int k)
+{
+    UiRect r = pick_rect(ui, UI_PICK_GAMES);
+    r.h *= 0.72f;
+    if (!ui->can_folder) return r;
+    float gap = r.w * 0.04f;
+    r.w = (r.w - gap) / 2;
+    if (k) r.x += r.w + gap;
+    return r;
+}
+
+/* the game under (x, y), UI_PICK_GAMES: ADD A GAME (or ADD GAMES), UI_PICK_GAMES + 1: ADD A FOLDER, -1: none */
 static int pick_hit(const Ui *ui, float x, float y)
 {
-    for (int i = 0; i <= UI_PICK_GAMES; i++) {          /* (the last: ADD A GAME) */
+    for (int i = 0; i < UI_PICK_GAMES; i++) {
         UiRect r = pick_rect(ui, i);
         if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
+    }
+    for (int k = 0; k < (ui->can_folder ? 2 : 1); k++) {
+        UiRect r = add_rect(ui, k);
+        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return UI_PICK_GAMES + k;
     }
     return -1;
 }
@@ -423,12 +440,19 @@ static void draw_picker(const Ui *ui, UiList *l)
         else if (i == ui->picker_current)
             push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.74f, px * 0.9f, COL_ACCENT, "LAST PLAYED");
     }
-    UiRect ar = pick_rect(ui, UI_PICK_GAMES);
-    ar.h *= 0.72f;
-    push_box(l, ar, ar.h * 0.3f, ui->picker_hot == UI_PICK_GAMES ? 0xFF3A4350u : 0xFF1B2330u, COL_ACCENT, px * 1.5f);
-    push_text_c(l, ar.x + ar.w / 2, ar.y + ar.h * 0.5f, px * 1.5f, COL_ACCENT, "+ ADD A GAME");
+    UiRect ar = add_rect(ui, 0);
+    for (int k = 0; k < (ui->can_folder ? 2 : 1); k++) {
+        UiRect r = add_rect(ui, k);
+        const char *label = !ui->can_folder ? "+ ADD A GAME" : k ? "+ ADD FOLDER" : "+ ADD GAMES";
+        float tp = px * 1.5f;
+        while (tp > px && text_w(label, tp) > r.w - 2 * px * 3) tp -= 0.5f;
+        push_box(l, r, r.h * 0.3f, ui->picker_hot == UI_PICK_GAMES + k ? 0xFF3A4350u : 0xFF1B2330u, COL_ACCENT, px * 1.5f);
+        push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.5f, tp, COL_ACCENT, label);
+    }
     float yy = ar.y + ar.h + ui->H * 0.025f;
-    yy += push_para(l, cx, yy, ui->W * 0.84f, px, COL_DIM,
+    yy += push_para(l, cx, yy, ui->W * 0.84f, px, COL_DIM, ui->can_folder ?
+                    "Choose ROM files or zips, or a folder: all its games are added, and new ones each time the app starts. "
+                    "Patches (.ips, .bps) are applied." :
                     "Choose a game's ROM file (.gbc, .gb, .md, .bin or a .zip of it). A colour patch (.ips or .bps) is kept and applied to its game. It all stays inside this app.");
 }
 
@@ -436,11 +460,12 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
 {
     if (ui->picker && action != UI_CANCEL) {
         int h = pick_hit(ui, x, y);
-        if (action == UI_DOWN) ui->picker_hot = h >= 0 && (h == UI_PICK_GAMES || ui->picker_installed[h]) ? h : -1;
+        if (action == UI_DOWN) ui->picker_hot = h >= 0 && (h >= UI_PICK_GAMES || ui->picker_installed[h]) ? h : -1;
         else if (action == UI_MOVE) { if (ui->picker_hot >= 0 && h != ui->picker_hot) ui->picker_hot = -1; }
         else if (action == UI_UP) {
             if (ui->picker_hot >= 0 && h == ui->picker_hot) {
-                ui->pending_action = h == UI_PICK_GAMES ? UI_ACT_ADD_GAME : UI_ACT_PICK_GAME + h;
+                ui->pending_action = h == UI_PICK_GAMES ? UI_ACT_ADD_GAME : h == UI_PICK_GAMES + 1 ? UI_ACT_ADD_FOLDER :
+                                     UI_ACT_PICK_GAME + h;
                 haptic(ui, UI_HAPTIC_CLICK);
             }
             ui->picker_hot = -1;

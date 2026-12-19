@@ -45,6 +45,7 @@ enum {
     UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
     UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS,
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
+    UI_ACT_ADD_FOLDER,   /* the picker's ADD A FOLDER (Ui.can_folder) */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
 };
 #define UI_FLIPPAD_TOP 0.47f          /* the part of the screen above an 8BitDo FlipPad */
@@ -134,6 +135,7 @@ typedef struct {
     /* the game picker (start, and the menu entry GAME): the games, the ones installed tappable */
     bool picker;
     bool picker_installed[UI_PICK_GAMES];
+    bool can_folder;                /* the platform can read a folder of games: ADD A FOLDER beside ADD GAMES */
     int picker_current;             /* the game played last, or -1 */
     int picker_hot;
     /* no game yet: explanation screen */

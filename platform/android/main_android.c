@@ -795,6 +795,43 @@ void Java_com_znidz_srpns_MainActivity_nativeRom(JNIEnv *env, jclass cls, jbyteA
     free(buf);
 }
 
+/* MainActivity.nativeBatch: a batch of files (a folder, several files chosen) begins or ends (app_batch_begin/end) */
+__attribute__((visibility("default")))
+void Java_com_znidz_srpns_MainActivity_nativeBatch(JNIEnv *env, jclass cls, jboolean begin, jboolean auto_scan)
+{
+    (void)env;
+    (void)cls;
+    if (!g_app_ready) return;
+    pthread_mutex_lock(&g_game);
+    if (begin) app_batch_begin(&g_app, auto_scan); else app_batch_end(&g_app);
+    pthread_mutex_unlock(&g_game);
+}
+
+/* MainActivity.nativeReady: the app can take files (its game thread has started it) */
+__attribute__((visibility("default")))
+jboolean Java_com_znidz_srpns_MainActivity_nativeReady(JNIEnv *env, jclass cls)
+{
+    (void)env;
+    (void)cls;
+    return g_app_ready ? JNI_TRUE : JNI_FALSE;
+}
+
+/* ADD A FOLDER: the system folder picker (MainActivity.pickFolder). Game thread. */
+static void request_pick_folder(Activity *a)
+{
+    JNIEnv *env = a->env;
+    if (!env || !a->na || !a->na->clazz) return;
+    jclass cls = (*env)->GetObjectClass(env, a->na->clazz);
+    jmethodID m = cls ? (*env)->GetMethodID(env, cls, "pickFolder", "()V") : NULL;
+    if (m && !jni_check(env)) (*env)->CallVoidMethod(env, a->na->clazz, m);
+    if (jni_check(env) || !m) {
+        pthread_mutex_lock(&g_game);
+        ui_toast(&g_app.ui, "Could not open the folder picker: choose the games with ADD GAMES", 5);
+        pthread_mutex_unlock(&g_game);
+    }
+    if (cls) (*env)->DeleteLocalRef(env, cls);
+}
+
 /* ADD A GAME: the system file picker (MainActivity.pickRom). Game thread. */
 static void request_pick_rom(Activity *a)
 {
@@ -1535,6 +1572,7 @@ static void frame_step(Activity *a, double vsync)
 
     if (quit) ANativeActivity_finish(a->na);
     if (g_app.pick_request) { g_app.pick_request = false; request_pick_rom(a); }
+    if (g_app.folder_request) { g_app.folder_request = false; request_pick_folder(a); }
     if (g_app.vibration_test) { g_app.vibration_test = false; haptic_post(0, true); a->last_vibration = t; }   /* VIBRATION on */
     else if (rumble && t - a->last_vibration > 0.045) { haptic_post(0, true); a->last_vibration = t; }
     else if (fb && t - a->last_vibration > 0.03) { haptic_post(fb, false); a->last_vibration = t; }
@@ -1575,8 +1613,10 @@ static void register_natives(Activity *a)
     if (!cls) { jni_check(env); return; }
     JNINativeMethod m[] = {
         { "nativeRom", "([BLjava/lang/String;)V", (void *)Java_com_znidz_srpns_MainActivity_nativeRom },
+        { "nativeBatch", "(ZZ)V", (void *)Java_com_znidz_srpns_MainActivity_nativeBatch },
+        { "nativeReady", "()Z", (void *)Java_com_znidz_srpns_MainActivity_nativeReady },
     };
-    if ((*env)->RegisterNatives(env, cls, m, 1) != 0) LOGI("RegisterNatives failed (the library's own name is used)");
+    if ((*env)->RegisterNatives(env, cls, m, 3) != 0) LOGI("RegisterNatives failed (the library's own name is used)");
     jni_check(env);
     (*env)->DeleteLocalRef(env, cls);
 }
@@ -1600,6 +1640,7 @@ static void *game_thread(void *arg)
     if (!g_app_ready) {
         mkdir(a->na->internalDataPath, 0700);
         app_init(&g_app, a->na->internalDataPath, AUDIO_RATE);
+        g_app.ui.can_folder = true;                     /* MainActivity.pickFolder */
         g_app_ready = true;
         start_helpers(vm);
     }

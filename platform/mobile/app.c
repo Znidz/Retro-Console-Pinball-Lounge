@@ -720,6 +720,9 @@ static uint8_t *base_rom(const MobileApp *a, int game, size_t *n)
 
 /* ------------------------------------------------------------------ importing */
 
+/* a message of the import: none during a batch (one message at its end) */
+static void say(MobileApp *a, const char *msg, int seconds) { if (!a->batch) ui_toast(&a->ui, msg, seconds); }
+
 /* A ROM (checked here), installed as game `game`'s and started. `base`: the original ROM it was made from by a patch
  * (kept as base.gbc, rom.gbc being the patched game); for a game with colour patches the ROM itself, when it has none. */
 static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool patched, const uint8_t *base, size_t base_n)
@@ -731,8 +734,9 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     int plain = srp_plain_game(data, size), mdg = pb_md_rom(data, size);
     int game = mdg ? APP_GAME_PSYCHO + mdg - MDT_PSYCHO :
                gen ? APP_GAME_GENERATIONS : srp_rom_ok(data, size) ? APP_GAME_SRP : plain ? 2 + plain : APP_GAME_POKEMON;
+    if (a->batch && a->installed[game] && !patched) return true;      /* installed already: left as it is */
     if (a->rom && a->pb && game == a->game && a->rom_size == size && memcmp(a->rom, data, size) == 0) {
-        ui_toast(&a->ui, "This ROM is already installed", 3);
+        say(a, "This ROM is already installed", 3);
         return true;
     }
     /* checked by starting it, apart (the Mega Drive is one machine, maybe the one played now: its ROM is checked by
@@ -740,13 +744,13 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     Pinball *probe = mdg || md_is_rom(data, size) ? NULL : (Pinball *)calloc(1, sizeof(Pinball));
     if (!probe && !mdg && !md_is_rom(data, size)) return false;
     int bad = probe ? pb_init(probe, data, size, a->rate) : !mdg;
-    if (bad) {
+    if (bad && !a->batch) {
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
                  "This file is not a ROM Retro Console Pinball Lounge knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
                  "Pokémon Pinball, US version (USA, Australia), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, "
                  "Kirby's Pinball Land, Revenge of the 'Gator, or on the Mega Drive Psycho Pinball, Devil Crash MD or "
                  "Dragon's Revenge.", sha);
-        if (a->pb || a->ui.picker) ui_toast(&a->ui, patched ? "The patched ROM is not a game Retro Console Pinball Lounge supports" : a->ui.picker ? "This file is not a game Retro Console Pinball Lounge supports" : "This file is not the right ROM", 4);
+        if (a->pb || a->ui.picker) say(a, patched ? "The patched ROM is not a game Retro Console Pinball Lounge supports" : a->ui.picker ? "This file is not a game Retro Console Pinball Lounge supports" : "This file is not the right ROM", 4);
     }
     if (probe) { pb_free(probe); free(probe); }
     if (bad) return false;
@@ -761,6 +765,12 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
         game_path(a, game, "base.gbc", p, sizeof p);
         if (base) write_all(p, base, base_n); else if (!patched) write_all(p, data, size);
     }
+    if (a->batch) {                                     /* installed, not started */
+        free(copy);
+        a->installed[game] = true;
+        a->batch_added++;
+        return true;
+    }
     if (a->pb) app_suspend(a);                          /* the game played: kept to come back to */
     sram_flush_now(a);
     if (a->pb) { pb_free(a->pb); free(a->pb); a->pb = NULL; }
@@ -774,7 +784,7 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     if (!start_game(a, false)) return false;
     char msg[96];
     snprintf(msg, sizeof msg, patched && plain ? "%s installed, with its patch. Have fun!" : "%s installed. Have fun!", GAME_NAME[game]);
-    ui_toast(&a->ui, game == APP_GAME_MERMAID ? "Mermaid II installed. Early support: some graphics are wrong" : msg, 5);
+    say(a, game == APP_GAME_MERMAID ? "Mermaid II installed. Early support: some graphics are wrong" : msg, 5);
     return true;
 }
 
@@ -782,6 +792,15 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
  * can be for. Kept, and applied now when the original ROM is installed, else when it is added. */
 static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const char *name)
 {
+    if (a->batch)                                       /* a patch kept already (the folder looked at again): nothing to do */
+        for (int k = 0; k < PATCH_SLOTS; k++) {
+            int pg;
+            size_t pn;
+            uint8_t *pt = patch_load(a, k, &pg, &pn);
+            bool same = pt && pn == size && memcmp(pt, data, size) == 0;
+            free(pt);
+            if (same) return true;
+        }
     int want = name_hint(name);
     /* the patch of Pokemon Pinball Generations (IPS, for the US ROM) */
     if (want < 0 && is_ips(data, size) && a->installed[APP_GAME_POKEMON]) {
@@ -820,7 +839,7 @@ static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const c
         size_t on;
         uint8_t *r = patch_for_base(base[pick], bn[pick], pick, data, size, &on);
         if (!r) {
-            ui_toast(&a->ui, "This patch does not fit the ROM of that game", 5);
+            say(a, "This patch does not fit the ROM of that game", 5);
             ok = false;
         } else {
             patch_store(a, data, size, pick);
@@ -831,10 +850,10 @@ static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const c
         patch_store(a, data, size, want >= 0 ? want : -1);
         char msg[160];
         snprintf(msg, sizeof msg, want >= 0 ? "Patch kept. Add the original %s ROM and it is applied" : "Patch kept. Add the original ROM of its game and it is applied", want >= 0 ? GAME_NAME[want] : "");
-        ui_toast(&a->ui, msg, 5);
+        say(a, msg, 5);
     } else {
         patch_store(a, data, size, -1);
-        ui_toast(&a->ui, "Patch kept. If it is for Kirby, Gator or Mermaid, add that ROM; or put the game's name in the file name", 6);
+        say(a, "Patch kept. If it is for Kirby, Gator or Mermaid, add that ROM; or put the game's name in the file name", 6);
     }
     for (int g = 0; g < APP_GAMES; g++) free(base[g]);
     return ok;
@@ -853,13 +872,14 @@ bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const 
                 ok = app_import_rom_named(a, inner, n, name) || ok;
                 free(inner);
             }
-        if (!any) ui_toast(&a->ui, "No game file (.gbc, .gb, .md, .bin, .gen) or patch (.ips, .bps) found in this zip", 4);
+        if (!any) say(a, "No game file (.gbc, .gb, .md, .bin, .gen) or patch (.ips, .bps) found in this zip", 4);
         return ok;
     }
     if (is_ips(data, size) || is_bps(data, size)) return import_patch(a, data, size, name);
     int plain = srp_plain_game(data, size);
     if (plain) {                                                    /* a patch kept for this game: applied to the ROM added */
         int game = 2 + plain;
+        if (a->batch && a->installed[game]) return true;            /* installed already (patched or not): left as it is */
         for (int k = PATCH_SLOTS - 1; k >= 0; k--) {
             int pg;
             size_t pn, on;
@@ -887,6 +907,35 @@ bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
     int plain = srp_plain_game(data, size);
     if (!rom && plain) return a->installed[2 + plain];
     return rom && a->installed[rom->id == PB_ROM_GENERATIONS ? APP_GAME_GENERATIONS : APP_GAME_POKEMON];
+}
+
+void app_batch_begin(MobileApp *a, bool auto_scan)
+{
+    a->batch = true;
+    a->batch_auto = auto_scan;
+    a->batch_added = 0;
+}
+
+void app_batch_end(MobileApp *a)
+{
+    if (!a->batch) return;
+    int n = a->batch_added;
+    a->batch = false;
+    sync_picker(a);
+    if (n > 0) {
+        char msg[96];
+        const char *from = a->batch_auto ? " from your folder" : "";
+        if (n == 1) snprintf(msg, sizeof msg, "1 new game added%s", from);
+        else snprintf(msg, sizeof msg, "%d new games added%s", n, from);
+        if (!a->pb || a->ui.no_rom) {                    /* no game played: the picker, to choose one */
+            a->ui.no_rom = false;
+            a->ui.picker = true;
+            a->ui.picker_hot = -1;
+        }
+        ui_toast(&a->ui, msg, 5);
+    } else if (!a->batch_auto) {
+        ui_toast(&a->ui, "No new game found there (games installed already are kept as they are)", 5);
+    }
 }
 
 /* the game chosen on the picker: the one played is suspended (it is found again as it was), the
@@ -1097,6 +1146,7 @@ void app_update(MobileApp *a, double now)
     }
     switch (act) {
     case UI_ACT_ADD_GAME: a->pick_request = true; break;
+    case UI_ACT_ADD_FOLDER: a->folder_request = true; break;
     case UI_ACT_OPEN_MENU: ui_open_menu(&a->ui, true); break;
     case UI_ACT_RESUME: ui_open_menu(&a->ui, false); break;
     case UI_ACT_QUICKSAVE:

@@ -55,6 +55,11 @@ typedef struct {
     bool vibration_test;            /* VIBRATION turned on: the platform makes a pulse */
     bool quit;                      /* the player chose "QUIT" */
     bool pick_request;              /* ADD A GAME: the platform opens its file picker (the file comes back to app_import_rom) */
+    bool folder_request;            /* ADD A FOLDER: the platform opens its folder picker (app_batch_begin, the files, app_batch_end) */
+    /* a batch of files (a folder, several files chosen): each game found is installed, none started, and one message
+     * says what was added at the end. A game installed already is left as it is; a file that is no game is skipped. */
+    bool batch, batch_auto;
+    int batch_added;
     bool sound_changed;             /* the platform must open/close its audio stream */
     NdScreen scr;                   /* the whole screen, one picture (screen.h) */
     uint32_t frame_seq;
@@ -75,6 +80,10 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size);
 bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const char *name);
 /* the game of this ROM (or of this patch of Generations) is installed already */
 bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size);
+/* a batch of files (see MobileApp.batch); auto_scan: the folder chosen before, looked at again as the app starts (says
+ * nothing when nothing is new) */
+void app_batch_begin(MobileApp *a, bool auto_scan);
+void app_batch_end(MobileApp *a);
 bool app_has_game(const MobileApp *a);
 bool app_running(const MobileApp *a);           /* game loaded and not in the menu */
 void app_layout(MobileApp *a, int width, int height);

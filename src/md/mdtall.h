@@ -42,6 +42,7 @@ typedef struct {
     uint8_t *known;                 /* per line */
     int cam;                        /* the camera: the table's line at the top of the screen's table rows */
     int w, h;                       /* the picture */
+    bool wide;                      /* FULL WIDTH (mdt_set_wide): the table alone, its panel left out */
     uint32_t *pic;
 } MdTall;
 
@@ -53,6 +54,9 @@ void mdt_free(MdTall *t);
 void mdt_reset(MdTall *t);          /* after a snapshot is loaded */
 /* after each frame: the picture of the frame (t->pic, t->w x t->h) */
 void mdt_frame(MdTall *t);
+/* FULL WIDTH: a table with a panel beside it (Devil Crash) is drawn alone, the panel left out and its score bar made to fit
+ * the table's width; the others are as they are */
+void mdt_set_wide(MdTall *t, bool on);
 /* the size the phone's layout is made for (the tall picture's) */
 void mdt_layout_size(const MdTall *t, int *w, int *h);
 /* the table's rows of the picture (the fixed displays above left out), and whether its edges are the table's walls */

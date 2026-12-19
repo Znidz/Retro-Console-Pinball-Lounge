@@ -1481,6 +1481,8 @@ int pb_focus_y(Pinball *pb)
     return W(W_BallYPos + 1) + (is_top(pb, st) ? 0 : 0x88);
 }
 
+void pb_set_full_width(Pinball *pb, bool on) { if (pb->md) mdt_set_wide(pb->md, on); }
+
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right)
 {
     *y0 = *y1 = 0;

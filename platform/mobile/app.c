@@ -136,15 +136,18 @@ static void settings_load(MobileApp *a)
     if (f && f[7] >= '0' && f[7] < '0' + UI_COLORSETS) a->ui.colors = f[7] - '0';
     t = strstr(buf, "table=");
     if (t && t[6] >= '0' && t[6] < '0' + PB_TABLES) a->ui.table = t[6] - '0';
+    t = strstr(buf, "wide=");
+    if (t) a->wide = (uint32_t)strtoul(t + 5, NULL, 10);
 }
 
 static void settings_save(MobileApp *a)
 {
-    char p[600], buf[192];
+    char p[600], buf[256];
     path_of(a, "settings.txt", p, sizeof p);
-    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\n",
+    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
-                     a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0);
+                     a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
+                     (unsigned)a->wide);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
         write_later(a, 1, p, buf, (size_t)n);
@@ -241,6 +244,9 @@ static bool start_game(MobileApp *a, bool resume)
         return false;
     }
     a->pb = pb;
+    a->ui.full_width = (a->wide >> a->game) & 1;  /* VIEW: this game's */
+    a->ui.wcam = -1;
+    pb_set_full_width(pb, a->ui.full_width);
     nd_set_flipper(pb_flipper_tiles(pb));       /* the game's flipper in the flipper keys */
     pb_set_narrow(pb, true);                    /* the table at its original width, always */
     pb_set_antilag(pb, true);                   /* no frame skipped by the game (see pinball.h) */
@@ -278,6 +284,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     a->rate = rate ? rate : 48000;
     screen_init(&a->scr);
     ui_init(&a->ui);
+    a->wide = 1u << APP_GAME_DEVIL;                 /* VIEW: FULL WIDTH at first for Devil Crash (table and panel) */
     settings_load(a);
     a->ui.no_rom = true;
     char p[600];
@@ -1179,6 +1186,13 @@ void app_update(MobileApp *a, double now)
         break;
     case UI_ACT_NEXT_TOUCH:
         a->ui.touch_mode = (a->ui.touch_mode + 1) % UI_TOUCHES;
+        settings_save(a);
+        break;
+    case UI_ACT_TOGGLE_VIEW:                           /* WHOLE TABLE, FULL WIDTH: this game's */
+        a->ui.full_width = !a->ui.full_width;
+        a->ui.wcam = -1;
+        a->wide = (a->wide & ~(1u << a->game)) | (a->ui.full_width ? 1u << a->game : 0);
+        if (a->pb) pb_set_full_width(a->pb, a->ui.full_width);
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_CONTROLS:                       /* SHOWN, HIDDEN, FLIPPAD */

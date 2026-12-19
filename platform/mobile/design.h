@@ -101,6 +101,8 @@ typedef struct {
 /* lw x lh: the size the layout is made for, whatever picture is shown (pb_layout_size: a game whose table is a tall picture):
  * one scale for all its screens, that fits the table and the controls, and the controls always at the same place (over the
  * playfield where a picture is taller); 0 x 0: the picture's own size */
+/* FULL WIDTH: the rows of a picture lw wide that fit the screen with the controls under it, at the screen's width */
+int nd_full_width_rows(int sw, int sh, int inset_b, int lw, bool hidden);
 /* split (FLIPPAD): the picture small at the right (the whole table, at most 40% of the width), the room on its left for a
  * zoomed view that follows the ball (ui.c) */
 void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden,

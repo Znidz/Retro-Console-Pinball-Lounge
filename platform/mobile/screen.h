@@ -24,6 +24,7 @@ typedef struct {
     uint32_t *bg;                   /* the canvas without the controls (ND_MAX_W x ND_MAX_H) */
     int bg_fade[2];
     bool bg_ok;
+    int src_w, src_h, view_w, view_h;  /* FULL WIDTH: the game's picture and the part of it shown (screen.c) */
     NdLayout bg_layout;             /* the layout it was made for */
     bool disp_in_game, disp_field;  /* the controls of that picture (ui_nd_state) */
     int disp_table;

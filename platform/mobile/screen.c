@@ -4,6 +4,7 @@
 #include "screen.h"
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 bool screen_init(NdScreen *s)
 {
@@ -43,8 +44,49 @@ void screen_context(NdScreen *s, const Pinball *pb, Ui *ui)
     ui->gator = pb_is_gator(pb);
     pb_layout_size(pb, &ui->lay_w, &ui->lay_h);
     ui->focus_y = pb_focus_y((Pinball *)pb);
+    if (ui->full_width && !ui->flippad && ui->lay_w > 0) {    /* FULL WIDTH: laid out for the part shown */
+        int rows = nd_full_width_rows(ui->W, ui->H, ui->inset_b, ui->lay_w, ui->hide_controls && ui->tee);
+        if (rows >= 64 && rows < ui->lay_h) ui->lay_h = rows;
+    }
     int t = pb_table(pb);
     if (t >= 0 && t != ui->table) ui->table = t;     /* kept for its bonus stages */
+}
+
+/* FULL WIDTH: of a tall table, the part shown at the screen's width: its fixed rows (the score above, the status bar under)
+ * and between them the rows around the ball, the camera following it smoothly */
+static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, int *w, int *h, int *stride)
+{
+    static uint32_t *view;
+    static size_t cap;
+    int y0, y1;
+    bool l, r;
+    if (!ui->full_width || ui->flippad || !pb_table_edges(pb, &y0, &y1, &l, &r)) { ui->wcam = -1; return px; }
+    int rows = nd_full_width_rows(ui->W, ui->H, ui->inset_b, *w, ui->hide_controls && ui->tee);
+    int bottom = *h - y1, mid = rows - y0 - bottom, span = y1 - y0;
+    if (rows >= *h || mid < 48 || span <= mid) { ui->wcam = -1; return px; }
+    int maxc = span - mid;
+    float target = ui->focus_y >= 0 ? (float)(ui->focus_y - y0) - mid * 0.45f : ui->wcam;
+    if (target < 0) target = 0;
+    if (target > maxc) target = (float)maxc;
+    if (ui->wcam < 0) ui->wcam = target;
+    else ui->wcam += (target - ui->wcam) * 0.18f;
+    int cam = (int)lroundf(ui->wcam);
+    if (cam < 0) cam = 0;
+    if (cam > maxc) cam = maxc;
+    size_t need = (size_t)*w * rows;
+    if (need > cap) {
+        uint32_t *n = (uint32_t *)realloc(view, need * sizeof(uint32_t));
+        if (!n) return px;
+        view = n;
+        cap = need;
+    }
+    for (int y = 0; y < rows; y++) {
+        int sy = y < y0 ? y : y < y0 + mid ? y + cam : y1 + (y - y0 - mid);
+        memcpy(view + (size_t)y * *w, px + (size_t)sy * *stride, (size_t)*w * sizeof(uint32_t));
+    }
+    *h = rows;
+    *stride = *w;
+    return view;
 }
 
 /* the game's picture as shown: the held one (pb_set_hold), its 30 Hz flicker mixed */
@@ -67,12 +109,18 @@ static void compose_game(NdScreen *s, Pinball *pb, Ui *ui)
 {
     int w, h, stride;
     const uint32_t *px = game_picture(s, pb, &w, &h, &stride);
+    int scene = nd_scene(pb, h);
+    s->src_w = w;
+    s->src_h = h;
+    px = full_width_view(pb, ui, px, &w, &h, &stride);
+    s->view_w = w;
+    s->view_h = h;
     const PbView *v = pb_view(pb);
     s->disp_in_game = v->in_game;
     s->disp_field = v->playing;
     if (v->table >= 0) s->disp_table = v->table;          /* kept for its bonus stages */
     if (!s->canvas || !s->bg || ui->no_rom) return;
-    ui_nd_prepare(ui, w, h, nd_scene(pb, h), v->in_game);
+    ui_nd_prepare(ui, w, h, scene, v->in_game);
     nd_render_game(&ui->nd, pb, px, stride, s->bg, s->bg_fade);
     s->bg_layout = ui->nd;
     s->bg_ok = true;
@@ -112,8 +160,10 @@ const uint32_t *screen_frame(NdScreen *s, Pinball *pb, Ui *ui, int *w, int *h, i
     if (!s->shown) screen_new_picture(s, pb, ui);
     const uint32_t *px = game_picture(s, pb, w, h, stride);
     if (!s->canvas || !s->bg || ui->no_rom) return px;
-    /* the whole screen, one picture in the pixels of the game */
-    ui_nd_prepare(ui, *w, *h, nd_scene(pb, *h), pb_view(pb)->in_game);
+    /* the whole screen, one picture in the pixels of the game (FULL WIDTH: the part of it shown) */
+    int scene = nd_scene(pb, *h);
+    if (*w == s->src_w && *h == s->src_h) { *w = s->view_w; *h = s->view_h; }
+    ui_nd_prepare(ui, *w, *h, scene, pb_view(pb)->in_game);
     if (!s->bg_ok || !same_layout(&s->bg_layout, &ui->nd)) compose_game(s, pb, ui);   /* new screen size */
     NdState st;
     ui_nd_state(ui, &st);

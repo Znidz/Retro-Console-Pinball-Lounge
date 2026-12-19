@@ -37,6 +37,7 @@ typedef struct {
     int game;                       /* the game played: APP_GAME_* */
     bool gen;                       /* game == APP_GAME_GENERATIONS (kept for the tools) */
     bool installed[APP_GAMES];      /* the ROMs installed, by APP_GAME_* */
+    uint32_t wide;                  /* VIEW: FULL WIDTH, by game (bit APP_GAME_*); Devil Crash's at first (its table and panel) */
     Ui ui;
     char dir[512];                  /* private storage of the app */
     uint32_t rate;

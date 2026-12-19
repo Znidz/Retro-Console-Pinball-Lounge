@@ -43,7 +43,7 @@ typedef struct {
 enum {
     UI_ACT_NONE = 0, UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION,
     UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
-    UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS,
+    UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW,
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
     UI_ACT_ADD_FOLDER,   /* the picker's ADD A FOLDER (Ui.can_folder) */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
@@ -51,7 +51,7 @@ enum {
 #define UI_FLIPPAD_TOP 0.47f          /* the part of the screen above an 8BitDo FlipPad */
 #define UI_PICK_GAMES 9
 
-#define UI_MENU_ITEMS 14
+#define UI_MENU_ITEMS 15
 #define UI_ABOUT_PAGES 3
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
@@ -117,6 +117,9 @@ typedef struct {
     bool hide_controls;             /* CONTROLS: HIDDEN (2.9): during a game, MENU and START only (design.h) */
     int focus_y;                    /* the row of the game's picture to follow (the ball), -1: none (pb_focus_y) */
     float cam;                      /* FLIPPAD: the row the zoomed view is centred on, following focus_y smoothly */
+    bool full_width;                /* VIEW: FULL WIDTH (this game's choice): a tall table as wide as the screen, scrolled to
+                                       follow the ball (screen.c), else WHOLE TABLE */
+    float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
     bool flippad;                   /* CONTROLS: FLIPPAD: an 8BitDo FlipPad covers the screen under UI_FLIPPAD_TOP of its height: the game
                                      * fits above it, MENU and START only (the pad's buttons play) */
     /* set by the platform: the entries of the menu it has not (bit i: entry i; the desktop versions:
@@ -153,8 +156,8 @@ uint8_t ui_hit_test(Ui *ui, float x, float y, int *key);
 int  ui_take_action(Ui *ui);
 /* the entries of the menu, by their UI_ACT_* (the platform's menus) */
 enum { UI_ENTRY_RESUME = 0, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND, UI_ENTRY_MOTION,
-       UI_ENTRY_TOUCH, UI_ENTRY_CONTROLS, UI_ENTRY_FILTER, UI_ENTRY_COLORS, UI_ENTRY_GAME, UI_ENTRY_RESTART, UI_ENTRY_ABOUT,
-       UI_ENTRY_QUIT };
+       UI_ENTRY_TOUCH, UI_ENTRY_CONTROLS, UI_ENTRY_VIEW, UI_ENTRY_FILTER, UI_ENTRY_COLORS, UI_ENTRY_GAME, UI_ENTRY_RESTART,
+       UI_ENTRY_ABOUT, UI_ENTRY_QUIT };
 void ui_open_menu(Ui *ui, bool open);
 void ui_toast(Ui *ui, const char *msg, double seconds);
 /* build the display list; frame_w/h: size of the current game image (0: no game) */

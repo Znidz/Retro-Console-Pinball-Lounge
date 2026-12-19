@@ -116,6 +116,8 @@ bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its wh
 /* the size the phone's layout is made for, whatever the picture of the moment (a game with a tall table: its menus and
  * screens get the same scale, the controls stay where they are); 0 x 0: the picture's own */
 void pb_layout_size(const Pinball *pb, int *w, int *h);
+/* FULL WIDTH (the app's VIEW): a table with a panel beside it (Devil Crash) is drawn without it, to fill the screen's width */
+void pb_set_full_width(Pinball *pb, bool on);
 /* the rows of the picture that are table (its fixed displays left out), and whether its left and right edges are the
  * table's walls (the screen beside them can continue them); false when the picture is not a whole table */
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right);

@@ -153,11 +153,12 @@ static const char *menu_label(const Ui *ui, int i)
     case 5: return ui->motion ? "MOTION TILT : ON" : "MOTION TILT : OFF";
     case 6: return ui->touch_mode == UI_TOUCH_FLIPPERS ? "GAME TOUCH : FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "GAME TOUCH : OFF" : "GAME TOUCH : TILT";
     case 7: return ui->flippad ? "CONTROLS : FLIPPAD" : ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
-    case 8: return ui->filter == UI_FILTER_DOT ? "SCREEN FILTER : DOT" : ui->filter == UI_FILTER_LCD ? "SCREEN FILTER : LCD" : "SCREEN FILTER : NONE";
-    case 9: return ui->colors == UI_COLORS_BW ? "COLORS : BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "COLORS : GAME BOY GREEN" : "COLORS : ORIGINAL";
-    case 10: return "CHANGE GAME";
-    case 11: return "RESTART THE GAME";
-    case 12: return "ABOUT";
+    case 8: return ui->full_width ? "VIEW : FULL WIDTH" : "VIEW : WHOLE TABLE";
+    case 9: return ui->filter == UI_FILTER_DOT ? "SCREEN FILTER : DOT" : ui->filter == UI_FILTER_LCD ? "SCREEN FILTER : LCD" : "SCREEN FILTER : NONE";
+    case 10: return ui->colors == UI_COLORS_BW ? "COLORS : BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "COLORS : GAME BOY GREEN" : "COLORS : ORIGINAL";
+    case 11: return "CHANGE GAME";
+    case 12: return "RESTART THE GAME";
+    case 13: return "ABOUT";
     default: return "QUIT";
     }
 }
@@ -174,7 +175,7 @@ static int row_action(const Ui *ui, int row);
 
 static const int menu_action[NMENU] = {
     UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION, UI_ACT_TOGGLE_SOUND, UI_ACT_TOGGLE_MOTION,
-    UI_ACT_NEXT_TOUCH, UI_ACT_TOGGLE_CONTROLS, UI_ACT_NEXT_FILTER, UI_ACT_NEXT_COLORS, UI_ACT_NEXT_GAME, UI_ACT_RESET,
+    UI_ACT_NEXT_TOUCH, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW, UI_ACT_NEXT_FILTER, UI_ACT_NEXT_COLORS, UI_ACT_NEXT_GAME, UI_ACT_RESET,
     UI_ACT_ABOUT, UI_ACT_QUIT
 };
 
@@ -187,6 +188,8 @@ static const char *MENU_HINT =
     "flippers.\n\n"
     "CONTROLS: FLIPPAD: for an 8BitDo FlipPad on the bottom of the screen: the game above it, MENU and START "
     "only; the pad's buttons play.\n\n"
+    "VIEW: WHOLE TABLE: all the table at once. FULL WIDTH: the table as wide as the screen, scrolling with the ball "
+    "(each game keeps its own choice).\n\n"
     "MOTION TILT: tap a side of the phone, even lightly, to tilt that way; shake it up and down for the "
     "upper tilt.\n\n"
     "CHANGE GAME: the games added, and + ADD A GAME for a ROM, a patch or a zip of them.\n\n"

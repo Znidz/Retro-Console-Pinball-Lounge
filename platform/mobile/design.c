@@ -324,6 +324,13 @@ static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b)
 /* the last row of a funnel's lines, under the status bar (its tip) */
 static int funnel_bottom(int hv, int depth, int nb) { return -1 + floor_div((hv - 1) * depth, hv) + nb; }
 
+int nd_full_width_rows(int sw, int sh, int inset_b, int lw, bool hidden)
+{
+    if (sw < 1 || lw < 1) return 0;
+    float s = (float)sw / lw;
+    return (int)floorf((sh - inset_b) / s - 0.01f) - (hidden ? HIDDEN_H : BLOCK_H);
+}
+
 void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw, int lh, bool split)
 {
     memset(L, 0, sizeof *L);

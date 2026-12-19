@@ -316,6 +316,25 @@ static void hud_plane_a(MdTall *t, const Vdp *v)
     }
 }
 
+/* Devil Crash's score bar, 320 wide, in the table's 256: SCORE (the word) left out, the score and BALL with its number
+ * side by side, on the bar's own background (its column 60, between the word and the score) */
+static void hud_narrow(MdTall *t)
+{
+    const MdtProfile *p = t->p;
+    int sw, sh, stride;
+    const uint32_t *s = md_screen(&sw, &sh, &stride);
+    if (!s || sw < 320) { copy_screen(t, 0, 0, t->w, p->hud_h, 0, 0); return; }
+    for (int y = 0; y < p->hud_h && y < sh; y++) {
+        uint32_t bgc = s[(size_t)y * stride + 60] & 0xFFFFFFu;
+        uint32_t *o = t->pic + (size_t)y * t->w;
+        for (int x = 0; x < t->w; x++) o[x] = bgc;
+    }
+    copy_screen(t, 70, 0, 148, p->hud_h, 6, 0);              /* the score */
+    copy_screen(t, 228, 0, 80, p->hud_h, 166, 0);            /* BALL and its number */
+}
+
+void mdt_set_wide(MdTall *t, bool on) { t->wide = on; }
+
 void mdt_frame(MdTall *t)
 {
     const MdtProfile *p = t->p;
@@ -333,7 +352,8 @@ void mdt_frame(MdTall *t)
     t->settle++;
     t->cam = p->vs_plane ? v.vs_b : v.vs_a;
     if (p->streamed) record(t, &v);
-    t->w = 320;
+    bool alone = t->wide && p->tx1 < 320;                   /* the table without its panel */
+    t->w = alone ? p->tx1 : 320;
     t->h = p->hud_h + p->wy1 - p->wy0;
     uint32_t *o = t->pic;
     for (size_t i = 0, n = (size_t)t->w * t->h; i < n; i++) o[i] = v.backdrop;
@@ -346,12 +366,13 @@ void mdt_frame(MdTall *t)
     draw_sprites(t, &v, true);
     /* the fixed displays, as the screen shows them: the rows above the table, the panel beside it */
     if (p->hud_from_a) hud_plane_a(t, &v);
+    else if (alone) hud_narrow(t);
     else {                                                 /* the window's lines; under a smaller one: black */
         int top = table_top(p) < p->hud_h ? table_top(p) : p->hud_h;
         copy_screen(t, 0, 0, 320, top, 0, 0);
         for (int y = top; y < p->hud_h; y++) memset(o + (size_t)y * t->w, 0, (size_t)t->w * sizeof(uint32_t));
     }
-    if (p->tx1 < 320) {
+    if (p->tx1 < 320 && !alone) {
         int top = table_top(p);
         copy_screen(t, p->tx1, top, 320 - p->tx1, 224 - top, p->tx1, p->hud_h);
         for (int y = p->hud_h + 224 - top; y < t->h; y++)
@@ -367,7 +388,7 @@ void mdt_layout_size(const MdTall *t, int *w, int *h)
 {
     *w = *h = 0;
     if (!t->p) return;
-    *w = 320;
+    *w = t->wide && t->p->tx1 < 320 ? t->p->tx1 : 320;
     *h = t->p->hud_h + t->p->wy1 - t->p->wy0;
 }
 

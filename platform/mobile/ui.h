@@ -79,7 +79,7 @@ typedef struct {
     /* screen and layout (design.h), made for the game image being shown */
     int W, H;
     NdLayout nd;
-    int nd_fw, nd_fh, nd_sc;        /* game image and scene the layout was made for */
+    int nd_lw, nd_fw, nd_fh, nd_sc;        /* game image and scene the layout was made for */
     int scene;                      /* what continues the game now (ND_SCENE_*, set by the app) */
     float press[ND_NBTN];           /* key animations */
     int inset_t, inset_b, inset_l, inset_r;   /* screen covered by the system (cut-out) */

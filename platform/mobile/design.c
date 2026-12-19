@@ -324,7 +324,7 @@ static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b)
 /* the last row of a funnel's lines, under the status bar (its tip) */
 static int funnel_bottom(int hv, int depth, int nb) { return -1 + floor_div((hv - 1) * depth, hv) + nb; }
 
-void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden)
+void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw)
 {
     memset(L, 0, sizeof *L);
     L->scene = scene;
@@ -334,12 +334,17 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     if (sh < 1) sh = 1;
     if (gw < 1) gw = ND_W;
     if (gh < 1) gh = 144;
+    if (lw < gw) lw = gw;
+    bool wide = lw > ND_W;
     L->sw = sw;
     L->sh = sh;
     /* as wide as the screen; a screen too short for the table and its controls gets a smaller
      * picture (then black on both sides: nothing is added beside the game) */
-    float s = (float)sw / ND_W;
+    float s = (float)sw / (wide ? lw : ND_W);
     float smax = (float)sh / (gh + (hidden ? HIDDEN_H : BLOCK_MIN));
+    /* wide: one scale for every board (the tallest one and the controls, as big as ever, fit), so that nothing moves from one board to another */
+    if (wide) smax = (float)(sh - inset_b) / (ND_SRP_H + BLOCK_H);
+    if (wide && smax * gh > sh) smax = (float)sh / gh;
     if (s > smax) s = smax;
     if (s < 0.01f) s = 0.01f;
     int cw = (int)ceilf(sw / s - 0.01f), ch = (int)ceilf(sh / s - 0.01f);
@@ -367,6 +372,7 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     int avail = L->bottom - (L->gy + gh);
     float f = avail >= BLOCK_H ? 1.0f : (avail - 5) / 60.0f;
     if (f < 0.5f) f = 0.5f;
+    if (wide) f = 1.0f;
     int pad = (int)lroundf(PAD_W * f), key = (int)lroundf(KEY_W * f);
     if (pad < 24) pad = 24;
     if (key < 18) key = 18;
@@ -399,7 +405,7 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     if (ky < kmin) ky = kmin;
     L->btn[ND_LFLIP] = (NdRect){ x0 + 5, ky, key, key };
     L->btn[ND_RFLIP] = (NdRect){ x0 + ND_W - 5 - key, ky, key, key };
-    if (gw > ND_W) {
+    if (wide) {
         /* a table wider than the Game Boy's screen (Super Robot Pinball's, whole): the flipper keys are bigger and at
          * the very sides of the screen, where the thumbs rest, the pad between them */
         int k2 = (int)lroundf(52 * f);
@@ -407,7 +413,6 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
         int m = 2 + L->corner / 3;
         ky = gy0 + body / 2 - k2 / 2;
         if (ky + k2 > b - 2) ky = b - 2 - k2;
-        if (ky < kmin) ky = kmin;
         L->btn[ND_LFLIP] = (NdRect){ m, ky, k2, k2 };
         L->btn[ND_RFLIP] = (NdRect){ cw - m - k2, ky, k2, k2 };
     }

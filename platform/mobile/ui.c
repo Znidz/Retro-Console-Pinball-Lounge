@@ -123,9 +123,11 @@ static void nd_update(Ui *ui, int fw, int fh)
     int scene = ui->scene;
     if (fw <= 0 || fh <= 0) { fw = PB_FIELD_W_NARROW; fh = PB_FIELD_H; }
     bool hidden = ui->hide_controls && ui->tee;
-    if (fw == ui->nd_fw && fh == ui->nd_fh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == ui->H && ui->nd.tee == ui->tee &&
+    int lw = ui->srp ? ND_SRP_W : 0;
+    if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == ui->H && ui->nd.tee == ui->tee &&
         ui->nd.hidden == hidden) return;
-    nd_layout(&ui->nd, ui->W, ui->H, ui->inset_t, ui->inset_b, ui->corner, fw, fh, scene, ui->tee, hidden);
+    nd_layout(&ui->nd, ui->W, ui->H, ui->inset_t, ui->inset_b, ui->corner, fw, fh, scene, ui->tee, hidden, lw);
+    ui->nd_lw = lw;
     ui->nd_fw = fw;
     ui->nd_fh = fh;
     ui->nd_sc = scene;

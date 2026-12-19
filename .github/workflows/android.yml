@@ -19,16 +19,23 @@ jobs:
       - name: Signing key (from the repository secrets, if they are set)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            # pasted secrets can pick up spaces, line breaks or quotes: keep only the base64 letters
+            printf '%s' "$KS_B64" | tr -cd 'A-Za-z0-9+/=' | base64 -d > "$RUNNER_TEMP/release.keystore" || {
+              echo "::error::ANDROID_KEYSTORE_B64 is not the key: paste the long line again, all of it"; exit 1; }
+            PASS=$(printf '%s' "$KS_PASS" | tr -d ' \t\r\n"')
+            keytool -list -keystore "$RUNNER_TEMP/release.keystore" -storepass "$PASS" > /dev/null 2>&1 || {
+              echo "::error::The key does not open with ANDROID_KEYSTORE_PASS: check both secrets against the file"; exit 1; }
+            echo "::add-mask::$PASS"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"
+            echo "The signing key opens: the APK is signed with your key."
           else
             echo "No ANDROID_KEYSTORE_B64 secret: the APK gets a throwaway key (it will not install over an older build)."
           fi
       - name: Build the APK
-        env:
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"

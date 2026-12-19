@@ -15,7 +15,8 @@
  *    pixels: every line the camera shows is recorded at its place on the table (each pixel's colour number
  *    and priority), and drawn with the colours of the moment. A light changed out of the camera's sight
  *    shows its change when the camera comes back to it;
- *  - the sprites are placed on the table where the game put them on the screen;
+ *  - the sprites are placed on the table where the game put them on the screen; out of the camera's sight (where the
+ *    game draws none) they stay as last seen there: the flippers stay at the bottom while the ball is high up;
  *  - the game's fixed displays (score, balls, panels) are copied from the screen around the table.
  *
  * Outside a table (menus, bonus screens the game shows whole) the picture is the console's screen.
@@ -40,6 +41,9 @@ typedef struct {
     /* streamed tables: each pixel of the table as last shown (plane A, plane B), and whether its line was */
     uint8_t *map_a, *map_b;
     uint8_t *known;                 /* per line */
+    /* the sprites: those of the screen now (per screen line, per column: bit 7 high priority, bits 0-5 colour), and those
+     * last seen on each line of the table out of the camera's sight (the game draws none there: its flippers, for one) */
+    uint8_t *spr_live, *spr_map, *spr_known;
     int cam;                        /* the camera: the table's line at the top of the screen's table rows */
     int w, h;                       /* the picture */
     bool wide;                      /* FULL WIDTH (mdt_set_wide): the table alone, its panel left out */

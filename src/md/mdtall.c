@@ -141,6 +141,13 @@ int mdt_init(MdTall *t, const MdtProfile *p)
         t->known = (uint8_t *)calloc((size_t)cache_lines(p), 1);
         if (!t->map_a || !t->map_b || !t->known) return -1;
     }
+    if (p) {
+        int lines = p->wy1 - p->wy0;
+        t->spr_live = (uint8_t *)calloc((size_t)224 * 320, 1);
+        t->spr_map = (uint8_t *)calloc((size_t)lines * 320, 1);
+        t->spr_known = (uint8_t *)calloc((size_t)lines, 1);
+        if (!t->spr_live || !t->spr_map || !t->spr_known) return -1;
+    }
     t->w = 320;
     t->h = 224;
     return 0;
@@ -149,7 +156,9 @@ int mdt_init(MdTall *t, const MdtProfile *p)
 void mdt_free(MdTall *t)
 {
     free(t->pic); free(t->map_a); free(t->map_b); free(t->known);
+    free(t->spr_live); free(t->spr_map); free(t->spr_known);
     t->pic = NULL; t->map_a = t->map_b = NULL; t->known = NULL;
+    t->spr_live = t->spr_map = t->spr_known = NULL;
 }
 
 void mdt_reset(MdTall *t)
@@ -157,6 +166,7 @@ void mdt_reset(MdTall *t)
     t->table = false;
     t->settle = 0;
     if (t->known && t->p) memset(t->known, 0, (size_t)cache_lines(t->p));
+    if (t->spr_known && t->p) memset(t->spr_known, 0, (size_t)(t->p->wy1 - t->p->wy0));
 }
 
 static bool on_table(const MdtProfile *p)
@@ -245,12 +255,14 @@ static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
     }
 }
 
-/* the sprites of one priority that the screen shows on the table, at their places on it */
-static void draw_sprites(MdTall *t, const Vdp *v, bool high)
+/* the sprites the screen shows now, as one layer of pixels (spr_live, by screen line), then recorded on the lines of the table
+ * the camera shows (spr_map): the lines out of its sight keep the sprites last seen there */
+static void sprite_layer(MdTall *t, const Vdp *v)
 {
     const MdtProfile *p = t->p;
     int cam = p->vs_plane ? v->vs_b : v->vs_a;
-    int top = table_top(p);
+    int top = table_top(p), sw = v->h40 ? 320 : 256;
+    memset(t->spr_live, 0, (size_t)224 * 320);
     int order[80], n = 0, link = 0;
     int max = v->h40 ? 80 : 64;
     do {
@@ -263,17 +275,53 @@ static void draw_sprites(MdTall *t, const Vdp *v, bool high)
         int size = md_vram8(a + 2);
         uint16_t attr = md_vram16(a + 4);
         int sx = (md_vram16(a + 6) & 0x1FF) - 128;
-        if (((attr & 0x8000) != 0) != high) continue;
         int wc = ((size >> 2) & 3) + 1, hc = (size & 3) + 1;
-        if (sy + hc * 8 <= top || sy >= 224 || sx + wc * 8 <= 0 || sx >= (v->h40 ? 320 : 256)) continue;
+        if (sy + hc * 8 <= top || sy >= 224 || sx + wc * 8 <= 0 || sx >= sw) continue;
         bool hf = (attr & 0x0800) != 0, vf = (attr & 0x1000) != 0;
-        int y = p->hud_h + sy + cam - p->wy0;
+        uint8_t hi = attr & 0x8000 ? 0x80 : 0, pal = (uint8_t)(((attr >> 13) & 3) << 4);
         for (int cx = 0; cx < wc; cx++)
             for (int cy = 0; cy < hc; cy++) {
                 int tx = hf ? wc - 1 - cx : cx, ty = vf ? hc - 1 - cy : cy;
-                uint16_t name = (uint16_t)((attr & 0xF800) | ((attr + tx * hc + ty) & 0x7FF));
-                draw_cell(t, v, name, sx + cx * 8, y + cy * 8, p->tx0, p->tx1, p->hud_h, t->h);
+                uint32_t tile = (uint32_t)((attr + tx * hc + ty) & 0x7FF);
+                uint8_t px[8];
+                for (int r = 0; r < 8; r++) {
+                    int y = sy + cy * 8 + r;
+                    if (y < top || y >= 224) continue;
+                    pattern_row(tile, vf ? 7 - r : r, hf, px);
+                    uint8_t *o = t->spr_live + (size_t)y * 320;
+                    for (int c = 0; c < 8; c++) {
+                        int x = sx + cx * 8 + c;
+                        if (px[c] && x >= 0 && x < sw) o[x] = (uint8_t)(hi | pal | px[c]);
+                    }
+                }
             }
+    }
+    for (int y = top; y < 224; y++) {                      /* the lines in the camera's sight, recorded */
+        int wl = cam + y - p->wy0;
+        if (wl < 0 || wl >= p->wy1 - p->wy0) continue;
+        memcpy(t->spr_map + (size_t)wl * 320, t->spr_live + (size_t)y * 320, 320);
+        t->spr_known[wl] = 1;
+    }
+}
+
+/* the sprites of one priority on the table: in the camera's sight those of the screen, elsewhere those last seen */
+static void draw_sprites(MdTall *t, const Vdp *v, bool high)
+{
+    const MdtProfile *p = t->p;
+    int cam = p->vs_plane ? v->vs_b : v->vs_a;
+    int top = table_top(p);
+    uint8_t want = high ? 0x80 : 0;
+    for (int wl = 0; wl < p->wy1 - p->wy0; wl++) {
+        int y = p->hud_h + wl;
+        if (y >= t->h) break;
+        int s = wl + p->wy0 - cam;
+        const uint8_t *src;
+        if (s >= top && s < 224) src = t->spr_live + (size_t)s * 320;
+        else if (t->spr_known[wl]) src = t->spr_map + (size_t)wl * 320;
+        else continue;
+        uint32_t *o = t->pic + (size_t)y * t->w;
+        for (int x = p->tx0; x < p->tx1 && x < t->w; x++)
+            if (src[x] && (src[x] & 0x80) == want) o[x] = v->pal[src[x] & 0x3F];
     }
 }
 
@@ -348,6 +396,7 @@ void mdt_frame(MdTall *t)
     Vdp v;
     vdp_read(&v);
     if (!t->table && t->known) memset(t->known, 0, (size_t)cache_lines(p));   /* a new table: a new map */
+    if (!t->table && t->spr_known) memset(t->spr_known, 0, (size_t)(p->wy1 - p->wy0));
     t->table = true;
     t->settle++;
     t->cam = p->vs_plane ? v.vs_b : v.vs_a;
@@ -360,6 +409,7 @@ void mdt_frame(MdTall *t)
     void (*plane)(MdTall *, const Vdp *, int, bool) = p->streamed ? draw_cached : draw_plane;
     if (p->plane_b) plane(t, &v, 1, false);
     if (p->plane_a) plane(t, &v, 0, false);
+    sprite_layer(t, &v);
     draw_sprites(t, &v, false);
     if (p->plane_b) plane(t, &v, 1, true);
     if (p->plane_a) plane(t, &v, 0, true);

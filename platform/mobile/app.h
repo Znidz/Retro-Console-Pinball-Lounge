@@ -37,7 +37,8 @@ typedef struct {
     int game;                       /* the game played: APP_GAME_* */
     bool gen;                       /* game == APP_GAME_GENERATIONS (kept for the tools) */
     bool installed[APP_GAMES];      /* the ROMs installed, by APP_GAME_* */
-    uint32_t wide;                  /* VIEW: FULL WIDTH, by game (bit APP_GAME_*); Devil Crash's at first (its table and panel) */
+    uint32_t wide;                  /* VIEW: FULL WIDTH, by game (bit APP_GAME_*) */
+    uint32_t wide_set;              /* the games whose VIEW the player chose (the others: APP_WIDE_DEFAULT) */
     Ui ui;
     char dir[512];                  /* private storage of the app */
     uint32_t rate;
@@ -70,6 +71,9 @@ typedef struct {
     void (*io_wake)(void);
     int test_bonus;                 /* test builds: bonus stage asked for (app_test_command) */
 } MobileApp;
+
+/* VIEW: FULL WIDTH at first for Devil Crash (its table and panel) and Dragon's Revenge (tall for its width) */
+#define APP_WIDE_DEFAULT ((1u << APP_GAME_DEVIL) | (1u << APP_GAME_DRAGON))
 
 int  app_init(MobileApp *a, const char *dir, uint32_t sample_rate);
 void app_free(MobileApp *a);

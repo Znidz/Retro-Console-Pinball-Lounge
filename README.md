@@ -21,7 +21,7 @@ Retro Console Pinball Lounge keeps several Game Boy and Mega Drive pinball games
 
 On the tall tables of every game, the walls at the sides of the table are continued to the edges of the screen.
 
-**VIEW** (in the menu, remembered for each game): WHOLE TABLE shows all the table at once; FULL WIDTH shows it as wide as the screen and scrolls with the ball, the score display staying in place. Devil Crash starts in FULL WIDTH (its table alone, the score bar fitted to it, its side panel left out: WHOLE TABLE shows the panel); the others in WHOLE TABLE.
+**VIEW** (in the menu, remembered for each game): WHOLE TABLE shows all the table at once; FULL WIDTH shows it as wide as the screen and scrolls with the ball, the score display staying in place. Devil Crash (its table alone, the score bar fitted to it, its side panel left out: WHOLE TABLE shows the panel) and Dragon's Revenge start in FULL WIDTH; the others in WHOLE TABLE.
 
 **Mega Drive.** The Mega Drive is [Genesis Plus GX](https://github.com/ekeeke/Genesis-Plus-GX) (`src/md/gpgx`), under its own licence (`src/md/gpgx/LICENSE.txt`: free, not for sale). Only `src/md/md.c` (its front end), `src/md/mdtall.c` (the whole tables) and `src/md/md_none.c` are this project's; `cart_hw/yx5200.c` is replaced by an empty one (an MP3 cartridge module no pinball game uses). The bonus screens and menus of these games are their own 320 × 224 screen. A table that is streamed into the video memory as the camera moves (Psycho Pinball, Dragon's Revenge) is kept as the camera last saw each part: a light that changes far from the ball shows its change when the camera comes back to it.
 

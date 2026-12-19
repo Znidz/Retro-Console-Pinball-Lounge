@@ -20,6 +20,8 @@ struct MdtProfile {
     int nsig;
     uint32_t ram_addr;              /* and this byte of RAM has this value (0: no such test) */
     uint8_t ram_val;
+    int settle;                     /* frames on the table before its lines and sprites are recorded (its first frames
+                                       can still show the screen before) */
     bool plane_a, plane_b;          /* the planes the table is drawn in (the others: fixed displays) */
     int vs_plane;                   /* the plane whose vertical scroll is the camera: 0 A, 1 B */
     bool streamed;                  /* drawn into a 256-line plane as the camera moves (a map is kept) */
@@ -35,16 +37,16 @@ static const MdtProfile PROFILES[] = {
     /* Psycho Pinball: planes A and B both scrolled, 64 x 32 cells; the dot-matrix score is the window, the
      * top 48 lines in a game, 24 in the demo (it slides in as the table starts: register 18 says how many).
      * Camera -24 to 560 (the top 24 lines: when the ball goes up there). Its menus have the window and the sprites elsewhere (registers 3 and 5). */
-    { MDT_PSYCHO, "PSYCHO PINBALL", { 2, 3, 4, 5, 12, 16 }, { 0x30, 0x34, 0x07, 0x6E, 0x81, 0x01 }, 6, 0, 0,
+    { MDT_PSYCHO, "PSYCHO PINBALL", { 2, 3, 4, 5, 12, 16 }, { 0x30, 0x34, 0x07, 0x6E, 0x81, 0x01 }, 6, 0, 0, 0,
       true, true, 0, true, 1, 48, 48, false, 0, 320, 24, 784 },
     /* Devil Crash MD: the table is plane B and A, 32 x 128 cells (1024 lines: the whole table is always there),
      * the score bar the window's top 24 lines, the panel the window's columns 256-319. */
-    { MDT_DEVIL, "DEVIL CRASH MD", { 16, 17, 18 }, { 0x30, 0x90, 0x03 }, 3, 0, 0,
+    { MDT_DEVIL, "DEVIL CRASH MD", { 16, 17, 18 }, { 0x30, 0x90, 0x03 }, 3, 0, 0, 0,
       true, true, 0, false, 0, 24, 24, false, 0, 256, 24, 696 },
     /* Dragon's Revenge: the table is plane B, 64 x 32 cells, streamed; plane A (not scrolled) holds the
      * balls and score over the top of the table (shown above it here). Camera 0-464. The game keeps the same layout on its title and high scores: $FF1A79 is $55 on the
      * table (a game or the demo). */
-    { MDT_DRAGON, "DRAGON'S REVENGE", { 2, 4, 16 }, { 0x30, 0x07, 0x01 }, 3, 0xFF1A79, 0x55,
+    { MDT_DRAGON, "DRAGON'S REVENGE", { 2, 4, 16 }, { 0x30, 0x07, 0x01 }, 3, 0xFF1A79, 0x55, 30,
       false, true, 1, true, 0, 0, 24, true, 0, 320, 0, 688 },
 };
 
@@ -257,7 +259,7 @@ static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
 
 /* the sprites the screen shows now, as one layer of pixels (spr_live, by screen line), then recorded on the lines of the table
  * the camera shows (spr_map): the lines out of its sight keep the sprites last seen there */
-static void sprite_layer(MdTall *t, const Vdp *v)
+static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
 {
     const MdtProfile *p = t->p;
     int cam = p->vs_plane ? v->vs_b : v->vs_a;
@@ -296,7 +298,7 @@ static void sprite_layer(MdTall *t, const Vdp *v)
                 }
             }
     }
-    for (int y = top; y < 224; y++) {                      /* the lines in the camera's sight, recorded */
+    for (int y = top; rec && y < 224; y++) {               /* the lines in the camera's sight, recorded */
         int wl = cam + y - p->wy0;
         if (wl < 0 || wl >= p->wy1 - p->wy0) continue;
         memcpy(t->spr_map + (size_t)wl * 320, t->spr_live + (size_t)y * 320, 320);
@@ -399,8 +401,17 @@ void mdt_frame(MdTall *t)
     if (!t->table && t->spr_known) memset(t->spr_known, 0, (size_t)(p->wy1 - p->wy0));
     t->table = true;
     t->settle++;
-    t->cam = p->vs_plane ? v.vs_b : v.vs_a;
-    if (p->streamed) record(t, &v);
+    int cam = p->vs_plane ? v.vs_b : v.vs_a;
+    int jump = cam - t->cam;
+    if (t->settle == 1 || jump > 16 || jump < -16) t->steady = 0; else t->steady++;
+    if (t->settle > 1 && (jump > 96 || jump < -96)) {      /* no camera of a table jumps so far: a new picture (Dragon's
+                                                               Revenge: its picture before a game, at the camera's 0) */
+        if (t->known) memset(t->known, 0, (size_t)cache_lines(p));
+        if (t->spr_known) memset(t->spr_known, 0, (size_t)(p->wy1 - p->wy0));
+    }
+    t->cam = cam;
+    bool rec = t->settle > p->settle && t->steady >= 4;
+    if (p->streamed && rec) record(t, &v);
     bool alone = t->wide && p->tx1 < 320;                   /* the table without its panel */
     t->w = alone ? p->tx1 : 320;
     t->h = p->hud_h + p->wy1 - p->wy0;
@@ -409,7 +420,7 @@ void mdt_frame(MdTall *t)
     void (*plane)(MdTall *, const Vdp *, int, bool) = p->streamed ? draw_cached : draw_plane;
     if (p->plane_b) plane(t, &v, 1, false);
     if (p->plane_a) plane(t, &v, 0, false);
-    sprite_layer(t, &v);
+    sprite_layer(t, &v, rec);
     draw_sprites(t, &v, false);
     if (p->plane_b) plane(t, &v, 1, true);
     if (p->plane_a) plane(t, &v, 0, true);

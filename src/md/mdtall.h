@@ -45,6 +45,8 @@ typedef struct {
      * last seen on each line of the table out of the camera's sight (the game draws none there: its flippers, for one) */
     uint8_t *spr_live, *spr_map, *spr_known;
     int cam;                        /* the camera: the table's line at the top of the screen's table rows */
+    int steady;                     /* frames the camera has moved smoothly (after a jump, the game draws the new lines
+                                       over a few frames: nothing is recorded meanwhile) */
     int w, h;                       /* the picture */
     bool wide;                      /* FULL WIDTH (mdt_set_wide): the table alone, its panel left out */
     uint32_t *pic;

@@ -94,7 +94,7 @@ void srp_viewport(const GBC *g, int *tx, int *ty);
 #define SRP_HUD_H   10                              /* the game's own status bar: the top lines of its screen */
 #define SRP_PIC_W   SRP_TABLE_W
 #define SRP_PIC_H   (SRP_TABLE_H + SRP_HUD_H)       /* the largest picture of Super Robot Pinball */
-#define SRP_PIC_ALLOC_H (SRP_PIC_H > KB_H ? SRP_PIC_H : KB_H)   /* the picture buffer: also Kirby's Pinball Land's whole table */
+#define SRP_PIC_ALLOC_H (SRP_PIC_H > KB_H_MAX ? SRP_PIC_H : KB_H_MAX)   /* the picture buffer: also Kirby's and Gator's whole tables */
 
 /* Super Robot Pinball, English patch (title S.PINBALL, code BSUJ, MBC5, 2 MB), with the two routines
  * the runtime hooks where it expects them */

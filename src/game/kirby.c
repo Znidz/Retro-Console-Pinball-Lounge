@@ -14,7 +14,6 @@
 #define W_SCREEN  0x1E11      /* $DE11 (work RAM offset) */
 #define W_BALL_Y  0x047D      /* $C47D */
 #define W_BALL_VY 0x0480      /* $C480-$C481 */
-#define H_STOP    0x4D        /* $FFCD */
 #define H_BALL_Y  0x0D        /* $FF8D */
 #define H_BALL_VY 0x10        /* $FF90-$FF91 */
 #define SCR_HUB   108
@@ -23,15 +22,40 @@
  * 124-125 Kracko's... 101 the warp star bonus, 108 the hub, 99 the ranking, 96 the title */
 static bool table_screen(uint8_t s) { return s >= 102 && s <= 127 && s != SCR_HUB; }
 
+static const KbProfile PROFILES[2] = {
+    { KB_KIRBY, 0x4D, 2, 6, 144, 424, true,  { 49, 57, 65, 87, 95, 103 }, 0x15 },
+    { KB_GATOR, 0x4E, 0, 6, 0,   568, false, { 41, 49, 57, 79, 87, 95 },  0x15 },
+};
+
 bool kirby_rom_ok(const uint8_t *rom, size_t size)
 {
     return size >= 0x40000 && !memcmp(rom + 0x134, "KIRBY'S PINBALL", 15);
+}
+
+const KbProfile *kb_profile(const uint8_t *rom, size_t size)
+{
+    static const uint8_t zeros[8] = { 0 };
+    if (kirby_rom_ok(rom, size)) return &PROFILES[KB_KIRBY];
+    if (size >= 0x8000 && size <= 0x40000 && (!memcmp(rom + 0x134, "GATOR GOLD", 10) ||
+        (!memcmp(rom + 0x134, "PINBALL", 7) && !memcmp(rom + 0x13B, zeros, 8)))) return &PROFILES[KB_GATOR];
+    return NULL;
 }
 
 void kirby_init(Kirby *k, GBC *g)
 {
     memset(k, 0, sizeof *k);
     k->g = g;
+    k->p = kb_profile(g->rom, g->rom_size);
+    if (!k->p) k->p = &PROFILES[KB_KIRBY];
+    k->h = k->p->play + KB_BAR;
+}
+
+/* the screen shows the table (a stop or between two) */
+static bool on_table(const Kirby *k)
+{
+    const GBC *g = k->g;
+    if (k->p->id == KB_GATOR) return g->s.hram[0x57] == 0;
+    return table_screen(g->s.wram[W_SCREEN]);
 }
 
 void kirby_reset(Kirby *k)
@@ -44,11 +68,12 @@ void kirby_reset(Kirby *k)
 }
 
 /* the world row of the view's top when the screen shows a table at one of its stops, else -1 */
-static int view_top(const GBC *g)
+static int view_top(const Kirby *k)
 {
-    if (!(g->s.io[0x40] & 0x80) || !table_screen(g->s.wram[W_SCREEN])) return -1;
-    int stop = g->s.hram[H_STOP];
-    if (stop < 2 || stop > 6) return -1;
+    const GBC *g = k->g;
+    if (!(g->s.io[0x40] & 0x80) || !on_table(k)) return -1;
+    int stop = g->s.hram[k->p->stop_h];
+    if (stop < k->p->stop_lo || stop > k->p->stop_hi) return -1;
     int want = 72 * stop, scy = g->s.io[0x42], best = -1;
     for (int n = 0; n < 3; n++) {
         int v = scy + 256 * n;
@@ -64,8 +89,8 @@ static void capture(Kirby *k, int vt)
     uint8_t lcdc = g->s.io[0x40];
     g->s.io[0x40] = (uint8_t)(lcdc & ~0x22);           /* no sprites, no window */
     for (int ly = 0; ly < 136; ly++) {
-        int row = vt + ly - KB_TOP;
-        if (row < 0 || row >= KB_PLAY) continue;
+        int row = vt + ly - k->p->top;
+        if (row < 0 || row >= k->p->play) continue;
         gbc_render_band_line(g, 0, ly, k->canvas[row], KB_W, 0, 0);
     }
     g->s.io[0x40] = lcdc;
@@ -82,30 +107,36 @@ static void ride(Kirby *k)
     if (!k->tmp) return;
     gbc_state_save(g, k->tmp);
     int phase = 0, prev = -1, still = 0;               /* 0: down to the bottom floor, 1: up */
+    const KbProfile *p = k->p;
     for (int f = 0; f < 700; f++) {
-        int stop = g->s.hram[H_STOP];
+        int stop = g->s.hram[p->stop_h];
         uint8_t y = 60, vhi = 0;                        /* held in the middle of the view */
-        if (phase == 0 && stop < 6) y = 140;            /* just under the view: the camera goes a stop down */
-        else if (phase == 1 && stop > 2 && k->have[stop]) { y = 2; vhi = 0xFF; }   /* just over it, going up: a stop up */
-        g->s.wram[W_BALL_Y] = g->s.hram[H_BALL_Y] = y;
-        g->s.wram[W_BALL_VY] = g->s.hram[H_BALL_VY] = 0;
-        g->s.wram[W_BALL_VY + 1] = g->s.hram[H_BALL_VY + 1] = vhi;
+        if (phase == 0 && stop < p->stop_hi) y = 140;   /* just under the view: the camera goes down */
+        else if (phase == 1 && stop > p->stop_lo && k->have[stop]) { y = 2; vhi = 0xFF; }   /* just over it, going up */
+        g->s.hram[H_BALL_Y] = y;
+        g->s.hram[H_BALL_VY] = 0;
+        g->s.hram[H_BALL_VY + 1] = vhi;
+        if (p->wram_ball) {
+            g->s.wram[W_BALL_Y] = y;
+            g->s.wram[W_BALL_VY] = 0;
+            g->s.wram[W_BALL_VY + 1] = vhi;
+        }
         gbc_set_buttons(g, 0);
         gbc_run_frame(g);
-        int vt = view_top(g);
+        int vt = view_top(k);
         still = vt >= 0 && vt == prev ? still + 1 : 0;
         prev = vt;
-        if (still >= 2 && g->s.hram[H_STOP] == (vt + 36) / 72 && !k->have[(vt + 36) / 72]) {
+        if (still >= 2 && g->s.hram[p->stop_h] == (vt + 36) / 72 && !k->have[(vt + 36) / 72]) {
             capture(k, vt);
-            if (phase == 0 && g->s.hram[H_STOP] == 6) phase = 1;
+            if (phase == 0 && g->s.hram[p->stop_h] == p->stop_hi) phase = 1;
         }
-        if (phase == 0 && g->s.hram[H_STOP] == 6 && k->have[6]) phase = 1;
+        if (phase == 0 && g->s.hram[p->stop_h] == p->stop_hi && k->have[p->stop_hi]) phase = 1;
         bool all = true;
-        for (int s = 2; s <= 6; s++) all = all && k->have[s];
+        for (int s = p->stop_lo; s <= p->stop_hi; s++) all = all && k->have[s];
         if (all) break;
-        if (!table_screen(g->s.wram[W_SCREEN]) && (g->s.io[0x40] & 0x80)) break;   /* out of the table */
+        if (!on_table(k) && (g->s.io[0x40] & 0x80)) break;   /* out of the table */
     }
-    KDBG("  ride end: stop %d screen %d lcdc %02x\n", g->s.hram[H_STOP], g->s.wram[W_SCREEN], g->s.io[0x40]);
+    KDBG("  ride end: stop %d screen %d lcdc %02x\n", g->s.hram[k->p->stop_h], g->s.wram[W_SCREEN], g->s.io[0x40]);
     gbc_state_load(g, k->tmp, sizeof(GBCState));
 }
 
@@ -114,14 +145,15 @@ void kirby_run_frame(Kirby *k)
     GBC *g = k->g;
     gbc_run_frame(g);
     uint8_t scr = g->s.wram[W_SCREEN];
-    int vt = view_top(g);
+    int vt = view_top(k);
+    bool tab = on_table(k);
     k->lcd_was_off = !(g->s.io[0x40] & 0x80);
-    if (!table_screen(scr) && !k->lcd_was_off) {        /* another screen: the table is looked at again next time */
+    if (!tab && !k->lcd_was_off) {                      /* another screen: the table is looked at again next time */
         kirby_reset(k);
     }
-    k->field = table_screen(scr) || scr == SCR_HUB;
+    k->field = tab || (k->p->id == KB_KIRBY && scr == SCR_HUB);
     if (vt < 0) {                                       /* moving between stops: the last picture stays */
-        if (!k->lcd_was_off && table_screen(scr)) k->settle = 0;
+        if (!k->lcd_was_off && tab) k->settle = 0;
         return;
     }
     k->vt = vt;
@@ -131,10 +163,10 @@ void kirby_run_frame(Kirby *k)
         ride(k);
         k->rides++;
         bool all = true;
-        for (int s = 2; s <= 6; s++) all = all && k->have[s];
+        for (int s = k->p->stop_lo; s <= k->p->stop_hi; s++) all = all && k->have[s];
         if (all) k->table = true;
         else k->retry = 300;
-        KDBG("kirby ride %d: screen %d stops %d%d%d%d%d\n", k->rides, g->s.wram[W_SCREEN], k->have[2], k->have[3], k->have[4], k->have[5], k->have[6]);
+        KDBG("kirby ride %d: screen %d stops %d%d%d%d%d%d%d\n", k->rides, g->s.wram[W_SCREEN], k->have[0], k->have[1], k->have[2], k->have[3], k->have[4], k->have[5], k->have[6]);
     }
     capture(k, vt);
 }
@@ -167,11 +199,12 @@ static void draw_sprite(const GBC *g, uint32_t *dst, int stride, int hmax, int x
 }
 
 /* a flipper's sprite: tiles 04-0E at the flippers' columns */
-static bool is_flipper(const uint8_t *o)
+static bool is_flipper(const KbProfile *p, const uint8_t *o)
 {
     int x = o[1] - 8, t = o[2];
-    if (t < 0x04 || t > 0x0F) return false;
-    return x == 49 || x == 57 || x == 65 || x == 87 || x == 95 || x == 103;
+    if (t < 0x04 || t > p->flip_tile_hi) return false;
+    for (int i = 0; i < 6; i++) if (x == p->flip_x[i]) return true;
+    return false;
 }
 
 void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
@@ -184,28 +217,29 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
         for (int y = 0; y < 144; y++) memcpy(&dst[(size_t)y * stride], g->fb[y], 160 * sizeof(uint32_t));
         return;
     }
+    const KbProfile *p = k->p;
     *w = KB_W;
-    *h = KB_H;
-    if (view_top(g) < 0) return;                        /* between stops: the last picture */
+    *h = k->h;
+    if (view_top(k) < 0) return;                        /* between stops: the last picture */
     int vt = k->vt;
-    for (int r = 0; r < KB_PLAY; r++) {
-        int ly = r + KB_TOP - vt;
+    for (int r = 0; r < p->play; r++) {
+        int ly = r + p->top - vt;
         const uint32_t *src = ly >= 0 && ly < 136 ? g->fb[ly] : k->canvas[r];
         memcpy(&dst[(size_t)r * stride], src, KB_W * sizeof(uint32_t));
     }
-    for (int r = 0; r < KB_BAR; r++) memcpy(&dst[(size_t)(KB_PLAY + r) * stride], g->fb[136 + r], KB_W * sizeof(uint32_t));
+    for (int r = 0; r < KB_BAR; r++) memcpy(&dst[(size_t)(p->play + r) * stride], g->fb[136 + r], KB_W * sizeof(uint32_t));
     /* the flippers of the other floors: the game's own, a floor (144 rows) up or down, out of the view */
     const uint8_t *oam = g->s.page[0].oam;
     for (int i = 0; i < 40; i++) {
         const uint8_t *o = &oam[i * 4];
-        if (!o[0] || !is_flipper(o)) continue;
+        if (!o[0] || !is_flipper(p, o)) continue;
         int wy = vt + o[0] - 16;
-        for (int d = -2; d <= 2; d++) {
+        for (int d = -3; d <= 3; d++) {
             if (!d) continue;
             int cy = wy + 144 * d;
-            if (cy + 16 <= KB_TOP || cy >= KB_TOP + KB_PLAY) continue;
+            if (cy + 16 <= p->top || cy >= p->top + p->play) continue;
             if (cy + 16 > vt && cy < vt + 136) continue;      /* in the view: the game draws its own */
-            draw_sprite(g, dst, stride, KB_PLAY, o[1] - 8, cy - KB_TOP, o[2], o[3]);
+            draw_sprite(g, dst, stride, p->play, o[1] - 8, cy - p->top, o[2], o[3]);
         }
     }
 }

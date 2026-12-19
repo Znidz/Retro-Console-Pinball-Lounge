@@ -13,7 +13,7 @@ Console Pinball Lounge keeps several Game Boy pinball games in one app, with a g
 | Super Robot Pinball (English patch) | The whole table on one tall screen, flippers and ball drawn wherever they are (the game itself is unchanged: physics, rules and timing are the original's). Menus and bonus screens are the game's own 160 × 144 screen |
 | Pokémon Pinball (US) and Pokémon Pinball Generations 1.6 | As in Pinball NS (see [README-Pinball-NS.md](README-Pinball-NS.md)) |
 | Kirby's Pinball Land (original or the DX colour patch) | The whole table on one tall screen (three floors, 160 × 432), the flippers moving on every floor. The hub, bonus games and menus are the game's own screen |
-| Revenge of the 'Gator | The game's own screen (original Game Boy cartridges: the core has an original Game Boy mode, MBC1 and MBC2) |
+| Revenge of the 'Gator (original or the Gator Gold colour patch) | The whole table on one tall screen (four floors, 160 × 576), the flippers moving on every floor. The game has no tilt: the TILT pad does nothing |
 | Little Mermaid II Pinball Frenzy | Early support: boots and plays on the game's own screen, but some graphics are wrong |
 
 **Colour patches.** Kirby's Pinball Land DX (kkzero) and Revenge of the 'Gator Gold (IPS patches) are not included. Add the patch file with + ADD A GAME like a ROM: it is kept in the app and applied to the original ROM of its game, now or whenever that ROM is added (a .zip holding both works too). IPS and BPS patches are supported; a BPS patch checks that it fits the ROM. An IPS patch has no check, so put the game's name in the file name (kirby, gator, mermaid) when you add it before the ROM. The patched game replaces the original in its slot; the original is kept inside the app.
@@ -59,7 +59,7 @@ Works and tested on a PC with scripted play:
 Not tested, or not done:
 
 - the **picker and the file chooser have not been run on a real phone yet** (the APK builds, and the import code is tested in the simulator);
-- Revenge of the 'Gator and Mermaid II have no whole-table view yet, and their touch controls are the plain Game Boy pad; Kirby's boss floors and bonus games are the game's own screen;
+- Mermaid II has no whole-table view yet, and its touch controls are the plain Game Boy pad; Kirby's boss floors, its bonus games and Gator's bonus games are the game's own screen;
 - the cartridge save (SRAM), the key mapping screen, and the boss and bonus details beyond what random play reached;
 - the optimised assembly interpreter with this game (the plain C core is what was tested);
 - a build for handhelds (PortMaster, 640 × 480): planned, notes are in [`platform/portmaster/NOTES.md`](platform/portmaster/NOTES.md).

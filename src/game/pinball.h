@@ -102,7 +102,8 @@ typedef struct {
  * picture is the whole table (208 x 416 with the game's status bar under it), or the game's 160 x 144
  * screen in the menus. See srp.h. */
 bool pb_is_srp(const Pinball *pb);
-bool pb_is_kirby(const Pinball *pb);            /* Kirby's Pinball Land (its whole table: kirby.h) */
+bool pb_is_kirby(const Pinball *pb);
+bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its whole table too: kirby.h) */            /* Kirby's Pinball Land (its whole table: kirby.h) */
 /* the size the phone's layout is made for, whatever the picture of the moment (a game with a tall table: its menus and
  * screens get the same scale, the controls stay where they are); 0 x 0: the picture's own */
 void pb_layout_size(const Pinball *pb, int *w, int *h);

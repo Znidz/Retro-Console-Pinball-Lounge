@@ -25,14 +25,28 @@
 #include <stdint.h>
 
 #define KB_W      160
-#define KB_TOP    144                 /* the world row of the table's top */
-#define KB_PLAY   424                 /* world rows 144..567: what the views show of the table (the score bar under them) */
 #define KB_BAR    8
-#define KB_H      (KB_PLAY + KB_BAR)  /* the whole picture: 160 x 432 */
+#define KB_PLAY_MAX 568
+#define KB_H_MAX  (KB_PLAY_MAX + KB_BAR)  /* the tallest picture: Revenge of the 'Gator, 160 x 576 */
+
+/* Revenge of the 'Gator (HAL Laboratory, 1989) is the same engine, older: four floors (stops 0..6, world rows 0..575), the
+ * stop at $FFCE, the ball only in $FF8A.. (no copy in work RAM), $FFD7 0 on the table. */
+enum { KB_KIRBY = 0, KB_GATOR = 1 };
+typedef struct {
+    int id;
+    uint8_t stop_h;                   /* the stop: $FF00 + this */
+    int stop_lo, stop_hi;             /* the stops of a table: its top floor .. its bottom floor */
+    int top, play;                    /* the world rows shown: top .. top + play (the score bar under them) */
+    bool wram_ball;                   /* the ball also kept in work RAM (Kirby: $C47A) */
+    uint8_t flip_x[6];                /* the columns of the flippers' sprites, their tiles 04..flip_tile_hi */
+    uint8_t flip_tile_hi;
+} KbProfile;
 
 typedef struct Kirby {
     GBC *g;
-    uint32_t canvas[KB_PLAY][KB_W];   /* the table's background, as last drawn */
+    const KbProfile *p;
+    int h;                            /* the picture's height: p->play + KB_BAR */
+    uint32_t canvas[KB_PLAY_MAX][KB_W];   /* the table's background, as last drawn */
     bool have[8];                     /* the stops seen (2..6) */
     bool table;                       /* the whole table is shown */
     bool field;                       /* a screen with flippers (table, hub, bosses): the pinball controls */
@@ -47,8 +61,9 @@ typedef struct Kirby {
 void kirby_init(Kirby *k, GBC *g);
 void kirby_reset(Kirby *k);                    /* the state changed (a snapshot loaded): the table is looked at again */
 void kirby_run_frame(Kirby *k);                /* gbc_run_frame and what the frame showed */
-/* the picture: the whole table (KB_W x KB_H) or the game's own screen; dst keeps the last picture while the screen is off */
+/* the picture: the whole table (KB_W x Kirby.h) or the game's own screen; dst keeps the last picture while the screen is off */
 void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h);
-bool kirby_rom_ok(const uint8_t *rom, size_t size);
+bool kirby_rom_ok(const uint8_t *rom, size_t size);          /* Kirby's Pinball Land */
+const KbProfile *kb_profile(const uint8_t *rom, size_t size);  /* Kirby or Revenge of the 'Gator, else NULL */
 
 #endif

@@ -40,6 +40,7 @@ void screen_context(NdScreen *s, const Pinball *pb, Ui *ui)
     ui->field = pb_playing(pb);
     ui->srp = pb->srp != NULL && !pb->srp->plain;
     ui->kirby = pb_is_kirby(pb);
+    ui->gator = pb_is_gator(pb);
     pb_layout_size(pb, &ui->lay_w, &ui->lay_h);
     ui->focus_y = pb_focus_y((Pinball *)pb);
     int t = pb_table(pb);

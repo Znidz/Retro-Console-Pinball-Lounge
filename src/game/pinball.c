@@ -1393,7 +1393,9 @@ static void status_bar_tiles(Pinball *pb)
 
 bool pb_is_srp(const Pinball *pb) { return pb->srp != NULL; }
 
-bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby; }
+bool pb_is_gator(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_GATOR; }
+
+bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_KIRBY; }
 
 int pb_focus_y(Pinball *pb)
 {
@@ -1403,8 +1405,8 @@ int pb_focus_y(Pinball *pb)
         if (pb->srp->kirby) {                          /* the ball: its row in the view, the view's world row */
             Kirby *k = pb->srp->kirby;
             if (!k->table) return -1;
-            int y = 72 * pb->g.s.hram[0x4D] + pb->g.s.hram[0x0D] - 8 - KB_TOP;
-            return y < 0 ? 0 : y >= KB_PLAY ? KB_PLAY - 1 : y;
+            int y = 72 * pb->g.s.hram[k->p->stop_h] + pb->g.s.hram[0x0D] - 8 - k->p->top;
+            return y < 0 ? 0 : y >= k->p->play ? k->p->play - 1 : y;
         }
         if (pb->srp->plain || !pb->srp->table) return -1;
         int tx, ty;                                    /* the game's camera follows the ball: the middle of its view */
@@ -1421,7 +1423,7 @@ void pb_layout_size(const Pinball *pb, int *w, int *h)
 {
     *w = *h = 0;
     if (!pb->srp) return;
-    if (pb->srp->kirby) { *w = KB_W; *h = KB_H; }
+    if (pb->srp->kirby) { *w = KB_W; *h = pb->srp->kirby->h; }
     else if (!pb->srp->plain) { *w = SRP_PIC_W; *h = SRP_PIC_H; }
 }
 

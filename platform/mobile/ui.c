@@ -272,6 +272,7 @@ static bool on_play(const Ui *ui, float x, float y)
  * on; the keys are the same as the Pokémon games'. */
 uint8_t ui_tilt_buttons(const Ui *ui, uint8_t dirs)
 {
+    if (ui->gator) return 0;
     if (ui->kirby) return (uint8_t)((dirs & (ND_DIR_LEFT | ND_DIR_UP) ? ND_GB_UP : 0) | (dirs & ND_DIR_RIGHT ? ND_GB_B : 0));
     if (ui->srp) return ND_GB_UP;
     return nd_key_buttons(ND_PAD, dirs, true, true);
@@ -279,7 +280,7 @@ uint8_t ui_tilt_buttons(const Ui *ui, uint8_t dirs)
 
 static uint8_t key_buttons(const Ui *ui, int key, uint8_t dirs, bool tee)
 {
-    if ((ui->srp || ui->kirby) && ui->field && key == ND_PAD) return ui_tilt_buttons(ui, dirs ? dirs : ND_DIR_UP);
+    if ((ui->srp || ui->kirby || ui->gator) && ui->field && key == ND_PAD) return ui_tilt_buttons(ui, dirs ? dirs : ND_DIR_UP);
     return nd_key_buttons(key, dirs, ui->field, tee);
 }
 
@@ -535,7 +536,7 @@ void ui_set_external_buttons(Ui *ui, uint8_t b)
     ui->ext_buttons = b;
     /* a flipper pressed on a gamepad (an 8BitDo FlipPad...) clicks as a flipper key touched does: every game, the phone
      * vibrating (the flippers: LEFT and A, Kirby's DOWN too) */
-    uint8_t flip = (uint8_t)(GBC_LEFT | GBC_A | (ui->kirby ? GBC_DOWN : 0));
+    uint8_t flip = (uint8_t)(GBC_LEFT | GBC_A | (ui->kirby || ui->gator ? GBC_DOWN : 0) | (ui->gator ? GBC_B | GBC_UP | GBC_RIGHT : 0));
     if (!ui->menu_open && ui->field && (pressed & flip)) haptic(ui, UI_HAPTIC_CLICK);
     if (!ui->menu_open || !pressed) return;
     if (ui->about_open) {                               /* A, START: its next page, then the menu; B: the menu */

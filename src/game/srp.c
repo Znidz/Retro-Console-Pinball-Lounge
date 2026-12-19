@@ -203,7 +203,7 @@ void srp_init_plain(Srp *srp, GBC *g)
     memset(srp, 0, sizeof *srp);
     srp->g = g;
     srp->plain = true;
-    if (kirby_rom_ok(g->rom, g->rom_size)) {
+    if (kb_profile(g->rom, g->rom_size)) {
         srp->kirby = (Kirby *)malloc(sizeof(Kirby));
         if (srp->kirby) kirby_init(srp->kirby, g);
     }

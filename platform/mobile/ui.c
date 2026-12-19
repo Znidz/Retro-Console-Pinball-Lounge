@@ -350,7 +350,7 @@ static UiRect pick_rect(const Ui *ui, int i)
 
 static int pick_hit(const Ui *ui, float x, float y)
 {
-    for (int i = 0; i < UI_PICK_GAMES; i++) {
+    for (int i = 0; i <= UI_PICK_GAMES; i++) {          /* (the last: ADD A GAME) */
         UiRect r = pick_rect(ui, i);
         if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
     }
@@ -393,21 +393,24 @@ static void draw_picker(const Ui *ui, UiList *l)
         else if (i == ui->picker_current)
             push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.84f, px * 0.9f, COL_ACCENT, "LAST PLAYED");
     }
-    UiRect last = pick_rect(ui, UI_PICK_GAMES - 1);
-    float yy = last.y + last.h + ui->H * 0.04f;
+    UiRect ar = pick_rect(ui, UI_PICK_GAMES);
+    ar.h *= 0.72f;
+    push_box(l, ar, ar.h * 0.3f, ui->picker_hot == UI_PICK_GAMES ? 0xFF3A4350u : 0xFF1B2330u, COL_ACCENT, px * 1.5f);
+    push_text_c(l, ar.x + ar.w / 2, ar.y + ar.h * 0.5f, px * 1.5f, COL_ACCENT, "+ ADD A GAME");
+    float yy = ar.y + ar.h + ui->H * 0.025f;
     yy += push_para(l, cx, yy, ui->W * 0.84f, px, COL_DIM,
-                    "To add a game, open its ROM with GBCPB Lounge from your file manager (Open with, or Share).");
+                    "Choose a game's ROM file (.gbc, .gb or a .zip of it). It stays inside this app.");
 }
 
 void ui_touch(Ui *ui, int action, int id, float x, float y)
 {
     if (ui->picker && action != UI_CANCEL) {
         int h = pick_hit(ui, x, y);
-        if (action == UI_DOWN) ui->picker_hot = h >= 0 && ui->picker_installed[h] ? h : -1;
+        if (action == UI_DOWN) ui->picker_hot = h >= 0 && (h == UI_PICK_GAMES || ui->picker_installed[h]) ? h : -1;
         else if (action == UI_MOVE) { if (ui->picker_hot >= 0 && h != ui->picker_hot) ui->picker_hot = -1; }
         else if (action == UI_UP) {
             if (ui->picker_hot >= 0 && h == ui->picker_hot) {
-                ui->pending_action = UI_ACT_PICK_GAME + h;
+                ui->pending_action = h == UI_PICK_GAMES ? UI_ACT_ADD_GAME : UI_ACT_PICK_GAME + h;
                 haptic(ui, UI_HAPTIC_CLICK);
             }
             ui->picker_hot = -1;

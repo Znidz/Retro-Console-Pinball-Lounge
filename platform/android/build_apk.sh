@@ -5,7 +5,7 @@
 #                     also the x86_64 library: for the Android emulator of the PC (tools/emu.sh)
 #
 # Needs: clang + lld able to target aarch64-linux-android, an Android sysroot (headers),
-# aapt, zipalign, apksigner (+ keytool), android.jar, and tools/ndicon (built by `make`).
+# aapt, d8, zipalign, apksigner (+ keytool), a JDK (javac), android.jar, and tools/ndicon (built by `make`).
 #
 #   ANDROID_HOME      Android SDK (build-tools, platforms, ndk); default: the usual places
 #   ANDROID_NDK_HOME  Android NDK (clang, lld, sysroot); default: the newest $ANDROID_HOME/ndk/*
@@ -176,15 +176,30 @@ XML
 rm -f "$OUT/unsigned.apk" "$OUT/aligned.apk"
 DEBUG_MODE=
 if [ "$APK_DEBUGGABLE" = 1 ]; then DEBUG_MODE=--debug-mode; fi
+# the Java: MainActivity (the file picker), compiled and turned into classes.dex
+D8=${D8:-$(tool d8 "$BUILD_TOOLS" "$BAT")}
+rm -rf "$OUT/classes" "$OUT/dex"; mkdir -p "$OUT/classes" "$OUT/dex"
+javac -source 8 -target 8 -Xlint:-options -classpath "$ANDROID_JAR" -d "$OUT/classes" platform/android/java/com/znidz/srpns/MainActivity.java
+"$D8" --min-api 26 --lib "$ANDROID_JAR" --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
 "$AAPT" package -f $DEBUG_MODE -M platform/android/AndroidManifest.xml -S "$OUT/res" -I "$ANDROID_JAR" -F "$OUT/unsigned.apk"
+(cd "$OUT/dex" && "$AAPT" add "$OUT/unsigned.apk" classes.dex > /dev/null)
 for abi in $ABIS; do (cd "$OUT/apk" && "$AAPT" add "$OUT/unsigned.apk" lib/$abi/libpinballtc.so > /dev/null); done
 "$ZIPALIGN" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
-KEY=$ROOT/platform/android/pinballtc.keystore
-if [ ! -f "$KEY" ]; then
-    keytool -genkeypair -keystore "$KEY" -storepass pinballtc -keypass pinballtc -alias pinballtc \
-        -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Pinball TC, OU=usage personnel" > /dev/null 2>&1
+# The signing key: with KEYSTORE_FILE and KEYSTORE_PASS (and KEYSTORE_ALIAS, default gbcpblounge) the APK is signed with
+# that key, the same at every build, so a new build installs over the old one and keeps its saves (the GitHub workflow
+# takes them from the repository's secrets). Without them, a throwaway key is made and kept at platform/android/pinballtc.keystore.
+if [ -n "$KEYSTORE_FILE" ] && [ -n "$KEYSTORE_PASS" ]; then
+    KEY=$KEYSTORE_FILE; KPASS=$KEYSTORE_PASS; export KPASS; KALIAS=${KEYSTORE_ALIAS:-gbcpblounge}
+    echo "signing with the key in $KEYSTORE_FILE"
+else
+    KEY=$ROOT/platform/android/pinballtc.keystore; KPASS=pinballtc; export KPASS; KALIAS=pinballtc
+    echo "signing with the throwaway key (set KEYSTORE_FILE and KEYSTORE_PASS for a fixed one)"
+    if [ ! -f "$KEY" ]; then
+        keytool -genkeypair -keystore "$KEY" -storepass pinballtc -keypass pinballtc -alias pinballtc \
+            -keyalg RSA -keysize 2048 -validity 20000 -dname "CN=Pinball TC, OU=usage personnel" > /dev/null 2>&1
+    fi
 fi
-"$APKSIGNER" sign --ks "$KEY" --ks-pass pass:pinballtc --key-pass pass:pinballtc --ks-key-alias pinballtc \
+"$APKSIGNER" sign --ks "$KEY" --ks-pass env:KPASS --key-pass env:KPASS --ks-key-alias "$KALIAS" \
     --out "$OUT_APK" "$OUT/aligned.apk"
 "$APKSIGNER" verify "$OUT_APK"
 echo "built $OUT_APK ($ABIS)"

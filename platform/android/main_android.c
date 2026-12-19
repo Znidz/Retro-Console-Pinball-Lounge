@@ -772,6 +772,40 @@ static void import_from_intent(JNIEnv *env, jobject act)
     (*env)->DeleteLocalRef(env, acls);
 }
 
+/* MainActivity.nativeRom (Java, the system file picker): a file chosen with ADD A GAME, as its bytes. Called on a
+ * thread of the Java side. */
+__attribute__((visibility("default")))
+void Java_com_znidz_srpns_MainActivity_nativeRom(JNIEnv *env, jclass cls, jbyteArray arr)
+{
+    (void)cls;
+    if (!arr || !g_app_ready) return;
+    jsize n = (*env)->GetArrayLength(env, arr);
+    if (n <= 0 || (size_t)n > (16u << 20)) return;
+    uint8_t *buf = (uint8_t *)malloc((size_t)n);
+    if (!buf) return;
+    (*env)->GetByteArrayRegion(env, arr, 0, n, (jbyte *)buf);
+    pthread_mutex_lock(&g_game);
+    app_import_rom(&g_app, buf, (size_t)n);
+    pthread_mutex_unlock(&g_game);
+    free(buf);
+}
+
+/* ADD A GAME: the system file picker (MainActivity.pickRom). Game thread. */
+static void request_pick_rom(Activity *a)
+{
+    JNIEnv *env = a->env;
+    if (!env || !a->na || !a->na->clazz) return;
+    jclass cls = (*env)->GetObjectClass(env, a->na->clazz);
+    jmethodID m = cls ? (*env)->GetMethodID(env, cls, "pickRom", "()V") : NULL;
+    if (m && !jni_check(env)) (*env)->CallVoidMethod(env, a->na->clazz, m);
+    if (jni_check(env) || !m) {
+        pthread_mutex_lock(&g_game);
+        ui_toast(&g_app.ui, "Could not open the file picker: open the ROM with GBCPB Lounge from a file manager", 5);
+        pthread_mutex_unlock(&g_game);
+    }
+    if (cls) (*env)->DeleteLocalRef(env, cls);
+}
+
 /* ROM copied by USB into the app's folder (Android/data/<package>/files) */
 static void import_from_external_dir(const char *dir)
 {
@@ -1495,6 +1529,7 @@ static void frame_step(Activity *a, double vsync)
 #endif
 
     if (quit) ANativeActivity_finish(a->na);
+    if (g_app.pick_request) { g_app.pick_request = false; request_pick_rom(a); }
     if (g_app.vibration_test) { g_app.vibration_test = false; haptic_post(0, true); a->last_vibration = t; }   /* VIBRATION on */
     else if (rumble && t - a->last_vibration > 0.045) { haptic_post(0, true); a->last_vibration = t; }
     else if (fb && t - a->last_vibration > 0.03) { haptic_post(fb, false); a->last_vibration = t; }

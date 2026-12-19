@@ -51,6 +51,7 @@ typedef struct {
     bool rumble;                    /* rumble motor state, for the platform */
     bool vibration_test;            /* VIBRATION turned on: the platform makes a pulse */
     bool quit;                      /* the player chose "QUIT" */
+    bool pick_request;              /* ADD A GAME: the platform opens its file picker (the file comes back to app_import_rom) */
     bool sound_changed;             /* the platform must open/close its audio stream */
     NdScreen scr;                   /* the whole screen, one picture (screen.h) */
     uint32_t frame_seq;

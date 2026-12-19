@@ -291,7 +291,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     sync_picker(a);
     if (count == 1) {                                   /* one game only: nothing to choose */
         pick_game(a, only);
-    } else if (count > 1) {                             /* the picker, at the start */
+    } else {                                            /* the picker, at the start (with no game: to add one) */
         a->ui.no_rom = false;
         a->ui.picker = true;
         a->ui.picker_hot = -1;
@@ -305,6 +305,196 @@ void app_free(MobileApp *a)
     free(a->rom);
     a->rom = NULL;
     screen_free(&a->scr);
+}
+
+
+/* ------------------------------------------------------------------ .zip files
+ * A game often comes zipped: the first ROM or patch in the archive is taken out (stored or deflated). The inflate
+ * is the usual canonical-Huffman one, small rather than fast. */
+
+typedef struct { const uint8_t *in; size_t len, pos; uint32_t bits; int nbits; uint8_t *out; size_t cap, n; int err; } Inflate;
+typedef struct { short count[16]; short symbol[288]; } Huff;
+
+static int inf_bits(Inflate *s, int need)
+{
+    uint32_t v = s->bits;
+    while (s->nbits < need) {
+        if (s->pos >= s->len) { s->err = 1; return 0; }
+        v |= (uint32_t)s->in[s->pos++] << s->nbits;
+        s->nbits += 8;
+    }
+    s->bits = v >> need;
+    s->nbits -= need;
+    return (int)(v & ((1u << need) - 1));
+}
+
+static int inf_decode(Inflate *s, const Huff *h)
+{
+    int code = 0, first = 0, index = 0;
+    for (int len = 1; len <= 15; len++) {
+        code |= inf_bits(s, 1);
+        int count = h->count[len];
+        if (code - count < first) return h->symbol[index + (code - first)];
+        index += count;
+        first += count;
+        first <<= 1;
+        code <<= 1;
+        if (s->err) return -1;
+    }
+    return -1;
+}
+
+static int inf_build(Huff *h, const short *length, int n)
+{
+    short offs[16];
+    for (int len = 0; len <= 15; len++) h->count[len] = 0;
+    for (int sym = 0; sym < n; sym++) h->count[length[sym]]++;
+    if (h->count[0] == n) return 0;
+    int left = 1;
+    for (int len = 1; len <= 15; len++) { left <<= 1; left -= h->count[len]; if (left < 0) return left; }
+    offs[1] = 0;
+    for (int len = 1; len < 15; len++) offs[len + 1] = (short)(offs[len] + h->count[len]);
+    for (int sym = 0; sym < n; sym++) if (length[sym]) h->symbol[offs[length[sym]]++] = (short)sym;
+    return left;
+}
+
+static int inf_codes(Inflate *s, const Huff *lc, const Huff *dc)
+{
+    static const short lens[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
+    static const short lext[29] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 };
+    static const short dists[30] = { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 };
+    static const short dext[30] = { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 };
+    for (;;) {
+        int sym = inf_decode(s, lc);
+        if (sym < 0 || s->err) return -1;
+        if (sym < 256) {
+            if (s->n >= s->cap) return -1;
+            s->out[s->n++] = (uint8_t)sym;
+        } else if (sym == 256) {
+            return 0;
+        } else {
+            sym -= 257;
+            if (sym >= 29) return -1;
+            int len = lens[sym] + inf_bits(s, lext[sym]);
+            int ds = inf_decode(s, dc);
+            if (ds < 0 || ds >= 30) return -1;
+            size_t dist = (size_t)dists[ds] + (size_t)inf_bits(s, dext[ds]);
+            if (s->err || dist > s->n || s->n + (size_t)len > s->cap) return -1;
+            for (int i = 0; i < len; i++, s->n++) s->out[s->n] = s->out[s->n - dist];
+        }
+    }
+}
+
+static int inflate_raw(const uint8_t *in, size_t len, uint8_t *out, size_t cap, size_t *outn)
+{
+    Inflate s = { in, len, 0, 0, 0, out, cap, 0, 0 };
+    int last;
+    do {
+        last = inf_bits(&s, 1);
+        int type = inf_bits(&s, 2);
+        if (s.err) return -1;
+        if (type == 0) {
+            s.bits = 0; s.nbits = 0;
+            if (s.pos + 4 > s.len) return -1;
+            unsigned n = s.in[s.pos] | (unsigned)s.in[s.pos + 1] << 8;
+            s.pos += 4;
+            if (s.pos + n > s.len || s.n + n > s.cap) return -1;
+            memcpy(s.out + s.n, s.in + s.pos, n);
+            s.n += n; s.pos += n;
+        } else if (type == 1) {
+            static Huff lc, dc;
+            static bool built;
+            if (!built) {
+                short l[288];
+                int i = 0;
+                for (; i < 144; i++) l[i] = 8;
+                for (; i < 256; i++) l[i] = 9;
+                for (; i < 280; i++) l[i] = 7;
+                for (; i < 288; i++) l[i] = 8;
+                inf_build(&lc, l, 288);
+                for (i = 0; i < 30; i++) l[i] = 5;
+                inf_build(&dc, l, 30);
+                built = true;
+            }
+            if (inf_codes(&s, &lc, &dc)) return -1;
+        } else if (type == 2) {
+            static const short order[19] = { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 };
+            short lengths[320];
+            Huff lc, dc;
+            int nlen = inf_bits(&s, 5) + 257, ndist = inf_bits(&s, 5) + 1, ncode = inf_bits(&s, 4) + 4;
+            if (s.err || nlen > 286 || ndist > 30) return -1;
+            int idx = 0;
+            for (; idx < ncode; idx++) lengths[order[idx]] = (short)inf_bits(&s, 3);
+            for (; idx < 19; idx++) lengths[order[idx]] = 0;
+            if (inf_build(&lc, lengths, 19) != 0) return -1;
+            idx = 0;
+            while (idx < nlen + ndist) {
+                int sym = inf_decode(&s, &lc);
+                if (sym < 0 || s.err) return -1;
+                if (sym < 16) lengths[idx++] = (short)sym;
+                else {
+                    int prev = 0, rep;
+                    if (sym == 16) { if (idx == 0) return -1; prev = lengths[idx - 1]; rep = 3 + inf_bits(&s, 2); }
+                    else if (sym == 17) rep = 3 + inf_bits(&s, 3);
+                    else rep = 11 + inf_bits(&s, 7);
+                    if (idx + rep > nlen + ndist) return -1;
+                    while (rep--) lengths[idx++] = (short)prev;
+                }
+            }
+            if (lengths[256] == 0) return -1;
+            if (inf_build(&lc, lengths, nlen) < 0 || inf_build(&dc, lengths + nlen, ndist) < 0) return -1;
+            if (inf_codes(&s, &lc, &dc)) return -1;
+        } else {
+            return -1;
+        }
+    } while (!last);
+    *outn = s.n;
+    return 0;
+}
+
+static uint32_t rd16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
+static uint32_t rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static bool name_has_ext(const uint8_t *nm, size_t n, const char *ext)
+{
+    size_t e = strlen(ext);
+    if (n < e) return false;
+    for (size_t i = 0; i < e; i++) {
+        int c = nm[n - e + i];
+        if (c >= 'A' && c <= 'Z') c += 32;
+        if (c != ext[i]) return false;
+    }
+    return true;
+}
+
+/* the first game file (.gbc .gb) or patch (.ips) of a zip, or NULL; the caller frees it */
+static uint8_t *zip_first_rom(const uint8_t *z, size_t n, size_t *out_size)
+{
+    if (n < 22) return NULL;
+    size_t e = n - 22;
+    for (;; e--) { if (rd32(z + e) == 0x06054B50u) break; if (e == 0 || n - e > 0x10000 + 22) return NULL; }
+    size_t cd = rd32(z + e + 16), count = rd16(z + e + 10);
+    for (size_t k = 0; k < count && cd + 46 <= n; k++) {
+        if (rd32(z + cd) != 0x02014B50u) return NULL;
+        unsigned method = rd16(z + cd + 10);
+        size_t csize = rd32(z + cd + 20), usize = rd32(z + cd + 24), nl = rd16(z + cd + 28), xl = rd16(z + cd + 30), cl = rd16(z + cd + 32);
+        size_t lh = rd32(z + cd + 42);
+        const uint8_t *nm = z + cd + 46;
+        cd += 46 + nl + xl + cl;
+        if (cd > n) return NULL;
+        if (!(name_has_ext(nm, nl, ".gbc") || name_has_ext(nm, nl, ".gb") || name_has_ext(nm, nl, ".ips"))) continue;
+        if (usize == 0 || usize > (16u << 20) || lh + 30 > n || rd32(z + lh) != 0x04034B50u) continue;
+        size_t data = lh + 30 + rd16(z + lh + 26) + rd16(z + lh + 28);
+        if (data > n || csize > n - data) continue;
+        uint8_t *out = (uint8_t *)malloc(usize);
+        if (!out) return NULL;
+        size_t got = 0;
+        if (method == 0 && csize == usize) { memcpy(out, z + data, usize); got = usize; }
+        else if (method != 8 || inflate_raw(z + data, csize, out, usize, &got) != 0 || got != usize) { free(out); continue; }
+        *out_size = got;
+        return out;
+    }
+    return NULL;
 }
 
 /* An IPS patch ("PATCH", records: 3 bytes of offset, 2 of size, the data, or a size 0 and 2 bytes of
@@ -347,6 +537,14 @@ static uint8_t *ips_apply(const uint8_t *rom, size_t rom_size, const uint8_t *ip
 
 bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
 {
+    if (size >= 4 && !memcmp(data, "PK\3\4", 4)) {                /* a zip: the game inside it */
+        size_t n = 0;
+        uint8_t *inner = zip_first_rom(data, size, &n);
+        if (!inner) { ui_toast(&a->ui, "No game file (.gbc, .gb) found in this zip", 4); return false; }
+        bool ok = app_import_rom(a, inner, n);
+        free(inner);
+        return ok;
+    }
     /* the patch of Generations: applied to the US ROM, if it is installed */
     uint8_t *patched = NULL;
     if (size >= 5 && !memcmp(data, "PATCH", 5)) {
@@ -380,7 +578,7 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
                  "This file is not a ROM GBCPB Lounge knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
                  "Pokémon Pinball, US version (USA, Australia), or Pokémon Pinball Generations 1.6.", sha);
-        if (a->pb) ui_toast(&a->ui, patched ? "The patched ROM is not Pokémon Pinball Generations 1.6" : "This file is not the right ROM", 4);
+        if (a->pb || a->ui.picker) ui_toast(&a->ui, patched ? "The patched ROM is not Pokémon Pinball Generations 1.6" : a->ui.picker ? "This file is not a game GBCPB Lounge supports" : "This file is not the right ROM", 4);
     }
     pb_free(probe);
     free(probe);
@@ -625,6 +823,7 @@ void app_update(MobileApp *a, double now)
         act = UI_ACT_NONE;
     }
     switch (act) {
+    case UI_ACT_ADD_GAME: a->pick_request = true; break;
     case UI_ACT_OPEN_MENU: ui_open_menu(&a->ui, true); break;
     case UI_ACT_RESUME: ui_open_menu(&a->ui, false); break;
     case UI_ACT_QUICKSAVE:

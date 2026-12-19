@@ -378,7 +378,7 @@ bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size)
     int bad = pb_init(probe, data, size, a->rate);
     if (bad) {
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
-                 "This file is not a ROM GBCPB Suite knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
+                 "This file is not a ROM GBCPB Lounge knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
                  "Pokémon Pinball, US version (USA, Australia), or Pokémon Pinball Generations 1.6.", sha);
         if (a->pb) ui_toast(&a->ui, patched ? "The patched ROM is not Pokémon Pinball Generations 1.6" : "This file is not the right ROM", 4);
     }
@@ -427,7 +427,7 @@ static void pick_game(MobileApp *a, int game)
     game_path(a, game, "rom.gbc", p, sizeof p);
     size_t n;
     uint8_t *d = a->installed[game] ? read_all(p, &n, 8u << 20) : NULL;
-    if (!d) { ui_toast(&a->ui, "That game is not installed: open its ROM with GBCPB Suite", 4); return; }
+    if (!d) { ui_toast(&a->ui, "That game is not installed: open its ROM with GBCPB Lounge", 4); return; }
     if (a->pb) app_suspend(a);
     if (a->pb) { pb_free(a->pb); free(a->pb); a->pb = NULL; }
     free(a->rom);

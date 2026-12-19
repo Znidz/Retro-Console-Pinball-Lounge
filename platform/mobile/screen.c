@@ -65,12 +65,23 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     int bottom = *h - y1, mid = rows - y0 - bottom, span = y1 - y0;
     if (rows >= *h || mid < 48 || span <= mid) { ui->wcam = -1; return px; }
     int maxc = span - mid;
-    float target = ui->focus_y >= 0 ? (float)(ui->focus_y - y0) - mid * 0.45f : ui->wcam;
+    /* the ball's row followed (3.0): a jump of more than 32 rows for one frame only (a picture between two screens) is
+     * not; one that lasts is, a frame later */
+    int f = ui->focus_y;
+    if (ui->wcam < 0) { ui->wfocus = f; ui->wcand_n = 0; }
+    else if (f >= 0) {
+        if (ui->wfocus < 0 || abs(f - ui->wfocus) <= 32) { ui->wfocus = f; ui->wcand_n = 0; }
+        else if (ui->wcand_n > 0 && abs(f - ui->wcand) <= 32) { ui->wfocus = f; ui->wcand_n = 0; }
+        else { ui->wcand = f; ui->wcand_n = 1; }
+    }
+    float target = ui->wfocus >= 0 ? (float)(ui->wfocus - y0) - mid * 0.45f : ui->wcam;
     if (target < 0) target = 0;
     if (target > maxc) target = (float)maxc;
-    if (ui->wcam < 0) ui->wcam = target;
-    else ui->wcam += (target - ui->wcam) * 0.18f;
-    int cam = (int)lroundf(ui->wcam);
+    if (ui->wcam < 0) { ui->wcam = target; ui->wcam_row = (int)lroundf(target); }
+    else if (fabsf(target - ui->wcam) > 4.0f) ui->wcam += (target - ui->wcam) * 0.18f;   /* small moves: the view stays */
+    /* the row shown moves once the camera is a whole row away from it: never one row down and back */
+    if (fabsf(ui->wcam - (float)ui->wcam_row) >= 1.0f) ui->wcam_row = (int)lroundf(ui->wcam);
+    int cam = ui->wcam_row;
     if (cam < 0) cam = 0;
     if (cam > maxc) cam = maxc;
     size_t need = (size_t)*w * rows;
@@ -115,6 +126,8 @@ static void compose_game(NdScreen *s, Pinball *pb, Ui *ui)
     px = full_width_view(pb, ui, px, &w, &h, &stride);
     s->view_w = w;
     s->view_h = h;
+    s->view_px = px;
+    s->view_stride = stride;
     const PbView *v = pb_view(pb);
     s->disp_in_game = v->in_game;
     s->disp_field = v->playing;

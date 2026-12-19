@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L   /* clock_gettime and the like with -std=c11 */
 /* srptall.c - Super Robot Pinball: draw the whole table at some frames of a scripted run and check it
  * against the real screen.
  *

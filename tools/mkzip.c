@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L   /* clock_gettime and the like with -std=c11 */
 /*
  * mkzip.c - writes a zip archive of a directory tree, without compression, keeping the Unix
  * permissions (the executable of an iPhone or Mac app must stay executable in its .ipa or .zip).

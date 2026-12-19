@@ -52,6 +52,7 @@ enum {
 #define UI_PICK_GAMES 9
 
 #define UI_MENU_ITEMS 15
+_Static_assert(UI_MENU_ITEMS <= ND_MENU_MAX, "every menu row needs its label");
 #define UI_ABOUT_PAGES 3
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
@@ -120,6 +121,8 @@ typedef struct {
     bool full_width;                /* VIEW: FULL WIDTH (this game's choice): a tall table as wide as the screen, scrolled to
                                        follow the ball (screen.c), else WHOLE TABLE */
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
+    int wcam_row;                   /* FULL WIDTH: the row shown (moves once wcam is a whole row away: no 1-row wobble) */
+    int wfocus, wcand, wcand_n;     /* FULL WIDTH: the ball's row followed; a jump is followed once it lasts 2 frames */
     bool flippad;                   /* CONTROLS: FLIPPAD: an 8BitDo FlipPad covers the screen under UI_FLIPPAD_TOP of its height: the game
                                      * fits above it, MENU and START only (the pad's buttons play) */
     /* set by the platform: the entries of the menu it has not (bit i: entry i; the desktop versions:

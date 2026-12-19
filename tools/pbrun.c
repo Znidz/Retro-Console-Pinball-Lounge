@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L   /* clock_gettime and the like with -std=c11 */
 /*
  * pbrun.c - headless runner for the unified-field game (tests, screenshots, bots).
  *

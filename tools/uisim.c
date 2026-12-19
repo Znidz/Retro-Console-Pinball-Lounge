@@ -855,6 +855,109 @@ int main(int argc, char **argv)
                    app_prof[0] / (n ? n : 1), app_prof[1] / (n ? n : 1), app_prof[2] / (n ? n : 1));
 #endif
         }
+        else if (!strcmp(a, "view")) {
+            /* as VIEW in the menu: WHOLE TABLE / FULL WIDTH (not saved) */
+            app.ui.full_width = !app.ui.full_width;
+            app.ui.wcam = -1;
+            if (app.pb) pb_set_full_width(app.pb, app.ui.full_width);
+            printf("view: %s\n", app.ui.full_width ? "FULL WIDTH" : "WHOLE TABLE");
+        }
+        else if (!strncmp(a, "go:", 3)) {
+            /* go:MAX:SEQ: into a table: the keys of SEQ (s START, a A, b B, u d l r) in turn, one every 50 frames,
+             * until the game is played (or MAX frames) */
+            char sq[32] = "s";
+            sscanf(a + 3, "%d:%31s", &n, sq);
+            int k = 0, i = 0;
+            for (; k < n && !app.ui.field; k += 50, i++) {
+                char ch = sq[i % strlen(sq)];
+                uint8_t b = ch == 's' ? GBC_START : ch == 'a' ? GBC_A : ch == 'b' ? GBC_B : ch == 'u' ? GBC_UP : ch == 'd' ? GBC_DOWN :
+                            ch == 'l' ? GBC_LEFT : ch == 'r' ? GBC_RIGHT : 0;
+                pad |= b;
+                for (int j = 0; j < 6; j++) frame();
+                pad &= (uint8_t)~b;
+                for (int j = 0; j < 44 && !app.ui.field; j++) frame();
+            }
+            printf("go: %s after %d frames\n", app.ui.field ? "playing" : "not playing", k);
+        }
+        else if (!strncmp(a, "flick:", 6)) {
+            /* flick:N:SEED:NAME: the bot plays N frames; a pixel blinks at a frame when it has the colour of two frames
+             * before, the frame between a different one. Counted on the game's picture (raw) and as shown (its 30 Hz
+             * flicker mixed): the averages, the worst frame shown, heat maps NAME_raw.png NAME_shown.png, NAME_worst.png */
+            char nm[64] = "flick";
+            if (sscanf(a + 6, "%d:%d:%63s", &n, &seed, nm) < 2) { fprintf(stderr, "flick:N:SEED:NAME\n"); continue; }
+            srand((unsigned)seed);
+            enum { FW = 320, FH = 1100 };
+            static uint32_t r1[FW * FH], r2[FW * FH], s1[FW * FH], s2[FW * FH], r3[FW * FH], s3[FW * FH];
+            static uint16_t hr[FW * FH], hs[FW * FH];
+            memset(hr, 0, sizeof hr); memset(hs, 0, sizeof hs);
+            int pw = -1, ph = -1, have = 0, worst_f = -1;
+            long tr = 0, ts = 0, worst = 0, counted = 0, cam_rev = 0;
+            for (int k = 0; k < n; k++) {
+                if (k % 6 == 0) {
+                    app_touch(&app, UI_CANCEL, 0, 0, 0);
+                    if (rand() % 100 < 45) flip_touch(1, ND_LFLIP);
+                    if (rand() % 100 < 45) flip_touch(2, ND_RFLIP);
+                }
+                frame();
+                if (!app.pb) continue;
+                int w, h, st;
+                const uint32_t *px = pb_frame(app.pb, &w, &h, &st);
+                const uint32_t *sh = app.scr.shown;
+                int vst = w;
+                if (app.ui.full_width && app.scr.view_px && app.ui.wcam >= 0) {   /* FULL WIDTH: what is shown is the view */
+                    w = app.scr.view_w; h = app.scr.view_h; sh = app.scr.view_px; vst = app.scr.view_stride;
+                    px = sh; st = vst;
+                    static int c1 = -9, c2 = -9;
+                    int c = app.ui.wcam_row;
+                    if (c == c2 && c != c1) cam_rev++;
+                    c2 = c1; c1 = c;
+                }
+                if (!px || w > FW || h > FH) continue;
+                if (w != pw || h != ph) { pw = w; ph = h; have = 0; memset(hr, 0, sizeof hr); memset(hs, 0, sizeof hs); tr = ts = 0; counted = 0; worst = 0; }
+                long br = 0, bs = 0;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) {
+                        size_t i = (size_t)y * w + x;
+                        uint32_t c = px[(size_t)y * st + x], cs = sh ? sh[(size_t)y * vst + x] : c;
+                        if (have >= 3) {                          /* A B A B: it keeps alternating */
+                            if (r2[i] == c && r3[i] == r1[i] && r1[i] != c) { br++; if (hr[i] < 65535) hr[i]++; }
+                            if (s2[i] == cs && s3[i] == s1[i] && s1[i] != cs) { bs++; if (hs[i] < 65535) hs[i]++; }
+                        }
+                        r3[i] = r2[i]; r2[i] = r1[i]; r1[i] = c; s3[i] = s2[i]; s2[i] = s1[i]; s1[i] = cs;
+                    }
+                {
+                    static int sf0 = -2, sf1 = -2;
+                    if (sf0 == -2) { const char *e = getenv("FLICK_SAVE"); if (!e || sscanf(e, "%d:%d", &sf0, &sf1) != 2) sf0 = sf1 = -1; }
+                    if (k >= sf0 && k <= sf1) {
+                        char q[600];
+                        snprintf(q, sizeof q, "%s%s_f%d.png", prefix, nm, k);
+                        png_write_rgb(q, sh ? sh : px, w, h, sh ? vst : st, 2);
+                        printf("frame %d: %dx%d wcam %.2f focus %d field %d\n", k, w, h, app.ui.wcam, app.ui.focus_y, app.ui.field);
+                    }
+                }
+                if (have < 3) { have++; continue; }
+                tr += br; ts += bs; counted++;
+                if (bs > worst) { worst = bs; worst_f = k; char q[96]; snprintf(q, sizeof q, "%s_worst", nm); shot(q); }
+            }
+            app_touch(&app, UI_CANCEL, 0, 0, 0);
+            printf("flick %s: %ld frames of %dx%d (play %d): blinking pixels a frame, raw %.1f, shown %.1f; worst shown %ld at frame %d; camera back and forth %ld times\n",
+                   nm, counted, pw, ph, app.ui.field, counted ? (double)tr / counted : 0, counted ? (double)ts / counted : 0, worst, worst_f, cam_rev);
+            for (int m = 0; m < 2 && pw > 0; m++) {
+                const uint16_t *hh = m ? hs : hr;
+                uint32_t *img = (uint32_t *)malloc((size_t)pw * ph * 4);
+                const uint32_t *base = m ? s1 : r1;
+                for (int i = 0; i < pw * ph; i++) {
+                    int v = counted ? hh[i] * 255 * 4 / (int)(counted + 1) : 0;
+                    if (v > 255) v = 255;
+                    uint32_t g = base[i], gr = (((g >> 16) & 255) + ((g >> 8) & 255) + (g & 255)) / 9;
+                    img[i] = v ? ((uint32_t)v << 16) | ((uint32_t)(v / 3) << 8) : (gr << 16) | (gr << 8) | gr;
+                }
+                char q[600];
+                snprintf(q, sizeof q, "%s%s_%s.png", prefix, nm, m ? "shown" : "raw");
+                png_write_rgb(q, img, pw, ph, pw, 1);
+                free(img);
+            }
+        }
         else if (sscanf(a, "bot:%d:%d", &n, &seed) == 2) {
             srand((unsigned)seed);
             for (int k = 0; k < n; k++) {

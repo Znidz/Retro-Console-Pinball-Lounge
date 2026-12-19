@@ -368,6 +368,8 @@ static jmethodID JNICALL j_GetMethodID(JNIEnv *env, jclass c, const char *name, 
 static jboolean JNICALL j_ExceptionCheck(JNIEnv *env) { (void)env; return JNI_FALSE; }
 static void JNICALL j_ExceptionClear(JNIEnv *env) { (void)env; }
 static void JNICALL j_DeleteLocalRef(JNIEnv *env, jobject o) { (void)env; (void)o; }
+/* the app binds its native methods to MainActivity (3.0): nothing to bind here, the mock calls them directly */
+static jint JNICALL j_RegisterNatives(JNIEnv *env, jclass c, const JNINativeMethod *m, jint n) { (void)env; (void)c; (void)m; (void)n; return 0; }
 static jobject JNICALL j_NewGlobalRef(JNIEnv *env, jobject o) { (void)env; return o; }
 static void JNICALL j_DeleteGlobalRef(JNIEnv *env, jobject o) { (void)env; (void)o; }
 static jstring JNICALL j_NewStringUTF(JNIEnv *env, const char *s) { (void)env; FakeObj *o = obj_new(K_STRING); snprintf(o->str, sizeof o->str, "%s", s); return (jstring)o; }
@@ -494,6 +496,7 @@ static void jni_setup(void)
     jni_fns.ExceptionCheck = j_ExceptionCheck;
     jni_fns.ExceptionClear = j_ExceptionClear;
     jni_fns.DeleteLocalRef = j_DeleteLocalRef;
+    jni_fns.RegisterNatives = j_RegisterNatives;
     jni_fns.NewGlobalRef = j_NewGlobalRef;
     jni_fns.DeleteGlobalRef = j_DeleteGlobalRef;
     jni_fns.NewStringUTF = j_NewStringUTF;
@@ -615,7 +618,7 @@ int main(int argc, char **argv)
     act_show(&a1);
     msleep(700);
     MobileApp *app = pb_mock_app();
-    CHECK(!app_has_game(app) && app->ui.no_rom, "the explanation screen is shown");
+    CHECK(!app_has_game(app) && (app->ui.no_rom || app->ui.picker), "the explanation screen (the picker, + ADD GAMES) is shown");
     CHECK(swaps > 20, "the screen is drawn (%ld frames)", swaps);
     CHECK(ui_flags_set > 0, "full screen requested (%ld)", ui_flags_set);
     CHECK(cutout_mode_set > 0, "the window covers the camera cut-out");

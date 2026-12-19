@@ -46,7 +46,7 @@ enum { ND_SCENE_SCREEN = 0, ND_SCENE_RED, ND_SCENE_BLUE, ND_SCENE_STAGE };
 #define ND_DIR_UP    0x04
 #define ND_DIR_DOWN  0x08
 
-#define ND_MENU_MAX  14
+#define ND_MENU_MAX  16                /* at least UI_MENU_ITEMS (15 since VIEW) */
 
 /* Game Boy buttons, as the joypad bits of the emulator (GBC_*) */
 #define ND_GB_A      0x01

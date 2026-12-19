@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L   /* clock_gettime and the like with -std=c11 */
 /* srpplay: Super Robot Pinball through the pb_* API (what the front-ends use).
  * usage: srpplay rom "frame:mask,..." "frames to save" outdir   (masks in hex: 01 A, 02 B, 04 select, 08 start, 10 right, 20 left, 40 up, 80 down) */
 #include "../src/game/pinball.h"

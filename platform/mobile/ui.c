@@ -637,6 +637,7 @@ void ui_nd_state(const Ui *ui, NdState *st)
     } else {
         int entry[NMENU];
         st->menu_n = menu_rows(ui, entry);
+        if (st->menu_n > ND_MENU_MAX) st->menu_n = ND_MENU_MAX;      /* never a row without its label */
         st->menu_hot = ui->menu_hot >= 0 ? ui->menu_hot : ui->menu_sel;
         st->menu_title = "Retro Console Pinball Lounge";
         for (int i = 0; i < st->menu_n && i < ND_MENU_MAX; i++) st->menu_label[i] = menu_label(ui, entry[i]);

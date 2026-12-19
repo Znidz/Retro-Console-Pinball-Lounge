@@ -31,14 +31,20 @@ struct MdtProfile {
     bool hud_from_a;                /* those rows: plane A alone (its display over the table), else the screen's */
     int tx0, tx1;                   /* the table's columns on the screen; the others: a fixed panel */
     int wy0, wy1;                   /* the table's lines, in the plane's unwrapped lines (camera + screen line) */
+    /* games with tables of other sizes: this byte of RAM names the table, these are its lines (else wy0, wy1) */
+    uint32_t var_addr;
+    struct { uint8_t val; int wy0, wy1; } var[3];
+    int nvar;
 };
 
 static const MdtProfile PROFILES[] = {
     /* Psycho Pinball: planes A and B both scrolled, 64 x 32 cells; the dot-matrix score is the window, the
      * top 48 lines in a game, 24 in the demo (it slides in as the table starts: register 18 says how many).
-     * Camera -24 to 560 (the top 24 lines: when the ball goes up there). Its menus have the window and the sprites elsewhere (registers 3 and 5). */
+     * Camera -24 to 560 (the top 24 lines: when the ball goes up there; Wild West and Trick or Treat -24 to 544). Its menus have the window and the sprites elsewhere (registers 3 and 5). */
     { MDT_PSYCHO, "PSYCHO PINBALL", { 2, 3, 4, 5, 12, 16 }, { 0x30, 0x34, 0x07, 0x6E, 0x81, 0x01 }, 6, 0, 0, 0,
-      true, true, 0, true, 1, 48, 48, false, 0, 320, 24, 784 },
+      true, true, 0, true, 1, 48, 48, false, 0, 320, 24, 784,
+      /* $FF0509 the table: 0 Wild West, 1 The Abyss, 2 Psycho, 3 Trick or Treat. The Abyss is taller: camera 96-896 */
+      0xFF0509, { { 1, 144, 1120 } }, 1 },
     /* Devil Crash MD: the table is plane B and A, 32 x 128 cells (1024 lines: the whole table is always there),
      * the score bar the window's top 24 lines, the panel the window's columns 256-319. */
     { MDT_DEVIL, "DEVIL CRASH MD", { 16, 17, 18 }, { 0x30, 0x90, 0x03 }, 3, 0, 0, 0,
@@ -128,7 +134,27 @@ static void draw_cell(MdTall *t, const Vdp *v, uint16_t name, int x, int y, int 
 
 /* streamed tables: per line of the table, per column of the screen, each plane's pixel as the screen last
  * showed it (bit 7: high priority, bits 0-5: colour; colour 0 of its palette: clear) */
-static int cache_lines(const MdtProfile *p) { return p->wy1 - p->wy0; }
+static int cache_lines(const MdTall *t) { return t->wy1 - t->wy0; }
+
+/* the most lines any of the game's tables has: the size of the maps */
+static int max_lines(const MdtProfile *p)
+{
+    int n = p->wy1 - p->wy0;
+    for (int i = 0; i < p->nvar; i++) if (p->var[i].wy1 - p->var[i].wy0 > n) n = p->var[i].wy1 - p->var[i].wy0;
+    return n;
+}
+
+/* a table starts: its lines */
+static void pick_lines(MdTall *t)
+{
+    const MdtProfile *p = t->p;
+    t->wy0 = p->wy0;
+    t->wy1 = p->wy1;
+    if (!p->var_addr) return;
+    uint8_t b = md_ram8(p->var_addr);
+    for (int i = 0; i < p->nvar; i++)
+        if (p->var[i].val == b) { t->wy0 = p->var[i].wy0; t->wy1 = p->var[i].wy1; }
+}
 
 int mdt_init(MdTall *t, const MdtProfile *p)
 {
@@ -136,15 +162,16 @@ int mdt_init(MdTall *t, const MdtProfile *p)
     t->p = p;
     t->pic = (uint32_t *)calloc((size_t)MDT_W_MAX * MDT_H_MAX, sizeof(uint32_t));
     if (!t->pic) return -1;
+    if (p) { t->wy0 = p->wy0; t->wy1 = p->wy1; }
     if (p && p->streamed) {
-        size_t n = (size_t)cache_lines(p) * 320;
+        size_t n = (size_t)max_lines(p) * 320;
         t->map_a = (uint8_t *)calloc(n, 1);
         t->map_b = (uint8_t *)calloc(n, 1);
-        t->known = (uint8_t *)calloc((size_t)cache_lines(p), 1);
+        t->known = (uint8_t *)calloc((size_t)max_lines(p), 1);
         if (!t->map_a || !t->map_b || !t->known) return -1;
     }
     if (p) {
-        int lines = p->wy1 - p->wy0;
+        int lines = max_lines(p);
         t->spr_live = (uint8_t *)calloc((size_t)224 * 320, 1);
         t->spr_map = (uint8_t *)calloc((size_t)lines * 320, 1);
         t->spr_known = (uint8_t *)calloc((size_t)lines, 1);
@@ -167,8 +194,8 @@ void mdt_reset(MdTall *t)
 {
     t->table = false;
     t->settle = 0;
-    if (t->known && t->p) memset(t->known, 0, (size_t)cache_lines(t->p));
-    if (t->spr_known && t->p) memset(t->spr_known, 0, (size_t)(t->p->wy1 - t->p->wy0));
+    if (t->known && t->p) memset(t->known, 0, (size_t)max_lines(t->p));
+    if (t->spr_known && t->p) memset(t->spr_known, 0, (size_t)max_lines(t->p));
 }
 
 static bool on_table(const MdtProfile *p)
@@ -208,8 +235,8 @@ static void record(MdTall *t, const Vdp *v)
     const MdtProfile *p = t->p;
     int cam = p->vs_plane ? v->vs_b : v->vs_a;
     for (int s = table_top(p); s < 224; s++) {
-        int wl = cam + s - p->wy0;
-        if (wl < 0 || wl >= cache_lines(p)) continue;
+        int wl = cam + s - t->wy0;
+        if (wl < 0 || wl >= cache_lines(t)) continue;
         uint8_t *a = t->map_a + (size_t)wl * 320, *b = t->map_b + (size_t)wl * 320;
         for (int x = p->tx0; x < p->tx1; x++) {
             a[x] = p->plane_a ? plane_px(v, v->base_a, v->hs_a, v->vs_a, x, s) : 0;
@@ -225,7 +252,7 @@ static void draw_cached(MdTall *t, const Vdp *v, int plane, bool high)
     const MdtProfile *p = t->p;
     const uint8_t *m = plane ? t->map_b : t->map_a;
     uint8_t want = high ? 0x80 : 0;
-    for (int wl = 0; wl < cache_lines(p); wl++) {
+    for (int wl = 0; wl < cache_lines(t); wl++) {
         if (!t->known[wl]) continue;
         const uint8_t *s = m + (size_t)wl * 320;
         uint32_t *o = t->pic + (size_t)(p->hud_h + wl) * t->w;
@@ -242,8 +269,8 @@ static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
     uint32_t base = plane ? v->base_b : v->base_a;
     int pwpx = v->pw * 8;
     int y0 = p->hud_h, y1 = t->h;
-    for (int r = p->wy0 / 8; r * 8 < p->wy1; r++) {
-        int y = p->hud_h + r * 8 - p->wy0;
+    for (int r = t->wy0 / 8; r * 8 < t->wy1; r++) {
+        int y = p->hud_h + r * 8 - t->wy0;
         if (y + 8 <= y0 || y >= y1) continue;
         int pr = r % v->ph;
         /* screen x shows the plane's pixel (x - hs) */
@@ -299,8 +326,8 @@ static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
             }
     }
     for (int y = top; rec && y < 224; y++) {               /* the lines in the camera's sight, recorded */
-        int wl = cam + y - p->wy0;
-        if (wl < 0 || wl >= p->wy1 - p->wy0) continue;
+        int wl = cam + y - t->wy0;
+        if (wl < 0 || wl >= t->wy1 - t->wy0) continue;
         memcpy(t->spr_map + (size_t)wl * 320, t->spr_live + (size_t)y * 320, 320);
         t->spr_known[wl] = 1;
     }
@@ -313,10 +340,10 @@ static void draw_sprites(MdTall *t, const Vdp *v, bool high)
     int cam = p->vs_plane ? v->vs_b : v->vs_a;
     int top = table_top(p);
     uint8_t want = high ? 0x80 : 0;
-    for (int wl = 0; wl < p->wy1 - p->wy0; wl++) {
+    for (int wl = 0; wl < t->wy1 - t->wy0; wl++) {
         int y = p->hud_h + wl;
         if (y >= t->h) break;
-        int s = wl + p->wy0 - cam;
+        int s = wl + t->wy0 - cam;
         const uint8_t *src;
         if (s >= top && s < 224) src = t->spr_live + (size_t)s * 320;
         else if (t->spr_known[wl]) src = t->spr_map + (size_t)wl * 320;
@@ -397,8 +424,11 @@ void mdt_frame(MdTall *t)
     }
     Vdp v;
     vdp_read(&v);
-    if (!t->table && t->known) memset(t->known, 0, (size_t)cache_lines(p));   /* a new table: a new map */
-    if (!t->table && t->spr_known) memset(t->spr_known, 0, (size_t)(p->wy1 - p->wy0));
+    if (!t->table) {                                        /* a new table: its lines, a new map */
+        pick_lines(t);
+        if (t->known) memset(t->known, 0, (size_t)max_lines(p));
+        if (t->spr_known) memset(t->spr_known, 0, (size_t)max_lines(p));
+    }
     t->table = true;
     t->settle++;
     int cam = p->vs_plane ? v.vs_b : v.vs_a;
@@ -406,15 +436,15 @@ void mdt_frame(MdTall *t)
     if (t->settle == 1 || jump > 16 || jump < -16) t->steady = 0; else t->steady++;
     if (t->settle > 1 && (jump > 96 || jump < -96)) {      /* no camera of a table jumps so far: a new picture (Dragon's
                                                                Revenge: its picture before a game, at the camera's 0) */
-        if (t->known) memset(t->known, 0, (size_t)cache_lines(p));
-        if (t->spr_known) memset(t->spr_known, 0, (size_t)(p->wy1 - p->wy0));
+        if (t->known) memset(t->known, 0, (size_t)max_lines(p));
+        if (t->spr_known) memset(t->spr_known, 0, (size_t)max_lines(p));
     }
     t->cam = cam;
     bool rec = t->settle > p->settle && t->steady >= 4;
     if (p->streamed && rec) record(t, &v);
     bool alone = t->wide && p->tx1 < 320;                   /* the table without its panel */
     t->w = alone ? p->tx1 : 320;
-    t->h = p->hud_h + p->wy1 - p->wy0;
+    t->h = p->hud_h + t->wy1 - t->wy0;
     uint32_t *o = t->pic;
     for (size_t i = 0, n = (size_t)t->w * t->h; i < n; i++) o[i] = v.backdrop;
     void (*plane)(MdTall *, const Vdp *, int, bool) = p->streamed ? draw_cached : draw_plane;
@@ -450,7 +480,7 @@ void mdt_layout_size(const MdTall *t, int *w, int *h)
     *w = *h = 0;
     if (!t->p) return;
     *w = t->wide && t->p->tx1 < 320 ? t->p->tx1 : 320;
-    *h = t->p->hud_h + t->p->wy1 - t->p->wy0;
+    *h = t->p->hud_h + t->wy1 - t->wy0;
 }
 
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right)
@@ -467,8 +497,8 @@ int mdt_focus_y(const MdTall *t)
 {
     if (!t->p || !t->table) return -1;
     int top = table_top(t->p);
-    int y = t->p->hud_h + t->cam + (top + 224) / 2 - t->p->wy0;
-    int h = t->p->hud_h + t->p->wy1 - t->p->wy0;
+    int y = t->p->hud_h + t->cam + (top + 224) / 2 - t->wy0;
+    int h = t->p->hud_h + t->wy1 - t->wy0;
     return y < 0 ? 0 : y >= h ? h - 1 : y;
 }
 

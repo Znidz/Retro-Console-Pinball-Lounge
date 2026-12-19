@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L   /* clock_gettime, dirent with -std=c11 */
 /*
  * uisim.c - runs the mobile version (app.c + ui.c + the game) on Linux, with scripted
  * touches and a software renderer for the display list, to test the touch interface.

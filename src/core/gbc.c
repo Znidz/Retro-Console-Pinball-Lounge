@@ -275,6 +275,9 @@ static void hdma_start(GBC *g, uint8_t v)
     }
     /* HBlank: one block at each of the next HBlanks; FF55 reads (blocks - 1) with bit 7 clear */
     s->io[0x55] = (uint8_t)(0x80 | (~v & 0x7F));
+    /* started during an HBlank of a visible line: the first block goes at once, in this HBlank
+     * (The Little Mermaid II starts one-block transfers in HBlank, then sets the next addresses) */
+    if ((s->io[0x40] & 0x80) && s->ppu.mode == 0 && s->ppu.ly < 144) gbc_hdma_hblank(g);
 }
 
 /* called by the PPU at the start of each HBlank of the visible lines (gbc_ppu.c) */

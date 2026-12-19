@@ -17,6 +17,7 @@
 #define H_BALL_Y  0x0D        /* $FF8D */
 #define H_BALL_VY 0x10        /* $FF90-$FF91 */
 #define SCR_HUB   108
+#define SCR_WARP 101                 /* the Warp Star: Scarfy's room (flippers) and the ride above it */
 
 /* $DE11 changes with the table, its floor and its state (the bonus multiplier...): 102-105 Frosty's table, 114-123 Poppy's,
  * 124-125 Kracko's... 101 the warp star bonus, 108 the hub, 99 the ranking, 96 the title */
@@ -174,7 +175,7 @@ void kirby_run_frame(Kirby *k)
     bool tab = on_table(k);
     k->lcd_was_off = !(g->s.io[0x40] & 0x80);
     if (!tab && !k->lcd_was_off && (k->table || k->settle)) leave_table(k);   /* another screen */
-    k->field = tab || (k->p->id == KB_KIRBY && scr == SCR_HUB);
+    k->field = tab || (k->p->id == KB_KIRBY && (scr == SCR_HUB || scr == SCR_WARP));   /* flippers there too */
     if (vt < 0) {                                       /* moving between stops: the last picture stays */
         if (!k->lcd_was_off && tab) k->settle = 0;
         return;

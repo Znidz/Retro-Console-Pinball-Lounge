@@ -44,6 +44,7 @@ typedef struct {
     /* the sprites: those of the screen now (per screen line, per column: bit 7 high priority, bits 0-5 colour), and those
      * last seen on each line of the table out of the camera's sight (the game draws none there: its flippers, for one) */
     uint8_t *spr_live, *spr_map, *spr_known;
+    int wy0, wy1;                   /* the table's lines now (Psycho Pinball: The Abyss is taller) */
     int cam;                        /* the camera: the table's line at the top of the screen's table rows */
     int steady;                     /* frames the camera has moved smoothly (after a jump, the game draws the new lines
                                        over a few frames: nothing is recorded meanwhile) */

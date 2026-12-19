@@ -344,7 +344,7 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     float s = (float)sw / (wide ? lw : ND_W);
     float smax = (float)sh / (gh + (hidden ? HIDDEN_H : BLOCK_MIN));
     /* wide: one scale for every board (the tallest one and the controls, as big as ever, fit), so that nothing moves from one board to another */
-    if (wide) smax = (float)(sh - inset_b) / (lh + BLOCK_H);
+    if (wide) smax = (float)(sh - inset_b) / (lh + (hidden ? HIDDEN_H : BLOCK_H));
     if (wide && smax * gh > sh) smax = (float)sh / gh;
     if (s > smax) s = smax;
     if (s < 0.01f) s = 0.01f;

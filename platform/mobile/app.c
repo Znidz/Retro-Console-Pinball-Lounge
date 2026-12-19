@@ -129,6 +129,7 @@ static void settings_load(MobileApp *a)
     else if (strstr(buf, "touch=0")) a->ui.touch_mode = UI_TOUCH_OFF;
     { const char *g = strstr(buf, "game="); if (g && g[5] >= '0' && g[5] < '0' + APP_GAMES) a->game = g[5] - '0'; }
     if (strstr(buf, "controls=1")) a->ui.hide_controls = true;
+    if (strstr(buf, "controls=2")) a->ui.flippad = true;
     const char *f = strstr(buf, "filter=");
     if (f && f[7] >= '0' && f[7] < '0' + UI_FILTERS) a->ui.filter = f[7] - '0';
     f = strstr(buf, "colors=");
@@ -143,7 +144,7 @@ static void settings_save(MobileApp *a)
     path_of(a, "settings.txt", p, sizeof p);
     int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
-                     a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.hide_controls ? 1 : 0);
+                     a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
         write_later(a, 1, p, buf, (size_t)n);
@@ -1121,8 +1122,10 @@ void app_update(MobileApp *a, double now)
         a->ui.touch_mode = (a->ui.touch_mode + 1) % UI_TOUCHES;
         settings_save(a);
         break;
-    case UI_ACT_TOGGLE_CONTROLS:
-        a->ui.hide_controls = !a->ui.hide_controls;
+    case UI_ACT_TOGGLE_CONTROLS:                       /* SHOWN, HIDDEN, FLIPPAD */
+        if (a->ui.flippad) a->ui.flippad = a->ui.hide_controls = false;
+        else if (a->ui.hide_controls) a->ui.flippad = true;
+        else a->ui.hide_controls = true;
         settings_save(a);
         break;
     case UI_ACT_NEXT_GAME:

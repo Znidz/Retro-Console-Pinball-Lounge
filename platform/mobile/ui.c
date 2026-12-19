@@ -122,11 +122,14 @@ static void nd_update(Ui *ui, int fw, int fh)
 {
     int scene = ui->scene;
     if (fw <= 0 || fh <= 0) { fw = PB_FIELD_W_NARROW; fh = PB_FIELD_H; }
-    bool hidden = ui->hide_controls && ui->tee;
+    /* FLIPPAD: an 8BitDo FlipPad covers the bottom of the screen: the game and MENU / START in the part above it, no touch
+     * controls (the pad has the buttons) */
+    bool hidden = (ui->hide_controls && ui->tee) || ui->flippad;
+    int H = ui->flippad ? (int)(ui->H * UI_FLIPPAD_TOP) : ui->H, ib = ui->flippad ? 0 : ui->inset_b;
     int lw = ui->lay_w, lh = ui->lay_h;
-    if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == ui->H && ui->nd.tee == ui->tee &&
+    if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
         ui->nd.hidden == hidden) return;
-    nd_layout(&ui->nd, ui->W, ui->H, ui->inset_t, ui->inset_b, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
+    nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
     ui->nd_lw = lw;
     ui->nd_lh = lh;
     ui->nd_fw = fw;
@@ -149,7 +152,7 @@ static const char *menu_label(const Ui *ui, int i)
     case 4: return ui->sound ? "SOUND : ON" : "SOUND : OFF";
     case 5: return ui->motion ? "MOTION TILT : ON" : "MOTION TILT : OFF";
     case 6: return ui->touch_mode == UI_TOUCH_FLIPPERS ? "GAME TOUCH : FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "GAME TOUCH : OFF" : "GAME TOUCH : TILT";
-    case 7: return ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
+    case 7: return ui->flippad ? "CONTROLS : FLIPPAD" : ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
     case 8: return ui->filter == UI_FILTER_DOT ? "SCREEN FILTER : DOT" : ui->filter == UI_FILTER_LCD ? "SCREEN FILTER : LCD" : "SCREEN FILTER : NONE";
     case 9: return ui->colors == UI_COLORS_BW ? "COLORS : BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "COLORS : GAME BOY GREEN" : "COLORS : ORIGINAL";
     case 10: return "CHANGE GAME";
@@ -182,6 +185,8 @@ static const char *MENU_HINT =
     "FLIPPERS: its halves play the flippers.\n\n"
     "CONTROLS: HIDDEN: in a game, MENU and START only; under the game, the halves of the screen play the "
     "flippers.\n\n"
+    "CONTROLS: FLIPPAD: for an 8BitDo FlipPad on the bottom of the screen: the game above it, MENU and START "
+    "only; the pad's buttons play.\n\n"
     "MOTION TILT: tap a side of the phone, even lightly, to tilt that way; shake it up and down for the "
     "upper tilt.\n\n"
     "GAME: Pokémon Pinball, or Pokémon Pinball Generations once its ROM or IPS patch is opened.\n\n"

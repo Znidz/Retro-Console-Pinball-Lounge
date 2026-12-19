@@ -46,6 +46,7 @@ enum {
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
 };
+#define UI_FLIPPAD_TOP 0.47f          /* the part of the screen above an 8BitDo FlipPad */
 #define UI_PICK_GAMES 6
 
 #define UI_MENU_ITEMS 14
@@ -111,6 +112,8 @@ typedef struct {
     bool motion;                    /* tilt by moving the phone (the platform's accelerometer) */
     int touch_mode;                 /* UI_TOUCH_*: what a finger on the game does */
     bool hide_controls;             /* CONTROLS: HIDDEN (2.9): during a game, MENU and START only (design.h) */
+    bool flippad;                   /* CONTROLS: FLIPPAD: an 8BitDo FlipPad covers the screen under UI_FLIPPAD_TOP of its height: the game
+                                     * fits above it, MENU and START only (the pad's buttons play) */
     /* set by the platform: the entries of the menu it has not (bit i: entry i; the desktop versions:
      * no MOTION TILT), the first page ABOUT in its words (NULL: the phone's) */
     uint32_t menu_hide;

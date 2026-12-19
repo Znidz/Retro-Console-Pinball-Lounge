@@ -805,7 +805,7 @@ static void request_pick_rom(Activity *a)
     if (m && !jni_check(env)) (*env)->CallVoidMethod(env, a->na->clazz, m);
     if (jni_check(env) || !m) {
         pthread_mutex_lock(&g_game);
-        ui_toast(&g_app.ui, "Could not open the file picker: open the ROM with Console Pinball Lounge from a file manager", 5);
+        ui_toast(&g_app.ui, "Could not open the file picker: open the ROM with Retro Console Pinball Lounge from a file manager", 5);
         pthread_mutex_unlock(&g_game);
     }
     if (cls) (*env)->DeleteLocalRef(env, cls);
@@ -1565,11 +1565,28 @@ static void frame_step(Activity *a, double vsync)
 #endif
 }
 
+/* MainActivity's native method, bound by hand: a NativeActivity's library is opened without being registered
+ * for Java, so the method would not be found by its name (the app was stopped as soon as a file was picked). */
+static void register_natives(Activity *a)
+{
+    JNIEnv *env = a->env;
+    if (!env || !a->na || !a->na->clazz) return;
+    jclass cls = (*env)->GetObjectClass(env, a->na->clazz);
+    if (!cls) { jni_check(env); return; }
+    JNINativeMethod m[] = {
+        { "nativeRom", "([BLjava/lang/String;)V", (void *)Java_com_znidz_srpns_MainActivity_nativeRom },
+    };
+    if ((*env)->RegisterNatives(env, cls, m, 1) != 0) LOGI("RegisterNatives failed (the library's own name is used)");
+    jni_check(env);
+    (*env)->DeleteLocalRef(env, cls);
+}
+
 static void *game_thread(void *arg)
 {
     Activity *a = (Activity *)arg;
     JavaVM *vm = a->na->vm;
     (*vm)->AttachCurrentThread(vm, &a->env, NULL);
+    register_natives(a);
     /* the priority of Android's own display threads (URGENT_DISPLAY, else DISPLAY): work in the
      * background of the phone does not delay a picture */
     if (setpriority(PRIO_PROCESS, (id_t)gettid(), -8) != 0) setpriority(PRIO_PROCESS, (id_t)gettid(), -4);

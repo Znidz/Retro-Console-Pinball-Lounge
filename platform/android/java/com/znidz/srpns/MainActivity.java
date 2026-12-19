@@ -17,6 +17,12 @@ public class MainActivity extends NativeActivity {
 
     private static native void nativeRom(byte[] data, String name);
 
+    // the game's library, also known to Java: NativeActivity opens it without that (the C side binds nativeRom
+    // as well, when the game starts)
+    static {
+        try { System.loadLibrary("pinballtc"); } catch (Throwable e) { /* bound by the C side */ }
+    }
+
     /** Called from the game thread of the C code. */
     public void pickRom() {
         runOnUiThread(new Runnable() {
@@ -27,7 +33,7 @@ public class MainActivity extends NativeActivity {
                     i.setType("*/*");
                     i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                     startActivityForResult(i, REQUEST_ROM);
-                } catch (Exception e) {
+                } catch (Throwable e) {
                     // no file picker on this phone: the games can still be opened from a file manager
                 }
             }
@@ -71,8 +77,8 @@ public class MainActivity extends NativeActivity {
                         }
                         in.close();
                         if (out.size() > 0 && out.size() <= (16 << 20)) nativeRom(out.toByteArray(), displayName(u));
-                    } catch (Exception e) {
-                        // an unreadable file: skipped
+                    } catch (Throwable e) {
+                        // an unreadable file (or no game library yet): skipped, never the end of the app
                     }
                 }
             }

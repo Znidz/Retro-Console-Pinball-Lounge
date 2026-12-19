@@ -34,16 +34,16 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
           sh platform/android/build_apk.sh
       - name: Name the APK
-        run: cp build/PinballNS.apk build/Console-Pinball-Lounge.apk
+        run: cp build/PinballNS.apk build/Retro-Console-Pinball-Lounge.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Console-Pinball-Lounge-apk
-          path: build/Console-Pinball-Lounge.apk
+          name: Retro-Console-Pinball-Lounge-apk
+          path: build/Retro-Console-Pinball-Lounge.apk
       - name: Publish on the Releases page
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --cleanup-tag --yes || true
-          gh release create latest build/Console-Pinball-Lounge.apk --target "$GITHUB_SHA" --title "Console Pinball Lounge (latest build)" \
+          gh release create latest build/Retro-Console-Pinball-Lounge.apk --target "$GITHUB_SHA" --title "Retro Console Pinball Lounge (latest build)" \
             --notes "Android APK built from commit ${GITHUB_SHA::7}. It contains no ROM: open your own Super Robot Pinball .gbc with the app after installing it. Built from the main branch; replaced by each new build."

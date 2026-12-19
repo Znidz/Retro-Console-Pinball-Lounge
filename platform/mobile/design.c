@@ -509,6 +509,15 @@ int nd_hit(const NdLayout *L, float sx, float sy, uint8_t *dirs)
     if (d >= 0) { *dirs = (uint8_t)d; return ND_PAD; }
     if (in_key(&L->btn[ND_LFLIP], px, py)) return ND_LFLIP;
     if (in_key(&L->btn[ND_RFLIP], px, py)) return ND_RFLIP;
+    /* A thumb that misses a small key still flips: the area around each key (half a key to the sides and above,
+     * down to the bottom of the screen; the pad's own area stays the pad's) belongs to it. */
+    for (int i = 0; i < 2; i++) {
+        const NdRect *r = &L->btn[i ? ND_RFLIP : ND_LFLIP];
+        if (r->w <= 0) continue;
+        int e = r->w / 2;
+        int x0 = r->x - e, x1 = r->x + r->w + e, y0 = r->y - e;
+        if (px >= x0 && px < x1 && py >= y0) return i ? ND_RFLIP : ND_LFLIP;
+    }
     return -1;
 }
 

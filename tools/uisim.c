@@ -549,6 +549,9 @@ int main(int argc, char **argv)
         } else if (sscanf(a, "hold:%f:%f:%d", &x, &y, &n) == 3) {
             app_touch(&app, UI_DOWN, 8, x, y); for (int k = 0; k < n; k++) frame();
             app_touch(&app, UI_UP, 8, x, y); frame();
+        } else if (sscanf(a, "probe:%f:%f", &x, &y) == 2) {
+            int key; uint8_t b = ui_hit_test(&app.ui, x, y, &key);
+            printf("probe %.0f,%.0f: key %d buttons %02X\n", x, y, key, b);
         } else if (!strcmp(a, "back")) app_back(&app);
         else if (!strcmp(a, "info") || !strcmp(a, "cab")) {
             /* the layout: the canvas, the game, the keys and the menu entries, in screen pixels */

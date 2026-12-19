@@ -80,7 +80,7 @@ bool srp_on_table(const GBC *g)
  * (the boss and mission arenas) reuse the same work RAM buffer but only draw their own few rows and columns, the rest
  * being what the previous board left there: drawn as it is it shows as garbage below and to the right. The game
  * keeps the camera's limits for the board in work RAM ($C51F: furthest x, $C521: furthest y; 40 and 176 on the table,
- * 8 and 64 on the arenas), which gives the area its screen can ever show. */
+ * 8 and 64 on the arenas, up to 127 on the larger ones), which gives the area its screen can ever show. */
 void srp_board_size(const GBC *g, int *w, int *h)
 {
     const uint8_t *m = g->s.wram;
@@ -89,7 +89,7 @@ void srp_board_size(const GBC *g, int *w, int *h)
     int tw = SRP_TABLE_W, th = SRP_TABLE_H;
     if (xmax > 0 && xmax < 0x30 && ymax > 0 && ymax < 0x80) {
         tw = xmax + 168;
-        th = ymax + 160;
+        th = (ymax + 144 + 7) & ~7;      /* the lowest line the camera can show, to a tile */
         if (tw > SRP_TABLE_W) tw = SRP_TABLE_W;
         if (th > SRP_TABLE_H) th = SRP_TABLE_H;
     }

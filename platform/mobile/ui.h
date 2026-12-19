@@ -89,6 +89,7 @@ typedef struct {
     struct { int id; float x, y; bool active, play; uint8_t buttons, zone; int key, zone_key; } ptr[UI_MAX_POINTERS];
     uint8_t touch_buttons, ext_buttons;
     bool in_game;                   /* the pinball screen (the table, its menus, its bonus stages) */
+    bool srp;                       /* Super Robot Pinball is the game: its one nudge is UP, whichever side the pad is touched */
     bool field;                     /* the table or a bonus stage is played: its keys, the TILT pad */
     bool tee;                       /* the layout of a game (design.h: NdLayout.tee), set by the app */
     int table;                      /* the table played, or the last one (PB_TABLE_*) */

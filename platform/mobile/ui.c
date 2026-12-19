@@ -259,6 +259,14 @@ static bool on_play(const Ui *ui, float x, float y)
     return on && x >= gx && x < gx + gw && y >= gy && y < gy + gh;
 }
 
+/* The buttons of a key. In Super Robot Pinball the pad of the table is one nudge (UP) whichever side it is touched
+ * on; the keys are the same as the Pokémon games'. */
+static uint8_t key_buttons(const Ui *ui, int key, uint8_t dirs, bool tee)
+{
+    if (ui->srp && ui->field && key == ND_PAD) return ND_GB_UP;
+    return nd_key_buttons(key, dirs, ui->field, tee);
+}
+
 /* What a finger coming down on the game does (on_play): a flipper by the half it is on; a tilt by the
  * third of the game it is on (left, middle: the upper tilt, right; 2.9, the user's design), shown on the
  * TILT pad; in the game's menus (the controls hidden), the left arrow, up, the right arrow. Under the
@@ -271,7 +279,7 @@ static uint8_t play_zone(const Ui *ui, float x, float y, int *key, uint8_t *dirs
     if (under_game(ui, y)) {
         *key = left ? ND_LFLIP : ND_RFLIP;
         *dirs = 0;
-        return nd_key_buttons(*key, 0, ui->field, ui->tee);
+        return key_buttons(ui, *key, 0, ui->tee);
     }
     if (ui->touch_mode == UI_TOUCH_FLIPPERS) {
         *key = left ? ND_LFLIP : ND_RFLIP;
@@ -280,7 +288,7 @@ static uint8_t play_zone(const Ui *ui, float x, float y, int *key, uint8_t *dirs
     }
     *key = ND_PAD;
     *dirs = x < gx + gw / 3.0f ? ND_DIR_LEFT : x < gx + gw * 2.0f / 3.0f ? ND_DIR_UP : ND_DIR_RIGHT;
-    return nd_key_buttons(ND_PAD, *dirs, ui->field, true);
+    return key_buttons(ui, ND_PAD, *dirs, true);
 }
 
 /* The key under the finger and the Game Boy buttons it presses. A finger that came down on the game
@@ -299,7 +307,7 @@ static uint8_t control_at(Ui *ui, float x, float y, bool play, int *key)
     uint8_t dirs;
     int k = nd_hit(&ui->nd, x, y, &dirs);
     *key = k;
-    return nd_key_buttons(k, dirs, ui->field, ui->tee);
+    return key_buttons(ui, k, dirs, ui->tee);
 }
 
 uint8_t ui_hit_test(Ui *ui, float x, float y, int *key)

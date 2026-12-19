@@ -1,12 +1,12 @@
-# GBCPB Lounge
+# Console Pinball Lounge
 
-**Super Robot Pinball on one tall screen.** This is a fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) (by Reinhard Sharapov) that adds the Game Boy Color game *Super Robot Pinball* (Banpresto, 1999), so that you see the whole table at once instead of a small window that scrolls after the ball.
+**Console pinball games on your phone, with the whole table on one screen.** A fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) (by Reinhard Sharapov) that keeps several pinball games in one app: Super Robot Pinball, Pokémon Pinball and Generations, Kirby's Pinball Land, Revenge of the 'Gator and Little Mermaid II, with the tall tables shown whole instead of in a small window that scrolls after the ball.
 
 The game is played from your own ROM. Nothing of it is included here, and the ROM must never be added to this repository.
 
 ## What it does
 
-GBCPB Lounge keeps several Game Boy pinball games in one app, with a game picker. You add each game's ROM yourself with **+ ADD A GAME**; nothing of any game is included here, and a ROM must never be added to this repository.
+Console Pinball Lounge keeps several Game Boy pinball games in one app, with a game picker. You add each game's ROM yourself with **+ ADD A GAME**; nothing of any game is included here, and a ROM must never be added to this repository.
 
 | Game | How it plays here |
 |---|---|
@@ -24,9 +24,9 @@ Your own ROMs: Super Robot Pinball (English patch, title `S.PINBALL`, code `BSUJ
 
 ## Android
 
-The app is called **GBCPB Lounge**. The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
+The app is called **Console Pinball Lounge**. The APK is built by GitHub from this repository, and the latest build is on the [Releases page](../../releases/tag/latest):
 
-1. Download `GBCPB-Lounge.apk` from the Releases page and install it (allow apps from unknown sources if asked).
+1. Download `Console-Pinball-Lounge.apk` from the Releases page and install it (allow apps from unknown sources if asked).
 2. On the game picker, press **+ ADD A GAME** and choose a ROM, a patch, or a zip of them. You can choose several files at once.
 
 Android 8.0 or later, 64-bit ARM. To keep updates installing over each other, builds are signed with a fixed key when the repository has the secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASS` (the key itself is never in the repository).

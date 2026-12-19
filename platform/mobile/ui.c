@@ -392,8 +392,8 @@ static void draw_picker(const Ui *ui, UiList *l)
     float px = floorf(ui->W / 190.0f);
     if (px < 2) px = 2;
     float cx = ui->W / 2.0f, y = (float)ui->inset_t + ui->H * 0.07f;
-    float ts = fminf(px * 4, floorf(ui->W * 0.92f / text_w("GBCPB Lounge", 1.0f)));      /* as large as fits */
-    push_text_c(l, cx, y + FONT_H * px * 2, ts, COL_ACCENT, "GBCPB Lounge");
+    float ts = fminf(px * 4, floorf(ui->W * 0.92f / text_w("Console Pinball Lounge", 1.0f)));      /* as large as fits */
+    push_text_c(l, cx, y + FONT_H * px * 2, ts, COL_ACCENT, "Console Pinball Lounge");
     push_text_c(l, cx, y + FONT_H * px * 6.4f, px * 1.5f, COL_DIM, "CHOOSE A GAME");
     for (int i = 0; i < UI_PICK_GAMES; i++) {
         UiRect r = pick_rect(ui, i);
@@ -594,7 +594,7 @@ void ui_nd_state(const Ui *ui, NdState *st)
         int entry[NMENU];
         st->menu_n = menu_rows(ui, entry);
         st->menu_hot = ui->menu_hot >= 0 ? ui->menu_hot : ui->menu_sel;
-        st->menu_title = "GBCPB Lounge";
+        st->menu_title = "Console Pinball Lounge";
         for (int i = 0; i < st->menu_n && i < ND_MENU_MAX; i++) st->menu_label[i] = menu_label(ui, entry[i]);
     }
     if (ui->toast[0] && ui->now < ui->toast_until) st->toast = ui->toast;
@@ -604,14 +604,14 @@ void ui_nd_state(const Ui *ui, NdState *st)
 
 #define HOW_TO_IMPORT \
     "Copy it to the phone, then in your file manager, tap it and choose \"Open with\" " \
-    "GBCPB Lounge (or \"Share\" to GBCPB Lounge).\n\n"
+    "Console Pinball Lounge (or \"Share\" to Console Pinball Lounge).\n\n"
 
 /* the explanation, with the platform's way to open a ROM (Ui.no_rom_how) */
 static const char *no_rom_msg(const Ui *ui)
 {
     static char buf[1024];
     snprintf(buf, sizeof buf, "%s%s%s",
-             "GBCPB Lounge needs the ROM of your own Super Robot Pinball cartridge (English patch, .gbc file). "
+             "Console Pinball Lounge needs the ROM of your own Super Robot Pinball cartridge (English patch, .gbc file). "
              "It is not included. It also plays Pokémon Pinball (US version) and Pokémon Pinball Generations 1.6: "
              "open its ROM, or its IPS patch once the US ROM is installed.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
@@ -640,7 +640,7 @@ static float no_rom_layout(const Ui *ui, UiList *l, float px)
     float top = (float)ui->inset_t + ui->H * 0.04f;
     float cx = ui->W / 2.0f, w = no_rom_width(ui);
     float y = top;
-    y += push_para(l, cx, y, w, px * 2, COL_ACCENT, "GBCPB Lounge");
+    y += push_para(l, cx, y, w, px * 2, COL_ACCENT, "Console Pinball Lounge");
     y += FONT_CELL_H * px * 0.4f;
     y += push_para(l, cx, y, w, px, COL_DIM, NO_ROM_SUB);
     y += FONT_CELL_H * px;
@@ -657,7 +657,7 @@ static float no_rom_layout(const Ui *ui, UiList *l, float px)
 static bool no_rom_fits(const Ui *ui, float px)
 {
     float w = no_rom_width(ui);
-    if (text_w("GBCPB Lounge", px * 2) > w || text_w(NO_ROM_SUB, px) > w) return false;   /* each on one line */
+    if (text_w("Console Pinball Lounge", px * 2) > w || text_w(NO_ROM_SUB, px) > w) return false;   /* each on one line */
     return no_rom_layout(ui, NULL, px) <= ui->H - ui->inset_t - ui->inset_b - ui->H * 0.06f;
 }
 

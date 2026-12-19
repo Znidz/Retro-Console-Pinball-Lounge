@@ -805,7 +805,7 @@ static void request_pick_rom(Activity *a)
     if (m && !jni_check(env)) (*env)->CallVoidMethod(env, a->na->clazz, m);
     if (jni_check(env) || !m) {
         pthread_mutex_lock(&g_game);
-        ui_toast(&g_app.ui, "Could not open the file picker: open the ROM with GBCPB Lounge from a file manager", 5);
+        ui_toast(&g_app.ui, "Could not open the file picker: open the ROM with Console Pinball Lounge from a file manager", 5);
         pthread_mutex_unlock(&g_game);
     }
     if (cls) (*env)->DeleteLocalRef(env, cls);

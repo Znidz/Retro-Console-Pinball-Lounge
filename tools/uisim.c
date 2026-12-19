@@ -634,6 +634,23 @@ int main(int argc, char **argv)
             free(only);
             free(mag);
         }
+        else if (!strcmp(a, "flipmap")) {
+            /* what a tap does over the lower half of the screen, every 54 pixels: L / A the flippers, M MENU, S START,
+             * p the pad, g the game (GAME TOUCH), . nothing */
+            Ui *u = &app.ui;
+            printf("flipmap: in_game %d field %d (L left flipper, A right flipper, p pad, M S, g game, . nothing)\n", u->in_game, u->field);
+            for (int y = u->H / 2; y < u->H; y += 54) {
+                char line[64];
+                int k = 0;
+                for (int x = 27; x < u->W && k < 60; x += 54) {
+                    int key;
+                    ui_hit_test(u, (float)x, (float)y, &key);
+                    line[k++] = key == ND_LFLIP ? 'L' : key == ND_RFLIP ? 'A' : key == ND_PAD ? 'p' : key == ND_MENU ? 'M' : key == ND_START ? 'S' : key >= 0 ? 'g' : '.';
+                }
+                line[k] = 0;
+                printf("%5d %s\n", y, line);
+            }
+        }
         else if (!strcmp(a, "hitmap")) {
             /* what a finger coming down presses, every 27 screen pixels over the bottom of the screen:
              * L/A flippers (LEFT/A), < > ^ the tilts or directions, M MENU, S START, . nothing */

@@ -266,7 +266,7 @@ static bool on_play(const Ui *ui, float x, float y)
 {
     if (ui->no_rom || !ui->in_game) return false;
     uint8_t d;
-    if (nd_hit_zones(&ui->nd, x, y, &d, ui->field) >= 0) return false;
+    if (nd_hit_zones(&ui->nd, x, y, &d, true) >= 0) return false;      /* the flipper zones: in every game, always (3.0) */
     if (under_game(ui, y)) return true;
     float gx, gy, gw, gh;
     nd_play_rect(&ui->nd, &gx, &gy, &gw, &gh);
@@ -328,7 +328,7 @@ static uint8_t control_at(Ui *ui, float x, float y, bool play, int *key)
         return play_zone(ui, x, y, key, &dirs);
     }
     uint8_t dirs;
-    int k = nd_hit_zones(&ui->nd, x, y, &dirs, ui->field);
+    int k = nd_hit_zones(&ui->nd, x, y, &dirs, true);                /* the bottom corners: the flipper keys, always */
     *key = k;
     return key_buttons(ui, k, dirs, ui->tee);
 }
@@ -720,7 +720,7 @@ static void flippad_view(Ui *ui, UiList *l)
 {
     const NdLayout *L = &ui->nd;
     float s = L->scale, m = (float)ui->W * 0.015f;
-    float top = (float)ui->inset_t + m, bottom = L->btn[ND_MENU].y * s - m;
+    float top = (float)ui->inset_t + m, bottom = fminf(L->btn[ND_MENU].y, L->btn[ND_PAD].y) * s - m;   /* above the controls */
     float zw = L->gx * s - 2 * m, room = bottom - top;
     if (zw < 8 || room < 8 || l->n + 8 > UI_MAX_ITEMS) return;
     float z = zw / L->gw, rows = room / z;

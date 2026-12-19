@@ -245,6 +245,20 @@ static void small_text(Canvas *c, int x, int y, const char *s, uint32_t col)
     }
 }
 
+/* the small font at twice the size (MENU and START on the wider canvases: 3.0) */
+static void small_text2(Canvas *c, int x, int y, const char *s, uint32_t col)
+{
+    for (; *s; s++) {
+        const char *const *g = small_glyph(*s);
+        if (!g) continue;
+        int w = (int)strlen(g[0]);
+        for (int j = 0; j < 5; j++)
+            for (int i = 0; i < w; i++)
+                if (g[j][i] == 'X') fill(c, x + 2 * i, y + 2 * j, 2, 2, col);
+        x += 2 * (w + 1);
+    }
+}
+
 /* TILT, in the strokes of the game's big letters (two pixels) */
 static const char *const BIG_T[9] = { "XXXXXX", "XXXXXX", "..XX..", "..XX..", "..XX..", "..XX..", "..XX..", "..XX..", "..XX.." };
 static const char *const BIG_I[9] = { "XXXXXX", "XXXXXX", "..XX..", "..XX..", "..XX..", "..XX..", "..XX..", "XXXXXX", "XXXXXX" };
@@ -390,8 +404,40 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     int body = tee ? half + a / 2 + 2 : pad + 1;
     int gap = (int)lroundf(3 * f);
     if (gap < 2) gap = 2;
-    int group = body + gap + PILL_H + 1;
     int b = L->bottom, x0 = L->gx;
+    int pcx = cw / 2;                                   /* the pad in the middle of the screen, in every game */
+
+    /* across first: the flipper keys (at the very sides of the screen with a wider table: Super Robot Pinball's whole,
+     * the Mega Drive's, where the thumbs rest), the pad between them */
+    int kx0 = x0 + 5, kx1 = x0 + ND_W - 5 - key, kw = key;
+    if (wide) {
+        kw = (int)lroundf(52 * f);
+        if (kw < key) kw = key;
+        int m = 2 + L->corner / 3;
+        kx0 = m;
+        kx1 = cw - m - kw;
+    }
+    /* MENU and START either side of the pad (the user's design, 3.0): level with its arms and bigger where the room
+     * between the pad and the flipper keys has them (SIDE); else, the Game Boy's width, in the corners beside its up
+     * arm, over the side arms (CORNER); else (no room at all) under it as before */
+    enum { UNDER, SIDE, CORNER } pills = UNDER;
+    int ha = a / 2, lo = kx0 + kw + 1, hi = kx1 - 1;
+    int need = small_w("START") + 3;                    /* the label, the outline round it */
+    int sroom = pcx - pad / 2 - lo, sroom2 = hi - (pcx - pad / 2 + pad);
+    if (sroom2 < sroom) sroom = sroom2;
+    /* on the wider canvases (the Mega Drive's: drawn at half the Game Boy's scale) twice the size, big letters */
+    bool big = cw >= 240 && sroom - 2 >= 2 * small_w("START") + 4;
+    int pmax = big ? 2 * small_w("START") + 12 : 34, sm = big ? 2 : 4;
+    int spw = sroom - sm > pmax ? pmax : sroom - sm, sph = big ? 17 : (int)lroundf(11 * f);
+    if (sph < PILL_H) sph = PILL_H;
+    int cl = pcx - ha - 2, cr = pcx + ha + 2;           /* the columns just off the up arm's outline */
+    int cpw = cl - lo < hi - cr ? cl - lo : hi - cr, cph = half - ha - 3;
+    if (cpw > PILL_W) cpw = PILL_W;
+    if (cph > 9) cph = 9;
+    if (spw >= need) pills = SIDE;
+    else if (cpw >= need && cph >= 8) pills = CORNER;
+
+    int group = pills == UNDER ? body + gap + PILL_H + 1 : body;
     int gy0 = b - (int)lroundf(5 * f) - group;
     /* on a table, centred in the room left between the tip of the funnel and the bottom (the line
      * of the frame on the Red table) */
@@ -404,35 +450,36 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
         if (py < top) py = top;
         gy0 = py;
     }
-    L->btn[ND_PAD] = (NdRect){ x0 + ND_W / 2 - pad / 2, gy0, pad, pad };
-    int pill_y = gy0 + body + gap;
-    L->btn[ND_MENU] = (NdRect){ x0 + ND_W / 2 - PILL_GAP / 2 - PILL_W, pill_y, PILL_W, PILL_H };
-    L->btn[ND_START] = (NdRect){ x0 + ND_W / 2 + PILL_GAP / 2, pill_y, PILL_W, PILL_H };
-    /* the flipper keys: beside the pad, level with its middle (2.9, the user's design: MENU and
-     * START under the T, below the keys), under the line at the top of the Red frame */
-    int ky = gy0 + body / 2 - key / 2, kmin = L->gy + gh + (scene == ND_SCENE_RED ? 5 : 2);
-    if (ky + key > b - 2) ky = b - 2 - key;
-    if (ky < kmin) ky = kmin;
-    L->btn[ND_LFLIP] = (NdRect){ x0 + 5, ky, key, key };
-    L->btn[ND_RFLIP] = (NdRect){ x0 + ND_W - 5 - key, ky, key, key };
-    if (wide) {
-        /* a table wider than the Game Boy's screen (Super Robot Pinball's, whole): the flipper keys are bigger and at
-         * the very sides of the screen, where the thumbs rest, the pad between them */
-        int k2 = (int)lroundf(52 * f);
-        if (k2 < key) k2 = key;
-        int m = 2 + L->corner / 3;
-        ky = gy0 + body / 2 - k2 / 2;
-        if (ky + k2 > b - 2) ky = b - 2 - k2;
-        L->btn[ND_LFLIP] = (NdRect){ m, ky, k2, k2 };
-        L->btn[ND_RFLIP] = (NdRect){ cw - m - k2, ky, k2, k2 };
+    L->btn[ND_PAD] = (NdRect){ pcx - pad / 2, gy0, pad, pad };
+    int cy = gy0 + pad / 2;                              /* the middle of the side arms */
+    if (pills == SIDE) {
+        int gapx = (sroom - spw) / 2;
+        if (gapx > 6) gapx = 6;                          /* near the pad */
+        L->btn[ND_MENU] = (NdRect){ pcx - pad / 2 - gapx - spw, cy - sph / 2, spw, sph };
+        L->btn[ND_START] = (NdRect){ pcx - pad / 2 + pad + gapx, cy - sph / 2, spw, sph };
+    } else if (pills == CORNER) {
+        int py = cy - ha - 3 - cph;                      /* its shadow clear of the side arm's outline */
+        L->btn[ND_MENU] = (NdRect){ cl - cpw, py, cpw, cph };
+        L->btn[ND_START] = (NdRect){ cr, py, cpw, cph };
+    } else {
+        int pill_y = gy0 + body + gap;
+        L->btn[ND_MENU] = (NdRect){ pcx - PILL_GAP / 2 - PILL_W, pill_y, PILL_W, PILL_H };
+        L->btn[ND_START] = (NdRect){ pcx + PILL_GAP / 2, pill_y, PILL_W, PILL_H };
     }
+    /* the flipper keys: level with the middle of the pad, under the line at the top of the Red frame */
+    int ky = gy0 + body / 2 - kw / 2, kmin = L->gy + gh + (scene == ND_SCENE_RED ? 5 : 2);
+    if (ky + kw > b - 2) ky = b - 2 - kw;
+    if (!wide && ky < kmin) ky = kmin;
+    L->btn[ND_LFLIP] = (NdRect){ kx0, ky, kw, kw };
+    L->btn[ND_RFLIP] = (NdRect){ kx1, ky, kw, kw };
 
     int ctl_top = (gy0 < ky ? gy0 : ky) - 3;
     if (hidden) {
         /* the controls hidden (2.9): MENU and START only, at the bottom (the pad and the keys keep their
          * places, neither drawn nor touched); the whole screen is the game's */
         int py = b - 4 - PILL_H;
-        L->btn[ND_MENU].y = L->btn[ND_START].y = py;
+        L->btn[ND_MENU] = (NdRect){ pcx - PILL_GAP / 2 - PILL_W, py, PILL_W, PILL_H };
+        L->btn[ND_START] = (NdRect){ pcx + PILL_GAP / 2, py, PILL_W, PILL_H };
         ctl_top = py - 3;
     }
 
@@ -520,12 +567,13 @@ static int flip_zone(const NdLayout *L, int px, int py)
     if (l->w <= 0 || r->w <= 0) return -1;
     for (int i = 0; i < 2; i++) {
         const NdRect *k = i ? r : l;
-        int n = k->w, e = n * 75 / 100, top = k->y - n * 23 / 10;
-        int lo = k->x - e, hi = k->x + k->w + e;
-        if (i == 0) lo = 0; else hi = L->cw;
-        if (p->w > 0) {                                  /* not into the pad's side */
-            if (p->x >= k->x + k->w) { if (hi > p->x - 2) hi = p->x - 2; }
-            else if (p->x + p->w <= k->x) { if (lo < p->x + p->w + 2) lo = p->x + p->w + 2; }
+        int n = k->w, top = k->y - n * 23 / 10;
+        /* its half of the bottom of the screen (3.0: every game, the Mega Drive's wider canvas too): from the side
+         * of the screen to the pad (MENU and START, checked first, keep theirs) */
+        int lo = i == 0 ? 0 : L->cw / 2, hi = i == 0 ? L->cw / 2 : L->cw;
+        if (p->w > 0) {
+            if (i == 0) hi = p->x - 2;
+            else lo = p->x + p->w + 2;
         }
         if (py >= top && px >= lo && px < hi) return i ? ND_RFLIP : ND_LFLIP;
     }
@@ -716,7 +764,9 @@ static void panel_blue(Canvas *c, const NdLayout *L, int table)
     int n = p->w, a = n / 3 + ((n / 3) % 2 == 0 ? 1 : 0), cx = p->x + n / 2;
     int arm0 = cx - a / 2 - 1, arm1 = cx + a / 2;                   /* the columns of the up arm */
     int sl = (kl->x + kl->w + arm0) / 2 - 6, sr = (arm1 + 1 + kr->x) / 2 - 6, sy = p->y - 3;
-    if (!L->hidden && n > 0 && sl > kl->x + kl->w && sl + 13 < arm0 && sr > arm1 + 1 && sr + 13 < kr->x && sy >= y0 + 2) {
+    const NdRect *mn = &L->btn[ND_MENU];                             /* MENU and START there (3.0): not the screws */
+    bool pills_there = mn->x < arm0 && mn->x + mn->w > sl && mn->y < sy + 13 && mn->y + mn->h + 1 > sy;
+    if (!L->hidden && n > 0 && !pills_there && sl > kl->x + kl->w && sl + 13 < arm0 && sr > arm1 + 1 && sr + 13 < kr->x && sy >= y0 + 2) {
         sprite(c, sl, sy, SCREW, 13, spal, false);
         sprite(c, sr, sy, SCREW, 13, spal, true);
     } else if (L->hidden || kl->y >= y0 + 3 + 14) {
@@ -979,7 +1029,9 @@ static void draw_pill(Canvas *c, const NdRect *r, float press, const char *label
     round_box(c, x, y + sink, w, h, 3, C_BLACK);                     /* outline */
     round_box(c, x + 1, y + 1 + sink, w - 2, h - 2, 2, sink ? C_SHADE : C_WHITE);
     if (!sink) fill(c, x + 3, y + h - 2, w - 6, 1, C_SHADE);           /* lower edge */
-    small_text(c, x + w / 2 - small_w(label) / 2, y + 1 + sink, label, C_INK);
+    if (h >= 15 && w >= 2 * small_w(label) + 4)                        /* a big pill: big letters */
+        small_text2(c, x + w / 2 - small_w(label), y + (h - 11) / 2 + sink, label, C_INK);
+    else small_text(c, x + w / 2 - small_w(label) / 2, y + (h - 6) / 2 + sink, label, C_INK);   /* in the middle of the face */
 }
 
 /* the pad: the lane guides of the table (or the lavender of the menus), lit from the top left */

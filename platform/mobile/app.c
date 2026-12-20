@@ -140,6 +140,8 @@ static void settings_load(MobileApp *a)
     uint32_t set = t ? (uint32_t)strtoul(t + 8, NULL, 10) : 0;
     t = strstr(buf, "\nwide=");
     uint32_t wide = t ? (uint32_t)strtoul(t + 6, NULL, 10) : 0;
+    /* 3.0: Psycho Pinball starts in FULL WIDTH, once also where VIEW was set for it before (the player asked for it) */
+    if (!strstr(buf, "defaults=3")) set &= ~(1u << APP_GAME_PSYCHO);
     a->wide_set = set;
     a->wide = (wide & set) | (APP_WIDE_DEFAULT & ~set);  /* the games not chosen: the default */
 }
@@ -148,7 +150,7 @@ static void settings_save(MobileApp *a)
 {
     char p[600], buf[256];
     path_of(a, "settings.txt", p, sizeof p);
-    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\n",
+    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=3\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
                      a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
                      (unsigned)a->wide, (unsigned)a->wide_set);

@@ -63,6 +63,8 @@ typedef struct { int x, y, w, h; } NdRect;
 typedef struct {
     int sw, sh;                        /* screen (pixels) */
     float scale;                       /* screen pixels per canvas pixel */
+    int cz;                            /* the controls (and the menu) drawn z times bigger than their design: about the
+                                        * Game Boy's size on the screen with the wider canvases (3.0); 1 otherwise */
     int cw, ch;                        /* canvas (game pixels), covering the screen */
     int vh;                            /* its whole rows on screen (the last one can be cut) */
     int bottom;                        /* the controls end there (above a bottom cut-out) */

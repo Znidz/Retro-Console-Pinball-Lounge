@@ -355,11 +355,24 @@ static int floor_div(int a, int b) { return a >= 0 ? a / b : -((-a + b - 1) / b)
 /* the last row of a funnel's lines, under the status bar (its tip) */
 static int funnel_bottom(int hv, int depth, int nb) { return -1 + floor_div((hv - 1) * depth, hv) + nb; }
 
+/* how many times the controls' design is enlarged on a canvas of cw columns drawn at s screen pixels each: near the
+ * size they have on the Game Boy's canvas (sw / 160 screen pixels a design pixel), whole times, while the design still
+ * has about the Game Boy's width (150 columns) */
+static int ctl_zoom(int sw, float s, int cw)
+{
+    if (s <= 0) return 1;
+    int z = (int)lroundf((float)sw / ND_W / s);
+    if (z > 3) z = 3;
+    while (z > 1 && cw / z < 150) z--;
+    return z < 1 ? 1 : z;
+}
+
 int nd_full_width_rows(int sw, int sh, int inset_b, int lw, bool hidden)
 {
     if (sw < 1 || lw < 1) return 0;
     float s = (float)sw / lw;
-    return (int)floorf((sh - inset_b) / s - 0.01f) - (hidden ? HIDDEN_H : BLOCK_H);
+    int z = ctl_zoom(sw, s, (int)ceilf(sw / s - 0.01f));
+    return (int)floorf((sh - inset_b) / s - 0.01f) - (hidden ? HIDDEN_H : BLOCK_H) * z;
 }
 
 void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw, int lh, bool split)
@@ -383,8 +396,20 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     float s = (float)sw / (wide ? lw : ND_W);
     float smax = (float)sh / (gh + (hidden ? HIDDEN_H : BLOCK_MIN));
     /* wide: one scale for every board (the tallest one and the controls, as big as ever, fit), so that nothing moves from one board to another */
-    if (wide) smax = (float)(sh - inset_b) / (lh + (hidden ? HIDDEN_H : BLOCK_H));
-    if (wide && smax * gh > sh) smax = (float)sh / gh;
+    int z = 1;
+    if (wide) {
+        /* the scale and the controls' zoom together: the controls about the Game Boy's size, the table in what is left */
+        float s0 = s;
+        for (int it = 0; it < 4; it++) {
+            float sm = (float)(sh - inset_b) / (lh + (hidden ? HIDDEN_H : BLOCK_H) * z);
+            if (sm * gh > sh) sm = (float)sh / gh;
+            float st = s0 < sm ? s0 : sm;
+            int nz = ctl_zoom(sw, st, (int)ceilf(sw / st - 0.01f));
+            smax = sm;
+            if (nz == z) break;
+            z = nz;
+        }
+    }
     if (s > smax) s = smax;
     if (split && s > 0.40f * sw / (lw > gw ? lw : gw)) s = 0.40f * sw / (lw > gw ? lw : gw);
     if (s < 0.01f) s = 0.01f;
@@ -392,6 +417,8 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     if (cw > ND_MAX_W) cw = ND_MAX_W;
     if (ch > ND_MAX_H) ch = ND_MAX_H;
     L->scale = s;
+    if (split) z = 1;
+    L->cz = z;
     L->cw = cw;
     L->ch = ch;
     L->vh = (int)floorf(sh / s + 0.01f);
@@ -403,14 +430,14 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     L->bottom = L->vh - ib;
     /* under the camera cut-out when the controls keep the room of the design, else higher (the
      * table then goes under it: its top is the frame) */
-    int room = L->bottom - gh - (hidden ? HIDDEN_H : BLOCK_H);
+    int room = L->bottom - gh - (hidden ? HIDDEN_H : BLOCK_H) * z;
     L->gy = room <= 0 ? 0 : room < it ? room : it;
     L->corner = (int)lroundf(corner / s);
     bool table = scene == ND_SCENE_RED || scene == ND_SCENE_BLUE;
 
     /* the controls: anchored at the bottom, smaller when the room is short. The pad (the rows it
      * shows: the T ends with its bar, shadows included), then MENU and START under it */
-    int avail = L->bottom - (L->gy + gh);
+    int avail = (L->bottom - (L->gy + gh)) / z;          /* in design units (z: the controls' zoom) */
     float f = avail >= BLOCK_H ? 1.0f : (avail - 5) / 60.0f;
     if (f < 0.5f) f = 0.5f;
     if (wide) f = 1.0f;
@@ -421,18 +448,19 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     int body = tee ? half + a / 2 + 2 : pad + 1;
     int gap = (int)lroundf(3 * f);
     if (gap < 2) gap = 2;
-    int b = L->bottom, x0 = L->gx;
-    int pcx = cw / 2;                                   /* the pad in the middle of the screen, in every game */
+    int b = L->bottom / z, x0 = L->gx / z;
+    int cwz = cw / z;                                   /* the design's width */
+    int pcx = cwz / 2;                                  /* the pad in the middle of the screen, in every game */
 
     /* across first: the flipper keys (at the very sides of the screen with a wider table: Super Robot Pinball's whole,
      * the Mega Drive's, where the thumbs rest), the pad between them */
     int kx0 = x0 + 5, kx1 = x0 + ND_W - 5 - key, kw = key;
     if (wide) {
-        kw = (int)lroundf(52 * f);
+        kw = cwz >= 200 ? (int)lroundf(52 * f) : key;   /* the bigger keys where the design is wide enough */
         if (kw < key) kw = key;
-        int m = 2 + L->corner / 3;
+        int m = 2 + L->corner / z / 3;
         kx0 = m;
-        kx1 = cw - m - kw;
+        kx1 = cwz - m - kw;
     }
     /* MENU and START either side of the pad (the user's design, 3.0): level with its arms and bigger where the room
      * between the pad and the flipper keys has them (SIDE); else, the Game Boy's width, in the corners beside its up
@@ -443,7 +471,7 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     int sroom = pcx - pad / 2 - lo, sroom2 = hi - (pcx - pad / 2 + pad);
     if (sroom2 < sroom) sroom = sroom2;
     /* on the wider canvases (the Mega Drive's: drawn at half the Game Boy's scale) twice the size, big letters */
-    bool big = cw >= 240 && sroom - 2 >= 2 * small_w("START") + 4;
+    bool big = cwz >= 240 && sroom - 2 >= 2 * small_w("START") + 4;
     int pmax = big ? 2 * small_w("START") + 12 : 34, sm = big ? 2 : 4;
     int spw = sroom - sm > pmax ? pmax : sroom - sm, sph = big ? 17 : (int)lroundf(11 * f);
     if (sph < PILL_H) sph = PILL_H;
@@ -498,6 +526,13 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
         L->btn[ND_MENU] = (NdRect){ pcx - PILL_GAP / 2 - PILL_W, py, PILL_W, PILL_H };
         L->btn[ND_START] = (NdRect){ pcx + PILL_GAP / 2, py, PILL_W, PILL_H };
         ctl_top = py - 3;
+    }
+    if (z > 1) {                                        /* back to the canvas: z canvas pixels a design pixel */
+        for (int i = 0; i < ND_NBTN; i++) {
+            NdRect *r = &L->btn[i];
+            r->x *= z; r->y *= z; r->w *= z; r->h *= z;
+        }
+        ctl_top *= z;
     }
 
     /* the screens of the Game Boy's size: centred between the top and the controls (never under
@@ -1273,8 +1308,7 @@ static void draw_toast(Canvas *c, const NdLayout *L, const char *msg);
  * size. z: how many canvas pixels one of theirs takes. */
 static int overlay_zoom(const NdLayout *L)
 {
-    int z = (int)lroundf(L->cw / 160.0f);
-    return z < 1 ? 1 : z > 3 ? 3 : z;
+    return L->cz > 1 ? L->cz : 1;                    /* the controls' zoom (nd_layout): the menu as big as they are */
 }
 
 static NdLayout zoomed_layout(const NdLayout *L, int z)
@@ -1282,7 +1316,10 @@ static NdLayout zoomed_layout(const NdLayout *L, int z)
     NdLayout Z = *L;
     Z.cw /= z; Z.ch /= z; Z.vh /= z;
     Z.gx /= z; Z.gy /= z; Z.gw /= z; Z.gh /= z;
+    Z.bottom /= z; Z.corner /= z; Z.play_h /= z;
+    for (int i = 0; i < ND_NBTN; i++) { Z.btn[i].x /= z; Z.btn[i].y /= z; Z.btn[i].w /= z; Z.btn[i].h /= z; }
     Z.scale *= z;
+    Z.cz = 1;
     return Z;
 }
 
@@ -1520,6 +1557,25 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
     }
 }
 
+typedef struct { const NdState *st; const KeySet *k; bool field; } CtlArgs;
+
+/* MENU, START, the pad and the flipper keys (on a layout of the controls' design size when they are enlarged) */
+static void controls_fn(Canvas *c, const NdLayout *L, const void *arg)
+{
+    const CtlArgs *a = (const CtlArgs *)arg;
+    const NdState *st = a->st;
+    const KeySet *k = a->k;
+    draw_pill(c, &L->btn[ND_MENU], st->press[ND_MENU], "MENU");
+    draw_pill(c, &L->btn[ND_START], st->press[ND_START], "START");
+    uint8_t dirs = st->pad_dirs;
+    if (!a->field && !dirs && st->press[ND_PAD] > 0.5f) dirs = 0xFF;  /* SELECT: the centre */
+    if (!L->hidden) {
+        draw_pad(c, &L->btn[ND_PAD], k, dirs == 0xFF ? 0 : dirs, a->field, dirs == 0xFF, L->tee);
+        draw_key(c, &L->btn[ND_LFLIP], k, false, st->press[ND_LFLIP], BIG_B);
+        draw_key(c, &L->btn[ND_RFLIP], k, true, st->press[ND_RFLIP], BIG_A);
+    }
+}
+
 void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg, const int fade[2], uint32_t *out)
 {
     Canvas c = { out, L->cw, L->ch, fade[0], fade[1] };
@@ -1532,15 +1588,8 @@ void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg
     if (st->letters) keys.letters = true;              /* the colours stay those of the table */
     const KeySet *k = &keys;
     bool field = !k->letters;
-    draw_pill(&c, &L->btn[ND_MENU], st->press[ND_MENU], "MENU");
-    draw_pill(&c, &L->btn[ND_START], st->press[ND_START], "START");
-    uint8_t dirs = st->pad_dirs;
-    if (!field && !dirs && st->press[ND_PAD] > 0.5f) dirs = 0xFF;  /* SELECT: the centre */
-    if (!L->hidden) {
-        draw_pad(&c, &L->btn[ND_PAD], k, dirs == 0xFF ? 0 : dirs, field, dirs == 0xFF, L->tee);
-        draw_key(&c, &L->btn[ND_LFLIP], k, false, st->press[ND_LFLIP], BIG_B);
-        draw_key(&c, &L->btn[ND_RFLIP], k, true, st->press[ND_RFLIP], BIG_A);
-    }
+    CtlArgs ca = { st, k, field };
+    draw_zoomed(&c, L, controls_fn, &ca);              /* at their design's size, enlarged (L->cz) */
 
     /* the game itself, over the controls */
     int x0 = L->gx < 0 ? 0 : L->gx, x1 = L->gx + L->gw > c.w ? c.w : L->gx + L->gw;

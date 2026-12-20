@@ -75,6 +75,7 @@ typedef struct {
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
     bool split;                        /* FLIPPAD: the picture at the right, a zoomed view on its left (nd_layout) */
+    bool blur_sides;                   /* beside a picture narrower than the screen: a blurred copy of it (3.0), else its walls */
     NdRect btn[ND_NBTN];               /* controls (canvas pixels); the pad: the box of its cross */
 } NdLayout;
 

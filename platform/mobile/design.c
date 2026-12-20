@@ -1496,6 +1496,75 @@ static int wall_row(const uint32_t *game, int stride, int gw, int y0, int y1, in
     return y;
 }
 
+/* SIDES: BLUR (3.0). Beside a picture narrower than the screen, the picture again, enlarged to cover the screen's width
+ * (its middle on the picture's), blurred and dimmed: its averages over 4 x 4 pixels, smoothed twice over 5 of them each
+ * way, sampled between them. Only the picture's own rows. */
+#define BLUR_B 4
+#define BLUR_GW (ND_MAX_W / BLUR_B + 2)
+#define BLUR_GH (1200 / BLUR_B + 2)
+static void blur_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int stride)
+{
+    static float g[3][BLUR_GH][BLUR_GW], tmp[3][BLUR_GH][BLUR_GW];
+    int gw = (L->gw + BLUR_B - 1) / BLUR_B, gh = (L->gh + BLUR_B - 1) / BLUR_B;
+    if (gw < 1 || gh < 1 || gw > BLUR_GW || gh > BLUR_GH) return;
+    for (int by = 0; by < gh; by++)
+        for (int bx = 0; bx < gw; bx++) {
+            float s[3] = { 0, 0, 0 };
+            int n = 0;
+            for (int y = by * BLUR_B; y < by * BLUR_B + BLUR_B && y < L->gh; y++)
+                for (int x = bx * BLUR_B; x < bx * BLUR_B + BLUR_B && x < L->gw; x++) {
+                    uint32_t p = game[(size_t)y * stride + x];
+                    s[0] += (p >> 16) & 255; s[1] += (p >> 8) & 255; s[2] += p & 255;
+                    n++;
+                }
+            for (int k = 0; k < 3; k++) g[k][by][bx] = n ? s[k] / n : 0;
+        }
+    for (int pass = 0; pass < 2; pass++) {                 /* a box of 5 across, then down */
+        for (int k = 0; k < 3; k++)
+            for (int y = 0; y < gh; y++)
+                for (int x = 0; x < gw; x++) {
+                    float s = 0; int n = 0;
+                    for (int d = -2; d <= 2; d++) { int xx = x + d; if (xx >= 0 && xx < gw) { s += g[k][y][xx]; n++; } }
+                    tmp[k][y][x] = s / n;
+                }
+        for (int k = 0; k < 3; k++)
+            for (int y = 0; y < gh; y++)
+                for (int x = 0; x < gw; x++) {
+                    float s = 0; int n = 0;
+                    for (int d = -2; d <= 2; d++) { int yy = y + d; if (yy >= 0 && yy < gh) { s += tmp[k][yy][x]; n++; } }
+                    g[k][y][x] = s / n;
+                }
+    }
+    float k = (float)c->w / L->gw;                         /* covers the width */
+    float mx = c->w / 2.0f, my = L->gy + L->gh / 2.0f;
+    const float dim = 0.42f;
+    int y0 = L->gy < 0 ? 0 : L->gy, y1 = L->gy + L->gh > c->h ? c->h : L->gy + L->gh;
+    for (int y = y0; y < y1; y++) {
+        float fy = (y + 0.5f - my) / k + L->gh / 2.0f;
+        float gyf = fy / BLUR_B - 0.5f;
+        int iy = (int)floorf(gyf);
+        float ty = gyf - iy;
+        int iy0 = iy < 0 ? 0 : iy >= gh ? gh - 1 : iy, iy1 = iy + 1 < 0 ? 0 : iy + 1 >= gh ? gh - 1 : iy + 1;
+        uint32_t *row = c->p + (size_t)y * c->w;
+        for (int x = 0; x < c->w; x++) {
+            if (x == L->gx) { x = L->gx + L->gw - 1; continue; }   /* the picture itself */
+            float fx = (x + 0.5f - mx) / k + L->gw / 2.0f;
+            float gxf = fx / BLUR_B - 0.5f;
+            int ix = (int)floorf(gxf);
+            float tx = gxf - ix;
+            int ix0 = ix < 0 ? 0 : ix >= gw ? gw - 1 : ix, ix1 = ix + 1 < 0 ? 0 : ix + 1 >= gw ? gw - 1 : ix + 1;
+            uint32_t out = 0;
+            for (int ch = 0; ch < 3; ch++) {
+                float a = g[ch][iy0][ix0] + (g[ch][iy0][ix1] - g[ch][iy0][ix0]) * tx;
+                float b = g[ch][iy1][ix0] + (g[ch][iy1][ix1] - g[ch][iy1][ix0]) * tx;
+                int v = (int)((a + (b - a) * ty) * dim + 0.5f);
+                out |= (uint32_t)(v > 255 ? 255 : v) << (16 - 8 * ch);
+            }
+            row[x] = out;
+        }
+    }
+}
+
 void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, int game_stride, uint32_t *bg, int fade[2])
 {
     Canvas c = { bg, L->cw, L->ch, 0, 0 };
@@ -1534,6 +1603,11 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
             for (int x = 0; x < x1 - x0; x++) dst[x] = src[x] & 0xFFFFFFu;
         }
 
+    /* SIDES: BLUR: a blurred copy of the picture beside it (not in the split layout: its zoomed view is on the left) */
+    if (L->blur_sides && game && !L->split && L->gw >= 32 && L->gw < c.w - 2 && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE) {
+        blur_sides(&c, L, game, game_stride);
+        return;
+    }
     /* a whole table: its walls continued to the sides of the screen (not beside the zoomed view of the split layout, on
      * its left) */
     int ty0, ty1;

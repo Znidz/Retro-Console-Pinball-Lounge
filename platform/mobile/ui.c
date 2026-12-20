@@ -130,6 +130,7 @@ static void nd_update(Ui *ui, int fw, int fh)
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
         ui->nd.hidden == hidden && ui->nd.split == ui->flippad) return;
     nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh, ui->flippad);
+    ui->nd.blur_sides = ui->blur_sides;
     ui->nd_lw = lw;
     ui->nd_lh = lh;
     ui->nd_fw = fw;
@@ -151,6 +152,7 @@ static const char *menu_label(const Ui *ui, int i)
     case UI_ENTRY_QUICKSAVE: return "QUICK SAVE";
     case UI_ENTRY_QUICKLOAD: return "LOAD QUICK SAVE";
     case UI_ENTRY_VIEW: return ui->full_width && ui->view_ok ? "VIEW : FULL WIDTH" : "VIEW : WHOLE TABLE";
+    case UI_ENTRY_SIDES: return ui->blur_sides ? "SIDES : BLUR" : "SIDES : WALLS";
     case UI_ENTRY_CONTROLS: return ui->flippad ? "CONTROLS : FLIPPAD" : ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
     case UI_ENTRY_TOUCH: return ui->touch_mode == UI_TOUCH_FLIPPERS ? "GAME TOUCH : FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "GAME TOUCH : OFF" : "GAME TOUCH : TILT";
     case UI_ENTRY_MOTION: return ui->motion ? "MOTION TILT : ON" : "MOTION TILT : OFF";
@@ -179,10 +181,13 @@ static int menu_rows(const Ui *ui, int *entry)
 
 static int row_action(const Ui *ui, int row);
 
+/* the picture leaves room at the sides of the screen (SIDES does something) */
+bool ui_has_sides(const Ui *ui) { return ui->nd.scale > 0 && !ui->nd.split && ui->nd.gw < ui->nd.cw - 2; }
+
 static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
     [UI_ENTRY_RESUME] = UI_ACT_RESUME, [UI_ENTRY_RESTART] = UI_ACT_RESET, [UI_ENTRY_GAME] = UI_ACT_NEXT_GAME,
     [UI_ENTRY_QUICKSAVE] = UI_ACT_QUICKSAVE, [UI_ENTRY_QUICKLOAD] = UI_ACT_QUICKLOAD,
-    [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
+    [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_SIDES] = UI_ACT_TOGGLE_SIDES, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
     [UI_ENTRY_MOTION] = UI_ACT_TOGGLE_MOTION, [UI_ENTRY_VIBRATION] = UI_ACT_TOGGLE_VIBRATION, [UI_ENTRY_SOUND] = UI_ACT_TOGGLE_SOUND,
     [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER, [UI_ENTRY_COLORS] = UI_ACT_NEXT_COLORS,
     [UI_ENTRY_ABOUT] = UI_ACT_ABOUT, [UI_ENTRY_QUIT] = UI_ACT_QUIT
@@ -193,10 +198,13 @@ static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
 static const char *MENU_HINT =
     "VIEW: WHOLE TABLE: all the table at once. FULL WIDTH: the table as wide as the screen, scrolling with the ball "
     "(each game keeps its own choice; greyed when the whole table already fits).\n\n"
+    "SIDES: beside a table narrower than the screen, BLUR: a blurred copy of it; WALLS: its walls continued.\n\n"
     "CONTROLS: HIDDEN: in a game, MENU and START only; under the game, the halves of the screen play the "
     "flippers.\n\n"
     "CONTROLS: FLIPPAD: for an 8BitDo FlipPad on the bottom of the screen: the game above it, MENU and START "
     "only; the pad's buttons play.\n\n"
+    "Tap for more.";
+static const char *MENU_HINT2 =
     "GAME TOUCH: TILT: the left, middle or right third of the game gives the left, upper or right tilt. "
     "FLIPPERS: its halves play the flippers.\n\n"
     "MOTION TILT: tap a side of the phone, even lightly, to tilt that way; shake it up and down for the "
@@ -635,14 +643,16 @@ void ui_nd_state(const Ui *ui, NdState *st)
         /* the page ABOUT: no entries, the texts */
         st->menu_n = 0;
         st->menu_hot = -1;
-        static const char *const titles[UI_ABOUT_PAGES] = { "ABOUT 1/4", "ABOUT 2/4", "ABOUT 3/4", "ABOUT 4/4" };
-        st->menu_title = titles[ui->about_page < UI_ABOUT_PAGES ? ui->about_page : 0];
-        if (ui->about_page == 0) st->menu_hint = ui->about_hint ? ui->about_hint : MENU_HINT;
-        else if (ui->about_page == 1) {                  /* the app, the Game Boy games */
+        static const char *const titles[UI_ABOUT_PAGES] = { "ABOUT 1/5", "ABOUT 2/5", "ABOUT 3/5", "ABOUT 4/5", "ABOUT 5/5" };
+        int page = ui->about_page < UI_ABOUT_PAGES ? ui->about_page : 0;
+        st->menu_title = titles[page];
+        if (page == 0) st->menu_hint = ui->about_hint ? ui->about_hint : MENU_HINT;
+        else if (page == 1) st->menu_hint = MENU_HINT2;  /* the rest of the settings */
+        else if (page == 2) {                            /* the app, the Game Boy games */
             st->menu_hint = MENU_CREDITS;
             st->menu_credits = MENU_RIGHTS;
             st->menu_rights = "Tap for more.";
-        } else if (ui->about_page == 2) {                /* the Mega Drive games, its emulator */
+        } else if (page == 3) {                          /* the Mega Drive games, its emulator */
             st->menu_hint = MENU_RIGHTS_MD;
             st->menu_credits = "Tap for more.";
         } else {
@@ -659,6 +669,7 @@ void ui_nd_state(const Ui *ui, NdState *st)
             st->menu_label[i] = menu_label(ui, entry[i]);
             st->menu_group[i] = (unsigned char)menu_group(entry[i]);
             if (entry[i] == UI_ENTRY_VIEW && !ui->view_ok) st->menu_off |= 1u << i;
+            if (entry[i] == UI_ENTRY_SIDES && !ui_has_sides(ui)) st->menu_off |= 1u << i;
         }
     }
     if (ui->toast[0] && ui->now < ui->toast_until) st->toast = ui->toast;

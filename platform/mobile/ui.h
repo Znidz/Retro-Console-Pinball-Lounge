@@ -44,6 +44,7 @@ enum {
     UI_ACT_NONE = 0, UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION,
     UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
     UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW,
+    UI_ACT_TOGGLE_SIDES, /* SIDES: BLUR / WALLS (3.0) */
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
     UI_ACT_ADD_FOLDER,   /* the picker's ADD A FOLDER (Ui.can_folder) */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
@@ -51,9 +52,9 @@ enum {
 #define UI_FLIPPAD_TOP 0.47f          /* the part of the screen above an 8BitDo FlipPad */
 #define UI_PICK_GAMES 9
 
-#define UI_MENU_ITEMS 15
+#define UI_MENU_ITEMS 16
 _Static_assert(UI_MENU_ITEMS <= ND_MENU_MAX, "every menu row needs its label");
-#define UI_ABOUT_PAGES 4
+#define UI_ABOUT_PAGES 5
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
  * third the left tilt, its middle the upper tilt, its right third the right tilt, from top to bottom;
@@ -121,6 +122,7 @@ typedef struct {
     bool full_width;                /* VIEW: FULL WIDTH (this game's choice): a tall table as wide as the screen, scrolled to
                                        follow the ball (screen.c), else WHOLE TABLE */
     bool view_ok;                   /* VIEW does something for this game (a table taller than the screen's shape) */
+    bool blur_sides;                /* SIDES: BLUR (true) or WALLS beside a picture narrower than the screen */
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
     int wcam_row;                   /* FULL WIDTH: the row shown (moves once wcam is a whole row away: no 1-row wobble) */
     int wfocus, wcand, wcand_n;     /* FULL WIDTH: the ball's row followed; a jump is followed once it lasts 2 frames */
@@ -161,7 +163,7 @@ int  ui_take_action(Ui *ui);
 /* the entries of the menu, by their UI_ACT_* (the platform's menus) */
 /* the menu's entries, in its order (3.0: the game's actions, then the settings, then ABOUT and QUIT) */
 enum { UI_ENTRY_RESUME = 0, UI_ENTRY_RESTART, UI_ENTRY_GAME, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD,
-       UI_ENTRY_VIEW, UI_ENTRY_CONTROLS, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
+       UI_ENTRY_VIEW, UI_ENTRY_SIDES, UI_ENTRY_CONTROLS, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
        UI_ENTRY_FILTER, UI_ENTRY_COLORS,
        UI_ENTRY_ABOUT, UI_ENTRY_QUIT };
 void ui_open_menu(Ui *ui, bool open);
@@ -172,7 +174,8 @@ void ui_build(Ui *ui, UiList *list, int frame_w, int frame_h);
 void ui_nd_state(const Ui *ui, NdState *st);
 void ui_nd_prepare(Ui *ui, int frame_w, int frame_h, int scene, bool tee);   /* lays the screen out for this image */
 void ui_set_insets(Ui *ui, int top, int bottom, int left, int right, int corner);
-UiRect ui_menu_item(const Ui *ui, int i);                 /* menu entry i (0..UI_MENU_ITEMS-1) */
+UiRect ui_menu_item(const Ui *ui, int i);
+bool ui_has_sides(const Ui *ui);                        /* room beside the picture: SIDES applies */                 /* menu entry i (0..UI_MENU_ITEMS-1) */
 
 /* the game buttons of a tilt (ND_DIR_LEFT, _UP, _RIGHT) on a table: the pad of the table and the motion tilt */
 uint8_t ui_tilt_buttons(const Ui *ui, uint8_t dirs);

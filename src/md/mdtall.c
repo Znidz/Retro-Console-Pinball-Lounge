@@ -35,6 +35,10 @@ struct MdtProfile {
     uint32_t var_addr;
     struct { uint8_t val; int wy0, wy1; } var[3];
     int nvar;
+    /* 3.0: a streamed table whose camera these words of RAM set (0: none): the parts never seen are fetched at once (mdt_frame:
+     * the camera moved over the whole table and the machine put back as it was), to its top from its lowest camera */
+    uint32_t sweep_ram[2];
+    int sweep_bottom;
 };
 
 static const MdtProfile PROFILES[] = {
@@ -53,7 +57,9 @@ static const MdtProfile PROFILES[] = {
      * balls and score over the top of the table (shown above it here). Camera 0-464. The game keeps the same layout on its title and high scores: $FF1A79 is $55 on the
      * table (a game or the demo). */
     { MDT_DRAGON, "DRAGON'S REVENGE", { 2, 4, 16 }, { 0x30, 0x07, 0x01 }, 3, 0xFF1A79, 0x55, 30,
-      false, true, 1, true, 0, 0, 24, true, 0, 320, 0, 688 },
+      false, true, 1, true, 0, 0, 24, true, 0, 320, 0, 688,
+      /* $FFE608 and $FFE5C8: the camera (put in the scroll at the next frame); the game draws the rows it comes to */
+      0, { { 0, 0, 0 } }, 0, { 0xFFE608, 0xFFE5C8 }, 464 },
 };
 
 const MdtProfile *mdt_profile(const uint8_t *rom, size_t size)
@@ -574,6 +580,44 @@ bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, in
     return true;
 }
 
+/* 3.0: the table's lines never seen yet, fetched: the machine saved, the camera moved up the whole table a few lines a frame
+ * (the game draws the rows it comes to, each line recorded last at the screen's bottom, long drawn by then), the machine put
+ * back. Once, as the ball waits at the plunger (the camera still at its lowest): the next frame is the game's again. A
+ * table seen once is kept (mdt_memo_save): never again */
+static void sweep(MdTall *t)
+{
+    const MdtProfile *p = t->p;
+    size_t n = md_state_size();
+    uint8_t *st = (uint8_t *)malloc(n);
+    if (!st) return;
+    md_state_save(st);
+    int16_t snd[2048];
+    for (int k = 0, cam = p->sweep_bottom; k < p->sweep_bottom / 4 + 40; k++) {
+        cam = cam > 4 ? cam - 4 : 0;
+        md_ram_write16(p->sweep_ram[0], (uint16_t)cam);
+        md_ram_write16(p->sweep_ram[1], (uint16_t)cam);
+        md_set_pad(0);
+        md_run_frame();
+        while (md_audio_read(snd, 1024) > 0) {}
+        Vdp v;
+        vdp_read(&v);
+        if (k >= 2 && on_table(p)) record(t, &v);
+    }
+    md_state_load(st);
+    free(st);
+    memset(t->fresh, 0, (size_t)max_lines(p));             /* no picture before a game: the game's own */
+}
+
+static bool sweep_due(MdTall *t)
+{
+    const MdtProfile *p = t->p;
+    if (!p->sweep_ram[0] || t->swept || t->settle < p->settle + 60 || t->steady < 60 || t->cam < p->sweep_bottom - 8) return false;
+    t->swept = true;                                        /* once a table */
+    for (int l = table_top(p) + p->sweep_bottom - t->wy0 - 1; l >= 0; l--)
+        if (!t->known[l]) return true;
+    return false;
+}
+
 void mdt_frame(MdTall *t)
 {
     const MdtProfile *p = t->p;
@@ -591,6 +635,7 @@ void mdt_frame(MdTall *t)
     if (!t->table) {                                        /* a new table: its lines, a new map */
         pick_lines(t);
         pick_map(t);
+        t->swept = false;
         if (t->spr_known) memset(t->spr_known, 0, (size_t)max_lines(p));
     }
     t->table = true;
@@ -645,6 +690,7 @@ void mdt_frame(MdTall *t)
         int top = table_top(p);
         copy_screen(t, 0, top, p->tx0, 224 - top, 0, p->hud_h);
     }
+    if (p->streamed && rec && sweep_due(t)) sweep(t);
 }
 
 void mdt_layout_size(const MdTall *t, int *w, int *h)

@@ -60,6 +60,7 @@ typedef struct {
     uint32_t panel_sum;             /* FULL WIDTH: the panel's tiles (the window's map), to see it change (3.0) */
     int panel_frames;               /* frames it is still shown over the table's edge (it changed) */
     bool panel_seen;
+    bool swept;                     /* this table's unseen lines were fetched (or none were missing) */
     uint32_t *pic;
 } MdTall;
 

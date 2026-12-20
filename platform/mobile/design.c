@@ -1058,6 +1058,11 @@ static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int strid
     if (!game || gw <= 0 || gh <= 0) return C_BLACK;
     int y = top ? 2 : gh - 1, xs[5] = { gw / 20, gw / 4, gw / 2, gw * 3 / 4, gw - 1 - gw / 20 }, n = 5;
     int scr = pb ? pb_view(pb)->screen : -1;
+    int e0, e1;
+    bool l0, r0;
+    bool table = pb && pb_table_edges(pb, &e0, &e1, &l0, &r0);
+    /* 3.0: a Mega Drive table's top and bottom are its art (Dragon's Revenge: a blue rail under sprites): black, steady */
+    if (table && pb_md_game(pb)) return C_BLACK;
     if (scr == 7 && pb_view(pb)->lcd_on) return rgb555(gbc_frame_bgpal(&pb->g, PB_PAGE_MAIN), 3);
     if (scr == 6 && gh > 132) y = 130;                      /* options: the white, above and below */
     if (scr == 5) { xs[0] = 2; xs[1] = 3; xs[2] = 4; n = 3; }   /* Pokedex */
@@ -1072,7 +1077,7 @@ static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int strid
     }
     /* 3.0: an edge of artwork (a title's flames) is no colour to continue: its majority changes as it moves, a band that
      * flashes. The edge must be mostly one colour along its whole length */
-    if (scr != 5 && scr != 6) {
+    if (scr != 5 && scr != 6 && !table) {
         int same = 0;
         for (int i = 0; i < 16; i++) same += (game[y * stride + (gw - 1) * i / 15] & 0xFFFFFFu) == v[best];
         if (same < 12) return C_BLACK;

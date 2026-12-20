@@ -128,7 +128,7 @@ static void settings_load(MobileApp *a)
     if (t && t[7] >= '0' && t[7] < '0' + UI_TOUCHES) a->ui.touch_mode = t[7] - '0';
     else if (strstr(buf, "touch=0")) a->ui.touch_mode = UI_TOUCH_OFF;
     { const char *g = strstr(buf, "game="); if (g && g[5] >= '0' && g[5] < '0' + APP_GAMES) a->game = g[5] - '0'; }
-    if (strstr(buf, "sides=0")) a->ui.blur_sides = false;   /* 3.0: BLUR unless WALLS was chosen */
+    { const char *sd = strstr(buf, "sides="); if (sd && sd[6] >= '0' && sd[6] < '0' + ND_SIDES_N) a->ui.sides = sd[6] - '0'; }   /* 3.0 */
     if (strstr(buf, "controls=1")) a->ui.hide_controls = true;
     if (strstr(buf, "controls=2")) a->ui.flippad = true;
     const char *f = strstr(buf, "filter=");
@@ -154,7 +154,7 @@ static void settings_save(MobileApp *a)
     int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=3\nsides=%d\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
                      a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
-                     (unsigned)a->wide, (unsigned)a->wide_set, a->ui.blur_sides ? 1 : 0);
+                     (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
         write_later(a, 1, p, buf, (size_t)n);
@@ -292,7 +292,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     screen_init(&a->scr);
     ui_init(&a->ui);
     a->wide = APP_WIDE_DEFAULT;
-    a->ui.blur_sides = true;
+    a->ui.sides = ND_SIDES_BLUR;
     settings_load(a);
     a->ui.no_rom = true;
     char p[600];
@@ -1159,6 +1159,7 @@ void app_update(MobileApp *a, double now)
         int lw = 0, lh = 0;
         if (a->pb) pb_layout_size(a->pb, &lw, &lh);
         a->ui.view_ok = lw > 0 && lh > 0 && a->ui.W > 0 && (float)lh / lw > 0.8f * (float)a->ui.H / a->ui.W;
+        a->ui.walls_ok = a->pb && (pb_is_kirby(a->pb) || pb_is_gator(a->pb));   /* the tables with real walls (3.0) */
     }
     int act = ui_take_action(&a->ui);
     if (act >= UI_ACT_PICK_GAME && act < UI_ACT_PICK_GAME + APP_GAMES) {
@@ -1213,7 +1214,7 @@ void app_update(MobileApp *a, double now)
         break;
     case UI_ACT_TOGGLE_SIDES:
         if (!ui_has_sides(&a->ui)) { ui_toast(&a->ui, "The table already fills the width", 2); break; }
-        a->ui.blur_sides = !a->ui.blur_sides;
+        a->ui.sides = a->ui.sides == ND_SIDES_BLUR ? ND_SIDES_FRAME : a->ui.sides == ND_SIDES_FRAME ? ND_SIDES_WALLS : ND_SIDES_BLUR;
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_CONTROLS:                       /* SHOWN, HIDDEN, FLIPPAD */

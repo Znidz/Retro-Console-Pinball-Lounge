@@ -44,7 +44,7 @@ enum {
     UI_ACT_NONE = 0, UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION,
     UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
     UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW,
-    UI_ACT_TOGGLE_SIDES, /* SIDES: BLUR / WALLS (3.0) */
+    UI_ACT_TOGGLE_SIDES, /* SIDES: BLUR, FRAME, WALLS (3.0) */
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
     UI_ACT_ADD_FOLDER,   /* the picker's ADD A FOLDER (Ui.can_folder) */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
@@ -122,7 +122,8 @@ typedef struct {
     bool full_width;                /* VIEW: FULL WIDTH (this game's choice): a tall table as wide as the screen, scrolled to
                                        follow the ball (screen.c), else WHOLE TABLE */
     bool view_ok;                   /* VIEW does something for this game (a table taller than the screen's shape) */
-    bool blur_sides;                /* SIDES: BLUR (true) or WALLS beside a picture narrower than the screen */
+    int sides;                      /* SIDES: ND_SIDES_BLUR, _FRAME or _WALLS beside a picture narrower than the screen */
+    bool walls_ok;                  /* this game's table has walls to continue (Kirby, Gator; app.c) */
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
     int wcam_row;                   /* FULL WIDTH: the row shown (moves once wcam is a whole row away: no 1-row wobble) */
     int wfocus, wcand, wcand_n;     /* FULL WIDTH: the ball's row followed; a jump is followed once it lasts 2 frames */

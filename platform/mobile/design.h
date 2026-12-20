@@ -32,6 +32,10 @@
 #include "../../src/game/pinball.h"
 
 #define ND_W      160                  /* width of the game: the canvas is as wide as it */
+/* SIDES: beside a picture narrower than the screen (3.0): its walls continued (where it has walls, else the frame), a
+ * blurred copy of it, or a frame made in its colours */
+enum { ND_SIDES_WALLS = 0, ND_SIDES_BLUR = 1, ND_SIDES_FRAME = 2, ND_SIDES_N = 3 };
+
 #define ND_MAX_W  1024                 /* canvas size limits (game pixels) */
 #define ND_MAX_H  1024
 
@@ -75,7 +79,8 @@ typedef struct {
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
     bool split;                        /* FLIPPAD: the picture at the right, a zoomed view on its left (nd_layout) */
-    bool blur_sides;                   /* beside a picture narrower than the screen: a blurred copy of it (3.0), else its walls */
+    int sides;                         /* beside a picture narrower than the screen (3.0): ND_SIDES_* */
+    bool walls_ok;                     /* the table's sides are walls that may be continued (Kirby, Gator) */
     NdRect btn[ND_NBTN];               /* controls (canvas pixels); the pad: the box of its cross */
 } NdLayout;
 

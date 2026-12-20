@@ -1565,6 +1565,131 @@ static void blur_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int s
     }
 }
 
+/* SIDES: FRAME (3.0). A frame made for the table, in its own colours and at its own pixels: the colours it uses most
+ * (a histogram of 16 levels a channel), from which a deep one (outlines), a base (the panel), an accent (the rail, the
+ * inlays) and a light one (the highlights); then, from the playfield outwards, a bevelled rail, a pinstripe and a panel
+ * dithered darker towards the edge of the screen, studs and diamond inlays along it. The colours are kept a few seconds
+ * (the table's flashes and fades do not move the frame). */
+typedef struct { uint32_t deep, base, base2, accent, accent2, light, mid; } FramePal;
+
+static int luma8(uint32_t c) { return (int)((2 * ((c >> 16) & 255) + 5 * ((c >> 8) & 255) + (c & 255)) / 8); }
+static int sat8(uint32_t c)
+{
+    int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+    int mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+    return mx ? (mx - mn) * 255 / mx : 0;
+}
+static int cdist(uint32_t a, uint32_t b)
+{
+    int d = 0;
+    for (int s = 0; s < 24; s += 8) { int x = (int)((a >> s) & 255) - (int)((b >> s) & 255); d += x < 0 ? -x : x; }
+    return d;
+}
+
+static FramePal frame_palette(const uint32_t *game, int stride, int gw, int gh)
+{
+    static uint32_t cnt[4096];
+    static uint32_t sum[4096][3];
+    memset(cnt, 0, sizeof cnt);
+    memset(sum, 0, sizeof sum);
+    for (int y = 0; y < gh; y += 2)
+        for (int x = 0; x < gw; x += 2) {
+            uint32_t p = game[(size_t)y * stride + x];
+            int r = (p >> 16) & 255, g = (p >> 8) & 255, b = p & 255;
+            int i = (r >> 4) << 8 | (g >> 4) << 4 | (b >> 4);
+            cnt[i]++; sum[i][0] += r; sum[i][1] += g; sum[i][2] += b;
+        }
+    /* the 24 most used colours, most used first */
+    int top[24], nt = 0;
+    for (int k = 0; k < 24; k++) {
+        int best = -1;
+        for (int i = 0; i < 4096; i++) {
+            if (!cnt[i]) continue;
+            bool used = false;
+            for (int j = 0; j < nt; j++) if (top[j] == i) used = true;
+            if (!used && (best < 0 || cnt[i] > cnt[best])) best = i;
+        }
+        if (best < 0) break;
+        top[nt++] = best;
+    }
+    uint32_t col[24];
+    for (int j = 0; j < nt; j++) {
+        int i = top[j];
+        col[j] = (sum[i][0] / cnt[i]) << 16 | (sum[i][1] / cnt[i]) << 8 | (sum[i][2] / cnt[i]);
+    }
+    FramePal f;
+    int deep = -1, base = -1, accent = -1, light = -1;
+    for (int j = 0; j < nt; j++) {
+        int y = luma8(col[j]), s = sat8(col[j]);
+        if (deep < 0 || y < luma8(col[deep])) deep = j;
+        if (base < 0 && y >= 20 && y <= 100) base = j;
+        if (accent < 0 && s >= 90 && y >= 60 && y <= 220) accent = j;
+        if (light < 0 && y >= 170) light = j;
+    }
+    f.deep = deep >= 0 ? col[deep] : 0x000000u;
+    if (luma8(f.deep) > 40) f.deep = mix(f.deep, C_BLACK, 3, 4);
+    f.accent = accent >= 0 ? col[accent] : light >= 0 ? col[light] : 0x9098A8u;
+    f.base = base >= 0 && cdist(col[base], f.accent) > 60 ? col[base] : mix(f.accent, C_BLACK, 13, 20);
+    f.light = light >= 0 && cdist(col[light], f.accent) > 60 ? col[light] : mix(f.accent, C_WHITE, 1, 2);
+    f.base2 = mix(f.base, f.deep, 11, 20);
+    f.accent2 = mix(f.accent, f.deep, 1, 2);
+    f.mid = mix(f.accent, f.base, 1, 2);
+    return f;
+}
+
+static void frame_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int stride)
+{
+    static FramePal pal;
+    static int pw = -1, ph = -1, age = 0;
+    if (pw != L->gw || ph != L->gh || ++age >= 240) {      /* a new picture size, or a few seconds: its colours again */
+        pal = frame_palette(game, stride, L->gw, L->gh);
+        pw = L->gw; ph = L->gh; age = 0;
+    }
+    static const int bayer[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    int y0 = L->gy < 0 ? 0 : L->gy, y1 = L->gy + L->gh > c->h ? c->h : L->gy + L->gh;
+    for (int side = 0; side < 2; side++) {
+        int w = side == 0 ? L->gx : c->w - (L->gx + L->gw);
+        if (w <= 0) continue;
+        int dc = (9 + w - 1) / 2;                           /* the inlays' column: between the pinstripe and the edge */
+        int r = (w - 12) / 2 < 5 ? (w - 12) / 2 : 5;
+        for (int y = y0; y < y1; y++) {
+            int ry = y - L->gy;
+            uint32_t *row = c->p + (size_t)y * c->w;
+            for (int d = 0; d < w; d++) {
+                int x = side == 0 ? L->gx - 1 - d : L->gx + L->gw + d;
+                if (x < 0 || x >= c->w) continue;
+                uint32_t col;
+                if (d == 0 || d == 4) col = pal.deep;       /* the rail: outlined, lit, coloured, shaded */
+                else if (d == 1) col = pal.light;
+                else if (d == 2) col = pal.accent;
+                else if (d == 3) col = pal.accent2;
+                else if (d == w - 1) col = pal.deep;         /* the edge of the screen */
+                else {
+                    float tt = (float)(d - 5) / (w - 6 > 1 ? w - 6 : 1);
+                    col = tt * 16.0f > bayer[y & 3][x & 3] + 0.5f ? pal.base2 : pal.base;
+                    if (d == 7 && w >= 12) col = pal.mid;    /* a pinstripe */
+                }
+                /* studs along the rail, every 32 rows */
+                if (w >= 16) {
+                    int sy = ((ry % 32) + 32) % 32 - 15, sx = d - 10;
+                    if (sx >= -1 && sx <= 1 && sy >= -1 && sy <= 1) {
+                        int ox = side == 0 ? -sx : sx;          /* the light from the top left on both sides */
+                        col = (ox < 0 && sy < 0) || (ox + sy == -1) ? pal.light : (ox > 0 && sy > 0) || ox + sy == 1 ? pal.deep : pal.accent;
+                    }
+                }
+                /* diamond inlays between the studs */
+                if (w >= 24 && r >= 2) {
+                    int iy = ((ry + 16) % 32 + 32) % 32 - 15, ix = d - dc;
+                    int ox = side == 0 ? -ix : ix;
+                    int m = (ox < 0 ? -ox : ox) + (iy < 0 ? -iy : iy);
+                    if (m <= r) col = m == r ? pal.deep : (ox + iy < -(r / 2)) ? pal.light : pal.accent;
+                }
+                row[x] = col;
+            }
+        }
+    }
+}
+
 void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, int game_stride, uint32_t *bg, int fade[2])
 {
     Canvas c = { bg, L->cw, L->ch, 0, 0 };
@@ -1604,9 +1729,10 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
         }
 
     /* SIDES: BLUR: a blurred copy of the picture beside it (not in the split layout: its zoomed view is on the left) */
-    if (L->blur_sides && game && !L->split && L->gw >= 32 && L->gw < c.w - 2 && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE) {
-        blur_sides(&c, L, game, game_stride);
-        return;
+    if (game && !L->split && L->gw >= 32 && L->gw < c.w - 2 && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE) {
+        int mode = L->sides == ND_SIDES_WALLS && !L->walls_ok ? ND_SIDES_FRAME : L->sides;   /* walls only where there are */
+        if (mode == ND_SIDES_BLUR) { blur_sides(&c, L, game, game_stride); return; }
+        if (mode == ND_SIDES_FRAME) { frame_sides(&c, L, game, game_stride); return; }
     }
     /* a whole table: its walls continued to the sides of the screen (not beside the zoomed view of the split layout, on
      * its left) */

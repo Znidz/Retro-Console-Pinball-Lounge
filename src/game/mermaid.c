@@ -116,6 +116,16 @@ void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h)
     *h = MER_H;
 }
 
+bool mer_live_rect(const Mermaid *m, int *x0, int *y0, int *x1, int *y1)
+{
+    if (!m->table) return false;
+    *x0 = m->g->s.io[0x43] - MER_X0;
+    *x1 = *x0 + 160;
+    *y0 = m->g->s.io[0x42];
+    *y1 = *y0 + MER_VIEW_H;
+    return true;
+}
+
 int mer_focus_y(const Mermaid *m)
 {
     if (!m->table) return -1;

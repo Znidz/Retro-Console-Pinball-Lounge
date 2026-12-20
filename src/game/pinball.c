@@ -1618,8 +1618,11 @@ int pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
     return 0;
 }
 
+static void flip_keep_free(Pinball *pb);
+
 void pb_free(Pinball *pb)
 {
+    flip_keep_free(pb);
     free(pb->snap_a); free(pb->snap_b); free(pb->snap_c); free(pb->snap_r);
     pb->snap_a = pb->snap_b = pb->snap_c = pb->snap_r = NULL;
     free(pb->held);
@@ -1809,6 +1812,139 @@ uint32_t pb_picture_seq(const Pinball *pb) { return pb->hold ? pb->held_seq : (u
 
 const PbView *pb_view(const Pinball *pb) { return &pb->view; }
 
+/* ---- 3.0: the flippers out of the console's view -------------------------------------------------------------------
+ * On a table recorded as the console's camera shows it (Psycho Pinball, Dragon's Revenge, The Little Mermaid II), a flipper
+ * out of the camera's sight is not drawn by the game: the picture kept its last look, a flipper up or down that did not
+ * follow its key, cut where the camera's edge crossed it. Here each flipper's box (found by pressing the keys: uisim
+ * flipheat) is recorded while the camera shows it all: its look with its key held, and let go (the most frequent colour of
+ * each pixel over several moments: the ball passing over it does not count); out of sight, the look its key asks for now.
+ * The games whose flippers are always drawn (Pokemon Pinball, Super Robot Pinball, Kirby, Gator, Devil Crash) need none. */
+#define FK_MERMAID 100
+#define FK_SAMPLES 8
+typedef struct { int game, table, side, x0, y0, x1, y1; } FkDef;  /* side 0: the left flipper's key, 1: the right one's */
+static const FkDef FK_DEFS[] = {
+    /* Psycho Pinball, its picture (the score above): 0 Wild West, 1 The Abyss, 2 Psycho, 3 Trick or Treat */
+    { MDT_PSYCHO, 0, 0, 75, 716, 132, 764 }, { MDT_PSYCHO, 0, 1, 164, 716, 221, 764 },
+    { MDT_PSYCHO, 1, 0, 75, 948, 132, 996 }, { MDT_PSYCHO, 1, 1, 164, 948, 221, 996 },
+    { MDT_PSYCHO, 2, 0, 75, 740, 132, 788 }, { MDT_PSYCHO, 2, 1, 164, 740, 221, 788 },
+    { MDT_PSYCHO, 3, 0, 9, 527, 50, 568 }, { MDT_PSYCHO, 3, 0, 75, 716, 132, 764 }, { MDT_PSYCHO, 3, 1, 164, 716, 221, 764 },
+    /* Dragon's Revenge: four pairs up the table (the third: its right one higher) */
+    { MDT_DRAGON, 0, 0, 123, 254, 161, 286 }, { MDT_DRAGON, 0, 1, 187, 254, 225, 286 }, { MDT_DRAGON, 0, 1, 218, 412, 256, 444 },
+    { MDT_DRAGON, 0, 0, 74, 450, 112, 481 }, { MDT_DRAGON, 0, 1, 144, 450, 182, 482 },
+    { MDT_DRAGON, 0, 0, 86, 666, 124, 697 }, { MDT_DRAGON, 0, 1, 146, 666, 184, 697 },
+    /* The Little Mermaid II: the two at the bottom, two on the left higher up */
+    { FK_MERMAID, 0, 0, 12, 150, 33, 171 }, { FK_MERMAID, 0, 0, 0, 228, 17, 256 },
+    { FK_MERMAID, 0, 0, 60, 292, 81, 310 }, { FK_MERMAID, 0, 1, 93, 292, 114, 310 },
+};
+#define FK_N ((int)(sizeof FK_DEFS / sizeof FK_DEFS[0]))
+#define FK_PAD 2
+
+typedef struct {
+    uint32_t *smp[2];            /* FK_SAMPLES looks of the box, up (1) and down (0) */
+    uint32_t *img[2];            /* their most frequent colour, pixel by pixel */
+    int n[2], at[2];
+    long last[2];                /* the frame of the last sample */
+} FkBox;
+
+struct FlipKeep {
+    FkBox box[FK_N];
+    int held[2], free_[2];       /* frames each key has been held, let go */
+};
+
+static void fk_rect(const FkDef *d, int w, int h, int *x0, int *y0, int *x1, int *y1)
+{
+    *x0 = d->x0 - FK_PAD < 0 ? 0 : d->x0 - FK_PAD;
+    *y0 = d->y0 - FK_PAD < 0 ? 0 : d->y0 - FK_PAD;
+    *x1 = d->x1 + FK_PAD > w ? w : d->x1 + FK_PAD;
+    *y1 = d->y1 + FK_PAD > h ? h : d->y1 + FK_PAD;
+}
+
+static void fk_sample(FkBox *b, int st, const uint32_t *pic, int stride, int x0, int y0, int bw, int bh)
+{
+    size_t n = (size_t)bw * bh;
+    if (!b->smp[st]) {
+        b->smp[st] = (uint32_t *)malloc(n * FK_SAMPLES * sizeof(uint32_t));
+        b->img[st] = (uint32_t *)malloc(n * sizeof(uint32_t));
+        if (!b->smp[st] || !b->img[st]) { free(b->smp[st]); free(b->img[st]); b->smp[st] = b->img[st] = NULL; return; }
+    }
+    uint32_t *s = b->smp[st] + n * (size_t)b->at[st];
+    for (int y = 0; y < bh; y++) memcpy(s + (size_t)y * bw, pic + (size_t)(y0 + y) * stride + x0, (size_t)bw * sizeof(uint32_t));
+    b->at[st] = (b->at[st] + 1) % FK_SAMPLES;
+    if (b->n[st] < FK_SAMPLES) b->n[st]++;
+    for (size_t i = 0; i < n; i++) {                    /* the most frequent colour of each pixel */
+        uint32_t best = b->smp[st][i];
+        int bn = 0;
+        for (int k = 0; k < b->n[st]; k++) {
+            uint32_t v = b->smp[st][n * (size_t)k + i];
+            int c = 0;
+            for (int j = 0; j < b->n[st]; j++) c += b->smp[st][n * (size_t)j + i] == v;
+            if (c > bn) { bn = c; best = v; }
+        }
+        b->img[st][i] = best;
+    }
+}
+
+static void flip_keep(Pinball *pb, uint8_t buttons)
+{
+    int game = 0, lx0, ly0, lx1, ly1, table = 0;
+    if (pb->md) {
+        game = pb_md_game(pb);
+        if (!mdt_live_rect(pb->md, &lx0, &ly0, &lx1, &ly1, &table)) return;
+    } else if (pb->srp && pb->srp->mer) {
+        game = FK_MERMAID;
+        if (!mer_live_rect(pb->srp->mer, &lx0, &ly0, &lx1, &ly1)) return;
+    } else return;
+    if (!pb->fk) {
+        pb->fk = (struct FlipKeep *)calloc(1, sizeof *pb->fk);
+        if (!pb->fk) return;
+    }
+    struct FlipKeep *k = pb->fk;
+    bool down[2] = { (buttons & GBC_LEFT) != 0, (buttons & GBC_A) != 0 };
+    for (int s = 0; s < 2; s++) {
+        if (down[s]) { k->held[s]++; k->free_[s] = 0; }
+        else { k->free_[s]++; k->held[s] = 0; }
+    }
+    int w, h, stride;
+    uint32_t *pic = (uint32_t *)pb_frame(pb, &w, &h, &stride);
+    long frame = (long)pb->st.frame;
+    for (int i = 0; i < FK_N; i++) {
+        const FkDef *d = &FK_DEFS[i];
+        if (d->game != game || d->table != table) continue;
+        FkBox *b = &k->box[i];
+        int x0, y0, x1, y1;
+        fk_rect(d, w, h, &x0, &y0, &x1, &y1);
+        int bw = x1 - x0, bh = y1 - y0;
+        if (bw <= 0 || bh <= 0) continue;
+        if (x0 >= lx0 && x1 <= lx1 && y0 >= ly0 && y1 <= ly1) {        /* in sight: the game's own, recorded */
+            int st = k->held[d->side] >= 5 ? 1 : k->free_[d->side] >= 10 ? 0 : -1;
+            if (st >= 0 && frame - b->last[st] >= 12) {
+                fk_sample(b, st, pic, stride, x0, y0, bw, bh);
+                b->last[st] = frame;
+            }
+            continue;
+        }
+        int st = k->held[d->side] >= 1 ? 1 : 0;
+        if (b->n[st] < 3) continue;                                     /* not seen enough yet: as it was */
+        const uint32_t *img = b->img[st];
+        for (int y = y0; y < y1; y++) {
+            bool row_live = y >= ly0 && y < ly1;
+            uint32_t *o = pic + (size_t)y * stride;
+            const uint32_t *src = img + (size_t)(y - y0) * bw - x0;
+            for (int x = x0; x < x1; x++)
+                if (!row_live || x < lx0 || x >= lx1) o[x] = src[x];
+        }
+    }
+}
+
+static void flip_keep_free(Pinball *pb)
+{
+    if (!pb->fk) return;
+    for (int i = 0; i < FK_N; i++)
+        for (int s = 0; s < 2; s++) { free(pb->fk->box[i].smp[s]); free(pb->fk->box[i].img[s]); }
+    free(pb->fk);
+    pb->fk = NULL;
+}
+
 static void view_now(Pinball *pb);
 
 void pb_run_frame(Pinball *pb, uint8_t buttons)
@@ -1817,6 +1953,7 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
         md_set_pad(md_buttons(pb, buttons));
         md_run_frame();
         mdt_frame(pb->md);
+        flip_keep(pb, buttons);
         pb->st.frame++;
         view_now(pb);
         return;
@@ -1825,6 +1962,7 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
         gbc_set_buttons(&pb->g, buttons);
         srp_run_frame(pb->srp);
         srp_compose(pb->srp, pb->srp_pic, SRP_PIC_W, &pb->srp_w, &pb->srp_h);
+        flip_keep(pb, buttons);
         pb->st.frame++;
         view_now(pb);
         return;

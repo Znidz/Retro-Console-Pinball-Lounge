@@ -61,6 +61,7 @@ typedef struct {
     int panel_frames;               /* frames it is still shown over the table's edge (it changed) */
     bool panel_seen;
     bool swept;                     /* this table's unseen lines were fetched (or none were missing) */
+    int slot;                       /* the table played (its map: slot_*; Psycho Pinball: $FF0509) */
     uint32_t *pic;
 } MdTall;
 
@@ -84,6 +85,9 @@ void mdt_layout_size(const MdTall *t, int *w, int *h);
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right);
 /* the row of the picture the camera's middle is at (the ball is near it), -1 off the table */
 int  mdt_focus_y(const MdTall *t);
+/* 3.0: on the table, the part of the picture the console's screen shows now (x0 <= x < x1, y0 <= y < y1), and which table
+ * (0-3): false elsewhere */
+bool mdt_live_rect(const MdTall *t, int *x0, int *y0, int *x1, int *y1, int *table);
 /* 3.0: the tables' maps as bytes (malloc'd, NULL: none, or nothing new since the last call unless `always`), and back */
 uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always);
 void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size);

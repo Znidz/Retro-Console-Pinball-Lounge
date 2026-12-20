@@ -47,4 +47,5 @@ bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, in
 void mdt_layout_size(const MdTall *t, int *w, int *h) { (void)t; *w = *h = 0; }
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right) { (void)t; *y0 = *y1 = 0; *left = *right = false; return false; }
 int  mdt_focus_y(const MdTall *t) { (void)t; return -1; }
+bool mdt_live_rect(const MdTall *t, int *x0, int *y0, int *x1, int *y1, int *table) { (void)t; (void)x0; (void)y0; (void)x1; (void)y1; (void)table; return false; }
 uint16_t mdt_map_buttons(const MdTall *t, uint8_t gb_buttons) { (void)t; (void)gb_buttons; return 0; }

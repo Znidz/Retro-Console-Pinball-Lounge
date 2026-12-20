@@ -256,7 +256,7 @@ static bool start_game(MobileApp *a, bool resume)
     a->pb = pb;
     a->ui.full_width = (a->wide >> a->game) & 1;  /* VIEW: this game's */
     a->ui.wcam = -1;
-    pb_set_full_width(pb, a->ui.full_width);
+    pb_set_full_width(pb, a->ui.full_width || a->ui.flippad);   /* FLIPPAD: always (3.0) */
     nd_set_flipper(pb_flipper_tiles(pb));       /* the game's flipper in the flipper keys */
     pb_set_narrow(pb, true);                    /* the table at its original width, always */
     pb_set_antilag(pb, true);                   /* no frame skipped by the game (see pinball.h) */
@@ -1168,7 +1168,8 @@ void app_update(MobileApp *a, double now)
     {
         int lw = 0, lh = 0;
         if (a->pb) pb_layout_size(a->pb, &lw, &lh);
-        a->ui.view_ok = lw > 0 && lh > 0 && a->ui.W > 0 && (float)lh / lw > 0.8f * (float)a->ui.H / a->ui.W;
+        a->ui.view_ok = lw > 0 && lh > 0 && a->ui.W > 0 && (float)lh / lw > 0.8f * (float)a->ui.H / a->ui.W &&
+                        !a->ui.flippad;                 /* FLIPPAD: always the width (3.0) */
         a->ui.walls_ok = a->pb && (pb_is_kirby(a->pb) || pb_is_gator(a->pb));   /* the tables whose walls tile (3.0) */
     }
     int act = ui_take_action(&a->ui);
@@ -1214,12 +1215,12 @@ void app_update(MobileApp *a, double now)
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_VIEW:                           /* WHOLE TABLE, FULL WIDTH: this game's */
-        if (!a->ui.view_ok) { ui_toast(&a->ui, "The whole table already fits", 2); break; }
+        if (!a->ui.view_ok) { ui_toast(&a->ui, a->ui.flippad ? "FLIPPAD always fills the width" : "The whole table already fits", 2); break; }
         a->ui.full_width = !a->ui.full_width;
         a->ui.wcam = -1;
         a->wide = (a->wide & ~(1u << a->game)) | (a->ui.full_width ? 1u << a->game : 0);
         a->wide_set |= 1u << a->game;
-        if (a->pb) pb_set_full_width(a->pb, a->ui.full_width);
+        if (a->pb) pb_set_full_width(a->pb, a->ui.full_width || a->ui.flippad);
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_SIDES:
@@ -1235,6 +1236,8 @@ void app_update(MobileApp *a, double now)
         if (a->ui.flippad) a->ui.flippad = a->ui.hide_controls = false;
         else if (a->ui.hide_controls) a->ui.flippad = true;
         else a->ui.hide_controls = true;
+        a->ui.wcam = -1;
+        if (a->pb) pb_set_full_width(a->pb, a->ui.full_width || a->ui.flippad);
         settings_save(a);
         break;
     case UI_ACT_NEXT_GAME:

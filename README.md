@@ -41,7 +41,7 @@ The app is called **Retro Console Pinball Lounge**. The APK is built by GitHub f
 
 Android 8.0 or later, 64-bit ARM. To keep updates installing over each other, builds are signed with a fixed key when the repository has the secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASS` (the key itself is never in the repository).
 
-**8BitDo FlipPad:** in the menu, set **CONTROLS : FLIPPAD**. Everything goes in the part of the screen above the pad (the top 47%), with no touch controls (the pad's buttons play: left is the left flipper, A the right one) and MENU and START just above the pad. On a table, the left of the screen is a zoomed view that follows the ball and the right is the whole table, with the zoomed part outlined. Screens that fit whole (menus, the Game Boy-sized screens) are shown large across the width.
+**8BitDo FlipPad:** in the menu, set **CONTROLS : FLIPPAD**. Everything goes in the part of the screen above the pad (the top 47%), with no touch controls (the pad's buttons play: left is the left flipper, A the right one) and MENU and START just above the pad. A table fills the width (as FULL WIDTH: Devil Crash without its panel) and scrolls up and down with the ball, its score and status bar kept in sight; nothing of it goes under the pad. Screens that fit whole (menus, the Game Boy-sized screens) are shown whole.
 
 **Controls on a phone:** in Super Robot Pinball the two flipper keys play the left and right flippers and the tilt pad bumps the table. The other games show the Game Boy's own D-pad, A, B and START. Bluetooth and USB gamepads and keyboards work too.
 

@@ -171,6 +171,7 @@ static void pick_map(MdTall *t)
 {
     if (!t->slot_a[0]) return;
     int k = t->p->var_addr ? md_ram8(t->p->var_addr) % MDT_SLOTS : 0;
+    t->slot = k;
     t->map_a = t->slot_a[k];
     t->map_b = t->slot_b[k];
     t->known = t->slot_known[k];
@@ -712,6 +713,18 @@ bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right)
     *y1 = t->h;
     *left = t->p->tx0 == 0;
     *right = t->p->tx1 == 320;                         /* Devil Crash: its panel on the right */
+    return true;
+}
+
+bool mdt_live_rect(const MdTall *t, int *x0, int *y0, int *x1, int *y1, int *table)
+{
+    if (!t->p || !t->table) return false;
+    const MdtProfile *p = t->p;
+    *x0 = 0;
+    *x1 = t->w;
+    *y0 = p->hud_h + t->cam + table_top(p) - t->wy0;
+    *y1 = p->hud_h + t->cam + 224 - t->wy0;
+    *table = t->slot;
     return true;
 }
 

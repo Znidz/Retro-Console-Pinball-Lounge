@@ -32,6 +32,13 @@ void screen_reset(NdScreen *s, int table)
     s->disp_table = table;
 }
 
+/* FULL WIDTH: the rows of a picture w wide shown at the screen's width. FLIPPAD (3.0): in the part above the pad, always */
+static int fw_rows(const Ui *ui, int w)
+{
+    if (ui->flippad) return nd_full_width_rows(ui->W, (int)(ui->H * UI_FLIPPAD_TOP), 0, w, true);
+    return nd_full_width_rows(ui->W, ui->H, ui->inset_b, w, ui->hide_controls && ui->tee);
+}
+
 /* what the game shows: the field controls, the table played */
 void screen_context(NdScreen *s, const Pinball *pb, Ui *ui)
 {
@@ -44,8 +51,8 @@ void screen_context(NdScreen *s, const Pinball *pb, Ui *ui)
     ui->gator = pb_is_gator(pb);
     pb_layout_size(pb, &ui->lay_w, &ui->lay_h);
     ui->focus_y = pb_focus_y((Pinball *)pb);
-    if (ui->full_width && !ui->flippad && ui->lay_w > 0) {    /* FULL WIDTH: laid out for the part shown */
-        int rows = nd_full_width_rows(ui->W, ui->H, ui->inset_b, ui->lay_w, ui->hide_controls && ui->tee);
+    if ((ui->full_width || ui->flippad) && ui->lay_w > 0) {    /* FULL WIDTH (always with FLIPPAD): laid out for the part shown */
+        int rows = fw_rows(ui, ui->lay_w);
         if (rows >= 64 && rows < ui->lay_h) ui->lay_h = rows;
     }
     int t = pb_table(pb);
@@ -60,8 +67,8 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     static size_t cap;
     int y0, y1;
     bool l, r;
-    if (!ui->full_width || ui->flippad || !pb_table_edges(pb, &y0, &y1, &l, &r)) { ui->wcam = -1; return px; }
-    int rows = nd_full_width_rows(ui->W, ui->H, ui->inset_b, *w, ui->hide_controls && ui->tee);
+    if (!(ui->full_width || ui->flippad) || !pb_table_edges(pb, &y0, &y1, &l, &r)) { ui->wcam = -1; return px; }
+    int rows = fw_rows(ui, *w);
     int bottom = *h - y1, mid = rows - y0 - bottom, span = y1 - y0;
     if (rows >= *h || mid < 48 || span <= mid) { ui->wcam = -1; return px; }
     int maxc = span - mid;

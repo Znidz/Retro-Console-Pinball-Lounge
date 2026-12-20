@@ -718,6 +718,102 @@ int main(int argc, char **argv)
             app_layout(&app, W, H);
             app_set_insets(&app, ins[0], ins[1], ins[2], ins[3], ins[4]);
         } else if (!strncmp(a, "s:", 2)) shot(a + 2);
+        else if (!strncmp(a, "flipheat:", 9)) {
+            /* flipheat:N:SEED:NAME (3.0): the flippers pressed and let go one at a time at random for N frames; each pixel of the
+             * table's picture: how much more often it changes in the 3 frames after a change of the left (right) flipper key
+             * than after none. NAME_l.png NAME_r.png (white: the flippers), and the boxes of the clusters printed */
+            char nm[64] = "heat";
+            if (sscanf(a + 9, "%d:%d", &n, &seed) < 2) { fprintf(stderr, "flipheat:N:SEED:NAME\n"); continue; }
+            const char *c3 = strchr(strchr(a + 9, ':') + 1, ':');
+            if (c3) snprintf(nm, sizeof nm, "%s", c3 + 1);
+            srand((unsigned)seed);
+            enum { HW = 320, HH = 1200 };
+            static uint32_t prev[HW * HH];
+            static int ch[3][HW * HH], cnt[3];
+            memset(ch, 0, sizeof ch); memset(cnt, 0, sizeof cnt);
+            int fw = 0, fh = 0, st, pw = -1, ph = -1, kind = 0, age = 99;
+            bool prev_ok = false;
+            for (int k = 0; k < n; k++) {
+                if (k % 10 == 0) {
+                    int r = rand() % 3;                    /* 0 none, 1 left, 2 right: that key changes */
+                    if (r == 1) pad ^= GBC_LEFT;
+                    if (r == 2) pad ^= GBC_A;
+                    if (rand() % 100 < 2) pad |= GBC_A;
+                    kind = r; age = 0;
+                }
+                frame();
+                if (!app.pb) continue;
+                const uint32_t *px = pb_frame(app.pb, &fw, &fh, &st);
+                if (fw > HW || fh > HH) continue;
+                if (fh < 300) { age = 99; continue; }             /* not the table */
+                if (pw < 0) { pw = fw; ph = fh; }
+                if (fw != pw || fh != ph) { age = 99; continue; }
+                if (age < 3 && prev_ok) {
+                    cnt[kind]++;
+                    for (int y = 0; y < fh; y++)
+                        for (int x = 0; x < fw; x++)
+                            if ((px[(size_t)y * st + x] & 0xFFFFFF) != (prev[y * HW + x] & 0xFFFFFF)) ch[kind][y * HW + x]++;
+                }
+                age++;
+                for (int y = 0; y < fh; y++) memcpy(prev + y * HW, px + (size_t)y * st, fw * 4);
+                prev_ok = true;
+            }
+            pad &= (uint8_t)~(GBC_LEFT | GBC_A);
+            printf("flipheat: %dx%d, frames after none %d, left %d, right %d\n", pw, ph, cnt[0], cnt[1], cnt[2]);
+            static uint32_t img[HW * HH];
+            for (int side = 1; side <= 2; side++) {
+                for (int i = 0; i < pw * ph; i++) {
+                    int x = i % pw, y = i / pw;
+                    float f = cnt[side] ? (float)ch[side][y * HW + x] / cnt[side] : 0, b = cnt[0] ? (float)ch[0][y * HW + x] / cnt[0] : 0;
+                    float d = f - b;
+                    int v = d <= 0 ? 0 : d >= 0.25f ? 255 : (int)(d * 1020);
+                    img[i] = (uint32_t)(v * 0x010101);
+                }
+                char pth[600];
+                snprintf(pth, sizeof pth, "%s_%s_%c.png", prefix, nm, side == 1 ? 'l' : 'r');
+                png_write_rgb(pth, img, pw, ph, pw, 1);
+            }
+        }
+        else if (!strncmp(a, "upflip:", 7)) {
+            /* upflip:MAX:SEED:NAME (3.0): the flippers flicked at random until the ball is in the top third of the table
+             * (pb_focus_y), then both held: the table's picture NAME_up.png, let go: NAME_dn.png (the flippers out of the
+             * console's view must move too) */
+            char nm[64] = "upflip";
+            if (sscanf(a + 7, "%d:%d", &n, &seed) < 2) { fprintf(stderr, "upflip:MAX:SEED:NAME\n"); continue; }
+            const char *c3 = strchr(strchr(a + 7, ':') + 1, ':');
+            if (c3) snprintf(nm, sizeof nm, "%s", c3 + 1);
+            srand((unsigned)seed);
+            int k = 0, fw = 0, fh = 0, st;
+            for (; k < n; k++) {
+                if (k % 6 == 0) {
+                    pad &= (uint8_t)~(GBC_LEFT | GBC_A);
+                    if (rand() % 100 < 40) pad |= GBC_LEFT;
+                    if (rand() % 100 < 40) pad |= GBC_A;
+                    if (rand() % 100 < 3) pad |= GBC_A;
+                }
+                frame();
+                if (!app.pb) continue;
+                pb_frame(app.pb, &fw, &fh, &st);
+                int fy = pb_focus_y(app.pb);
+                if (k > 300 && fy >= 0 && fh > 200 && fy < fh * 0.3) break;
+            }
+            pad &= (uint8_t)~(GBC_LEFT | GBC_A);
+            for (int j = 0; j < 12; j++) frame();
+            printf("upflip: ball up after %d frames\n", k);
+            if (!app.pb) continue;
+            const uint32_t *px;
+            char pth[600];
+            px = pb_frame(app.pb, &fw, &fh, &st);
+            snprintf(pth, sizeof pth, "%s_%s_dn.png", prefix, nm);
+            png_write_rgb(pth, px, fw, fh, st, 1);
+            pad |= GBC_LEFT | GBC_A;
+            for (int j = 0; j < 8; j++) frame();
+            px = pb_frame(app.pb, &fw, &fh, &st);
+            snprintf(pth, sizeof pth, "%s_%s_up.png", prefix, nm);
+            png_write_rgb(pth, px, fw, fh, st, 1);
+            pad &= (uint8_t)~(GBC_LEFT | GBC_A);
+            frame();
+        }
         else if (!strncmp(a, "c:", 2)) {
             /* the image before scaling to the screen: pixel perfect at any integer zoom */
             app_build(&app, &list);

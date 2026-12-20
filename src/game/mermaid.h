@@ -1,0 +1,47 @@
+/*
+ * The Little Mermaid II: Pinball Frenzy, its whole table (3.0).
+ *
+ * The game shows its table through its own 160 x 136 window, scrolled both ways (SCX 8..23, SCY 0..176) over a map it
+ * streams in as it scrolls (the rows and columns coming into view written by DMA), with its status bar in the window
+ * under it (WY 136). The table is never all in video memory, so it is recorded as it is seen: each frame, the lines of
+ * the background drawn again without the sprites (the core's line renderer) go to a picture of the table at their
+ * place on it (world x = SCX + x, world y = SCY + line); the sprites (what the screen shows over that background)
+ * to a layer of their own, kept where they were last seen (the flippers, the objects out of view). The picture shown:
+ * the table, the screen itself where it is, the status bar under it.
+ */
+#ifndef MERMAID_H
+#define MERMAID_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include "../core/gbc.h"
+
+#define MER_X0       8          /* the table's first column: on it the game never scrolls further left than SCX 8 */
+#define MER_W        176        /* the table: world columns 8..183 (SCX 8 to 23, the screen 160 wide) */
+#define MER_TABLE_H  312        /* world rows 0..311 (SCY up to 176, 136 lines of table on the screen) */
+#define MER_VIEW_H   136        /* the table's lines on the screen (WY) */
+#define MER_HUD_H    8          /* the status bar: the window, the screen's last 8 lines */
+#define MER_H        (MER_TABLE_H + MER_HUD_H)
+
+typedef struct {
+    GBC *g;
+    bool table;                 /* the screen shows the table (its window, its scroll) */
+    int miss;                   /* frames in a row that did not */
+    int settle;                 /* frames on the table since it came */
+    int last_x, last_y;         /* the scroll of the frame before */
+    int steady;                 /* frames in a row with a small move of the scroll */
+    uint32_t bg[MER_TABLE_H][MER_W];   /* the table's background as last seen */
+    uint32_t spr[MER_TABLE_H][MER_W];  /* the sprites as last seen (MER_NONE: none) */
+    uint8_t known[MER_TABLE_H][MER_W]; /* seen at least once */
+} Mermaid;
+
+#define MER_NONE 0x01000000u    /* no sprite there (a colour the screen never has: its top byte) */
+
+bool mer_is_rom(const uint8_t *rom, size_t size);
+void mer_init(Mermaid *m, GBC *g);
+void mer_reset(Mermaid *m);                 /* a snapshot loaded: all to be seen again */
+void mer_frame(Mermaid *m);                 /* after the game's frame: what it showed of the table */
+void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h);
+int  mer_focus_y(const Mermaid *m);         /* the middle of the game's view on the picture (its camera follows the ball) */
+
+#endif

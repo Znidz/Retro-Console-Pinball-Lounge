@@ -369,10 +369,10 @@ static int menu_hit(Ui *ui, float x, float y, bool *in)
 /* ------------------------------------------------------------------ the game picker */
 
 static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKéMON PINBALL", "POKéMON PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
-                                                       "LITTLE MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
+                                                       "LITTLE MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
                                                        "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
 static const char *const PICK_NAME_SHORT[UI_PICK_GAMES] = { "POKéMON PINBALL", "PKMN PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
-                                                             "MERMAID II (EARLY)", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
+                                                             "MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
                                                              "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
 
 /* the button of game i: x, y, w, h (the same for the drawing and the touches) */

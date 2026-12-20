@@ -1470,6 +1470,7 @@ int pb_focus_y(Pinball *pb)
             int y = 72 * pb->g.s.hram[k->p->stop_h] + pb->g.s.hram[0x0D] - 8 - k->p->top;
             return y < 0 ? 0 : y >= k->p->play ? k->p->play - 1 : y;
         }
+        if (pb->srp->mer) return mer_focus_y(pb->srp->mer);
         if (pb->srp->plain || !pb->srp->table) return -1;
         int tx, ty;                                    /* the game's camera follows the ball: the middle of its view */
         srp_viewport(&pb->g, &tx, &ty);
@@ -1497,6 +1498,11 @@ bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right
         *y1 = pb->srp->kirby->p->play;                 /* the status bar under it left out */
         return true;
     }
+    if (pb->srp->mer) {
+        if (!pb->srp->mer->table) return false;
+        *y1 = MER_TABLE_H;                             /* the status bar under it left out */
+        return true;
+    }
     if (pb->srp->plain || !pb->srp->table) return false;
     *y1 = pb->srp_h - SRP_HUD_H;                       /* the status bar under the table */
     return *y1 > 0;
@@ -1508,6 +1514,7 @@ void pb_layout_size(const Pinball *pb, int *w, int *h)
     if (pb->md) { mdt_layout_size(pb->md, w, h); return; }
     if (!pb->srp) return;
     if (pb->srp->kirby) { *w = KB_W; *h = pb->srp->kirby->h; }
+    else if (pb->srp->mer) { *w = MER_W; *h = MER_H; }
     else if (!pb->srp->plain) { *w = SRP_PIC_W; *h = SRP_PIC_H; }
 }
 
@@ -2055,6 +2062,7 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
     if (pb->srp) {                                        /* the screen decides again; nothing of the last frames is kept */
         pb->srp->table = !pb->srp->plain && srp_on_table(&pb->g);
         if (pb->srp->kirby) kirby_reset(pb->srp->kirby);
+        if (pb->srp->mer) mer_reset(pb->srp->mer);
         pb->srp->nspr = pb->srp->npend = pb->srp->nlast = 0;
         srp_compose(pb->srp, pb->srp_pic, SRP_PIC_W, &pb->srp_w, &pb->srp_h);
         return 0;

@@ -14,7 +14,7 @@ Retro Console Pinball Lounge keeps several Game Boy and Mega Drive pinball games
 | Pokémon Pinball (US) and Pokémon Pinball Generations 1.6 | As in Pinball NS (see [README-Pinball-NS.md](README-Pinball-NS.md)) |
 | Kirby's Pinball Land (original or the DX colour patch) | The whole table on one tall screen (three floors, 160 × 432), the flippers moving on every floor. The hub, bonus games and menus are the game's own screen |
 | Revenge of the 'Gator (original or the Gator Gold colour patch) | The whole table on one tall screen (four floors, 160 × 576), the flippers moving on every floor. The game has no tilt: the TILT pad does nothing |
-| Little Mermaid II Pinball Frenzy | Early support: boots and plays on the game's own screen, but some graphics are wrong |
+| Little Mermaid II Pinball Frenzy | Whole table (176 × 320, recorded as the game scrolls over it both ways), the pinball controls (d-pad and A flippers) |
 | Psycho Pinball (Mega Drive) | The whole table on one tall screen (320 × 784, the dot-matrix display above it), at 60 frames a second (the game runs as on an American console). The table fills in as the game pans down it at the start; its top 24 rows when the ball first goes up there. Right flipper key: also the plunger (hold, let go). TILT: the game's tilts (B with left or right) |
 | Devil Crash MD (Mega Drive) | The whole table on one tall screen (320 × 696, the score bar above, the game's panel beside it), at 60 frames a second. Right flipper key: also the plunger. TILT: the game's tilt |
 | Dragon's Revenge (Mega Drive) | The whole table on one tall screen (320 × 712, the balls and score above), at 60 frames a second. Right flipper key: also the plunger. TILT: the game's nudges |
@@ -25,7 +25,7 @@ On the tall tables of every game, the walls at the sides of the table are contin
 
 **Mega Drive.** The Mega Drive is [Genesis Plus GX](https://github.com/ekeeke/Genesis-Plus-GX) (`src/md/gpgx`), under its own licence (`src/md/gpgx/LICENSE.txt`: free, not for sale). Only `src/md/md.c` (its front end), `src/md/mdtall.c` (the whole tables) and `src/md/md_none.c` are this project's; `cart_hw/yx5200.c` is replaced by an empty one (an MP3 cartridge module no pinball game uses). The bonus screens and menus of these games are their own 320 × 224 screen. A table that is streamed into the video memory as the camera moves (Psycho Pinball, Dragon's Revenge) is kept as the camera last saw each part: a light that changes far from the ball shows its change when the camera comes back to it.
 
-**Colour patches.** Kirby's Pinball Land DX (kkzero) and Revenge of the 'Gator Gold (IPS patches) are not included. Add the patch file with + ADD A GAME like a ROM: it is kept in the app and applied to the original ROM of its game, now or whenever that ROM is added (a .zip holding both works too). IPS and BPS patches are supported; a BPS patch checks that it fits the ROM. An IPS patch has no check, so put the game's name in the file name (kirby, gator, mermaid) when you add it before the ROM. The patched game replaces the original in its slot; the original is kept inside the app.
+**Colour patches.** Kirby's Pinball Land DX (kkzero) and Revenge of the 'Gator Gold (IPS patches) are not included. Add the patch file with + ADD GAMES like a ROM: it is kept in the app and applied to the original ROM of its game, now or whenever that ROM is added (a .zip holding both works too). IPS and BPS patches are supported; a BPS patch checks that it fits the ROM. An IPS patch has no check, so put the game's name in the file name (kirby, gator, mermaid) when you add it before the ROM. The patched game replaces the original in its slot; the original is kept inside the app.
 
 ## What you need
 
@@ -70,7 +70,7 @@ Not tested, or not done:
 
 - the file chooser crashed the app on a phone until 3100f8c (Java could not reach the C code); fixed, to be confirmed on a phone;
 - the Mega Drive games have only been played in the simulator (scripted play): not on a phone yet;
-- Mermaid II has no whole-table view yet, and its touch controls are the plain Game Boy pad; Kirby's boss floors, its bonus games and Gator's bonus games are the game's own screen;
+- Mermaid II's table is recorded as the game shows it: parts not yet seen in a game are black until the ball goes there; Kirby's boss floors, its bonus games and Gator's bonus games are the game's own screen;
 - the cartridge save (SRAM), the key mapping screen, and the boss and bonus details beyond what random play reached;
 - the optimised assembly interpreter with this game (the plain C core is what was tested);
 - a build for handhelds (PortMaster, 640 × 480): planned, notes are in [`platform/portmaster/NOTES.md`](platform/portmaster/NOTES.md).
@@ -90,7 +90,7 @@ The games to add next. Each console needs its emulator built into the app first;
 - Pinball Dreams (the Super Nintendo version: all four tables; the Game Boy and Game Gear ones have three)
 - Pinball Fantasies (the Super Nintendo version: all four tables and the Amiga music)
 
-**Also**: finishing Little Mermaid II (its graphics, then its whole table), and a PortMaster build for 640 × 480 handhelds (R36S, knulli) once the Android app is complete. The Game Boy Advance Pokémon pinball games are left out on purpose (another project covers them).
+**Also**: a PortMaster build for 640 × 480 handhelds (R36S, knulli) once the Android app is complete. The Game Boy Advance Pokémon pinball games are left out on purpose (another project covers them).
 
 ## How it works
 

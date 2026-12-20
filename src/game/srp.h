@@ -16,6 +16,7 @@
 
 #include "../core/gbc.h"
 #include "kirby.h"
+#include "mermaid.h"
 
 #define SRP_TABLE_W   208
 #define SRP_TABLE_H   400
@@ -67,6 +68,7 @@ typedef struct {
     bool plain;                  /* not Super Robot Pinball: a game played on its own 160 x 144 screen (srp_init_plain) */
     bool field;                  /* plain: a screen with flippers (the pinball controls) */
     Kirby *kirby;                /* plain: Kirby's Pinball Land, its whole table (kirby.h) */
+    Mermaid *mer;                /* plain: The Little Mermaid II, its whole table (mermaid.h, 3.0) */
 } Srp;
 
 void srp_init_plain(Srp *srp, GBC *g);

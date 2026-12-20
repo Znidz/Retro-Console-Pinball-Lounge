@@ -207,6 +207,10 @@ void srp_init_plain(Srp *srp, GBC *g)
         srp->kirby = (Kirby *)malloc(sizeof(Kirby));
         if (srp->kirby) kirby_init(srp->kirby, g);
     }
+    if (mer_is_rom(g->rom, g->rom_size)) {
+        srp->mer = (Mermaid *)malloc(sizeof(Mermaid));
+        if (srp->mer) mer_init(srp->mer, g);
+    }
 }
 
 void srp_free(Srp *srp)
@@ -215,6 +219,8 @@ void srp_free(Srp *srp)
     if (srp->kirby) free(srp->kirby->tmp);
     free(srp->kirby);
     srp->kirby = NULL;
+    free(srp->mer);
+    srp->mer = NULL;
 }
 
 void srp_run_frame(Srp *srp)
@@ -225,6 +231,10 @@ void srp_run_frame(Srp *srp)
             kirby_run_frame(srp->kirby);
             srp->table = srp->kirby->table;
             srp->field = srp->kirby->field;
+        } else if (srp->mer) {
+            gbc_run_frame(g);
+            mer_frame(srp->mer);
+            srp->table = srp->field = srp->mer->table;      /* on its table: the pinball controls (the d-pad and A) */
         } else gbc_run_frame(g);
         return;
     }
@@ -337,6 +347,7 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
 {
     GBC *g = srp->g;
     if (srp->kirby) { kirby_compose(srp->kirby, dst, stride, w, h); return; }
+    if (srp->mer) { mer_compose(srp->mer, dst, stride, w, h); return; }
     if (!srp->table) {                                   /* the game's own screen */
         *w = g->s.fw ? g->s.fw : 160;
         *h = g->s.fh ? g->s.fh : 144;

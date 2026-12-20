@@ -35,7 +35,7 @@ build/md.a: $(MD_SRC) $(wildcard src/md/*.h) | build
 	rm -rf build/mdobj && mkdir -p build/mdobj
 	for f in $(MD_SRC); do $(CC) $(MD_CFLAGS) -c $$f -o build/mdobj/$$(basename $$f .c).o || exit 1; done
 	ar rcs $@ build/mdobj/*.o
-GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c build/md.a
+GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c build/md.a
 MOBILE = platform/mobile/app.c platform/mobile/ui.c platform/mobile/design.c platform/mobile/screen.c
 HDRS   = $(wildcard src/core/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
 

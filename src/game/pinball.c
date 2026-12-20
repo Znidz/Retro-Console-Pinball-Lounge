@@ -1484,6 +1484,9 @@ int pb_focus_y(Pinball *pb)
 
 void pb_set_full_width(Pinball *pb, bool on) { if (pb->md) mdt_set_wide(pb->md, on); }
 
+uint8_t *pb_table_memo(Pinball *pb, size_t *size, bool always) { return pb->md ? mdt_memo_save(pb->md, size, always) : NULL; }
+void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size) { if (pb->md) mdt_memo_load(pb->md, d, size); }
+
 bool pb_popup(const Pinball *pb, const uint32_t **px, int *stride, int *x, int *y, int *w, int *h, float *in)
 {
     return pb->md && mdt_panel(pb->md, px, stride, x, y, w, h, in);

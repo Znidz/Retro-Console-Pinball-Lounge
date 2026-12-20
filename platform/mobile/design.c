@@ -1070,7 +1070,33 @@ static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int strid
         for (int j = 0; j < n; j++) k += v[j] == v[i];
         if (k > bn) { bn = k; best = i; }
     }
+    /* 3.0: an edge of artwork (a title's flames) is no colour to continue: its majority changes as it moves, a band that
+     * flashes. The edge must be mostly one colour along its whole length */
+    if (scr != 5 && scr != 6) {
+        int same = 0;
+        for (int i = 0; i < 16; i++) same += (game[y * stride + (gw - 1) * i / 15] & 0xFFFFFFu) == v[best];
+        if (same < 12) return C_BLACK;
+    }
     return v[best];
+}
+
+/* 3.0: a screen's left or right column, when it is one colour (a plain background: it continues to the sides) */
+static bool side_colour(const uint32_t *game, int stride, int gw, int gh, bool right, uint32_t *col)
+{
+    if (!game || gw <= 0 || gh < 16) return false;
+    int x = right ? gw - 1 : 0;
+    uint32_t v[24];
+    for (int i = 0; i < 24; i++) v[i] = game[(size_t)((gh - 1) * i / 23) * stride + x] & 0xFFFFFFu;
+    /* the most frequent colour, on two thirds of it at least (a character walking past the edge does not count) */
+    int best = 0, bn = 0;
+    for (int i = 0; i < 24; i++) {
+        int k = 0;
+        for (int j = 0; j < 24; j++) k += v[j] == v[i];
+        if (k > bn) { bn = k; best = i; }
+    }
+    if (bn < 16) return false;
+    *col = v[best];
+    return true;
 }
 
 /* ------------------------------------------------------------------ the controls */
@@ -1711,9 +1737,15 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
     } else {
         uint32_t below = screen_colour(pb, game, game_stride, L->gw, L->gh, false);
         uint32_t above = screen_colour(pb, game, game_stride, L->gw, L->gh, true);
+        /* 3.0: off a table (a cutscene, a title), the whole width: the sides beside the picture (SIDES) are its rows alone,
+         * a black corner beside the colour continued above it was a band */
+        int e0, e1;
+        bool l0, r0;
+        bool all = !L->split && L->sides != ND_SIDES_BLANK && !(pb && pb_table_edges(pb, &e0, &e1, &l0, &r0));
+        int xa = all ? 0 : L->gx, xb = all ? c.w : L->gx + L->gw;
         for (int y = 0; y < c.h; y++) {
             if (y == L->gy) { y = y0 - 1; continue; }
-            for (int x = L->gx; x < L->gx + L->gw; x++) put_raw(&c, x, y, y < L->gy ? above : below);
+            for (int x = xa; x < xb; x++) put_raw(&c, x, y, y < L->gy ? above : below);
         }
     }
 
@@ -1731,6 +1763,18 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
     /* SIDES (3.0), beside a picture narrower than the screen (not in the split layout: its zoomed view is on the left):
      * BLUR, FRAME, BLANK (black); WALLS below */
     if (game && !L->split && L->gw >= 32 && L->gw < c.w - 2 && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE) {
+        /* off a table, a screen of one colour at its sides (a high score list on white): that colour, all the way up
+         * and down, as above and below it (a blur of its rows alone would be a band) */
+        int e0, e1;
+        bool l0, r0;
+        uint32_t lc, rc;
+        if (L->sides != ND_SIDES_BLANK && !(pb && pb_table_edges(pb, &e0, &e1, &l0, &r0)) &&
+            side_colour(game, game_stride, L->gw, L->gh, false, &lc) && side_colour(game, game_stride, L->gw, L->gh, true, &rc)) {
+            for (int y = 0; y < c.h; y++)
+                for (int x = 0; x < c.w; x++)
+                    if (x < L->gx || x >= L->gx + L->gw) put_raw(&c, x, y, x < L->gx ? lc : rc);
+            return;
+        }
         if (L->sides == ND_SIDES_BLUR) { blur_sides(&c, L, game, game_stride); return; }
         if (L->sides == ND_SIDES_FRAME) { frame_sides(&c, L, game, game_stride); return; }
         if (L->sides == ND_SIDES_BLANK) return;

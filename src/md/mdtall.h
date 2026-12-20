@@ -31,6 +31,7 @@
 #define MDT_H_MAX 1100
 
 enum { MDT_NONE = 0, MDT_PSYCHO, MDT_DEVIL, MDT_DRAGON };
+#define MDT_SLOTS 4                 /* tables of a game (Psycho Pinball: 4) */
 
 typedef struct MdtProfile MdtProfile;
 
@@ -41,6 +42,12 @@ typedef struct {
     /* streamed tables: each pixel of the table as last shown (plane A, plane B), and whether its line was */
     uint8_t *map_a, *map_b;
     uint8_t *known;                 /* per line */
+    /* 3.0: the map of each of the game's tables (map_a, map_b, known: the one played), kept from game to game and saved
+     * with the app (mdt_memo_save): a table starts as it was last seen, not black where the camera has not been yet */
+    uint8_t *slot_a[MDT_SLOTS], *slot_b[MDT_SLOTS], *slot_known[MDT_SLOTS];
+    bool memo_changed;              /* lines recorded since the last mdt_memo_save */
+    uint8_t *bak_a, *bak_b, *bak_known, *fresh;     /* the map as the table started, the lines recorded since (a camera
+                                                       that jumps: they were a picture before the game, put back) */
     /* the sprites: those of the screen now (per screen line, per column: bit 7 high priority, bits 0-5 colour), and those
      * last seen on each line of the table out of the camera's sight (the game draws none there: its flippers, for one) */
     uint8_t *spr_live, *spr_map, *spr_known;
@@ -76,6 +83,9 @@ void mdt_layout_size(const MdTall *t, int *w, int *h);
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right);
 /* the row of the picture the camera's middle is at (the ball is near it), -1 off the table */
 int  mdt_focus_y(const MdTall *t);
+/* 3.0: the tables' maps as bytes (malloc'd, NULL: none, or nothing new since the last call unless `always`), and back */
+uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always);
+void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size);
 /* a flipper button (the pad's buttons that work the flippers in this game, MD_*) */
 uint16_t mdt_map_buttons(const MdTall *t, uint8_t gb_buttons);
 

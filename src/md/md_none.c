@@ -38,6 +38,8 @@ int  mdt_id(const MdtProfile *p) { (void)p; return MDT_NONE; }
 int  mdt_init(MdTall *t, const MdtProfile *p) { memset(t, 0, sizeof *t); (void)p; return -1; }
 void mdt_free(MdTall *t) { (void)t; }
 void mdt_reset(MdTall *t) { (void)t; }
+uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always) { (void)t; (void)size; (void)always; return NULL; }
+void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size) { (void)t; (void)d; (void)size; }
 void mdt_frame(MdTall *t) { (void)t; }
 void mdt_set_wide(MdTall *t, bool on) { (void)t; (void)on; }
 bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, int *y, int *w, int *h, float *in)

@@ -156,6 +156,116 @@ static void pick_lines(MdTall *t)
         if (p->var[i].val == b) { t->wy0 = p->var[i].wy0; t->wy1 = p->var[i].wy1; }
 }
 
+static int table_top(const MdtProfile *p);
+
+/* a table starts: its map (the table named by the game's byte, if it has one) */
+static void pick_map(MdTall *t)
+{
+    if (!t->slot_a[0]) return;
+    int k = t->p->var_addr ? md_ram8(t->p->var_addr) % MDT_SLOTS : 0;
+    t->map_a = t->slot_a[k];
+    t->map_b = t->slot_b[k];
+    t->known = t->slot_known[k];
+    memset(t->fresh, 0, (size_t)max_lines(t->p));
+}
+
+/* the camera jumped from `cam`: what it showed there was another picture (Dragon's Revenge: before a game, the bottom of
+ * the table at the top); those lines as they were before the camera came (bak_*, kept as a line is first recorded after
+ * a jump) */
+static void undo_fresh(MdTall *t, int cam)
+{
+    if (!t->fresh) return;
+    int n = max_lines(t->p);
+    for (int s = table_top(t->p); s < 224; s++) {
+        int l = cam + s - t->wy0;
+        if (l < 0 || l >= n || !t->fresh[l]) continue;
+        memcpy(t->map_a + (size_t)l * 320, t->bak_a + (size_t)l * 320, 320);
+        memcpy(t->map_b + (size_t)l * 320, t->bak_b + (size_t)l * 320, 320);
+        t->known[l] = t->bak_known[l];
+    }
+    memset(t->fresh, 0, (size_t)n);
+}
+
+/* the maps: "MDTM", the lines of a map, then each map: its lines known, then its pixels (A then B) over the lines known, in
+ * runs (a count 1-255, a byte) */
+static size_t rle(const uint8_t *s, size_t n, uint8_t *o)
+{
+    size_t k = 0;
+    for (size_t i = 0; i < n;) {
+        size_t j = i + 1;
+        while (j < n && j - i < 255 && s[j] == s[i]) j++;
+        if (o) { o[k] = (uint8_t)(j - i); o[k + 1] = s[i]; }
+        k += 2;
+        i = j;
+    }
+    return k;
+}
+
+uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always)
+{
+    if (!t->p || !t->slot_a[0] || (!always && !t->memo_changed)) return NULL;
+    int lines = max_lines(t->p);
+    size_t cap = 8;
+    for (int i = 0; i < MDT_SLOTS; i++) {
+        cap += (size_t)lines;
+        for (int l = 0; l < lines; l++)
+            if (t->slot_known[i][l]) cap += rle(t->slot_a[i] + (size_t)l * 320, 320, NULL) + rle(t->slot_b[i] + (size_t)l * 320, 320, NULL);
+    }
+    uint8_t *o = (uint8_t *)malloc(cap);
+    if (!o) return NULL;
+    memcpy(o, "MDTM", 4);
+    o[4] = (uint8_t)(lines >> 8); o[5] = (uint8_t)lines; o[6] = MDT_SLOTS; o[7] = 1;
+    size_t k = 8;
+    for (int i = 0; i < MDT_SLOTS; i++) {
+        memcpy(o + k, t->slot_known[i], (size_t)lines);
+        k += (size_t)lines;
+        for (int l = 0; l < lines; l++)
+            if (t->slot_known[i][l]) {
+                k += rle(t->slot_a[i] + (size_t)l * 320, 320, o + k);
+                k += rle(t->slot_b[i] + (size_t)l * 320, 320, o + k);
+            }
+    }
+    t->memo_changed = false;
+    *size = k;
+    return o;
+}
+
+static bool unrle(const uint8_t *d, size_t size, size_t *k, uint8_t *o, size_t n)
+{
+    size_t j = 0;
+    while (j < n) {
+        if (*k + 2 > size) return false;
+        size_t c = d[*k];
+        if (!c || j + c > n) return false;
+        memset(o + j, d[*k + 1], c);
+        j += c;
+        *k += 2;
+    }
+    return true;
+}
+
+void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size)
+{
+    if (!t->p || !t->slot_a[0] || size < 8 || memcmp(d, "MDTM", 4) != 0) return;
+    int lines = max_lines(t->p);
+    if (((d[4] << 8) | d[5]) != lines || d[6] != MDT_SLOTS || d[7] != 1) return;
+    size_t k = 8;
+    uint8_t row_a[320], row_b[320];
+    for (int i = 0; i < MDT_SLOTS; i++) {
+        if (k + (size_t)lines > size) return;
+        const uint8_t *kn = d + k;
+        k += (size_t)lines;
+        for (int l = 0; l < lines; l++) {
+            if (!kn[l]) continue;
+            if (!unrle(d, size, &k, row_a, 320) || !unrle(d, size, &k, row_b, 320)) return;
+            if (t->slot_known[i][l]) continue;              /* seen in this game already: as it is now */
+            memcpy(t->slot_a[i] + (size_t)l * 320, row_a, 320);
+            memcpy(t->slot_b[i] + (size_t)l * 320, row_b, 320);
+            t->slot_known[i][l] = 1;
+        }
+    }
+}
+
 int mdt_init(MdTall *t, const MdtProfile *p)
 {
     memset(t, 0, sizeof *t);
@@ -165,10 +275,20 @@ int mdt_init(MdTall *t, const MdtProfile *p)
     if (p) { t->wy0 = p->wy0; t->wy1 = p->wy1; }
     if (p && p->streamed) {
         size_t n = (size_t)max_lines(p) * 320;
-        t->map_a = (uint8_t *)calloc(n, 1);
-        t->map_b = (uint8_t *)calloc(n, 1);
-        t->known = (uint8_t *)calloc((size_t)max_lines(p), 1);
-        if (!t->map_a || !t->map_b || !t->known) return -1;
+        for (int i = 0; i < MDT_SLOTS; i++) {
+            t->slot_a[i] = (uint8_t *)calloc(n, 1);
+            t->slot_b[i] = (uint8_t *)calloc(n, 1);
+            t->slot_known[i] = (uint8_t *)calloc((size_t)max_lines(p), 1);
+            if (!t->slot_a[i] || !t->slot_b[i] || !t->slot_known[i]) return -1;
+        }
+        t->bak_a = (uint8_t *)calloc(n, 1);
+        t->bak_b = (uint8_t *)calloc(n, 1);
+        t->bak_known = (uint8_t *)calloc((size_t)max_lines(p), 1);
+        t->fresh = (uint8_t *)calloc((size_t)max_lines(p), 1);
+        if (!t->bak_a || !t->bak_b || !t->bak_known || !t->fresh) return -1;
+        t->map_a = t->slot_a[0];
+        t->map_b = t->slot_b[0];
+        t->known = t->slot_known[0];
     }
     if (p) {
         int lines = max_lines(p);
@@ -184,7 +304,10 @@ int mdt_init(MdTall *t, const MdtProfile *p)
 
 void mdt_free(MdTall *t)
 {
-    free(t->pic); free(t->map_a); free(t->map_b); free(t->known);
+    free(t->pic);
+    free(t->bak_a); free(t->bak_b); free(t->bak_known); free(t->fresh);
+    t->bak_a = t->bak_b = t->bak_known = t->fresh = NULL;
+    for (int i = 0; i < MDT_SLOTS; i++) { free(t->slot_a[i]); free(t->slot_b[i]); free(t->slot_known[i]); t->slot_a[i] = t->slot_b[i] = t->slot_known[i] = NULL; }
     free(t->spr_live); free(t->spr_map); free(t->spr_known);
     t->pic = NULL; t->map_a = t->map_b = NULL; t->known = NULL;
     t->spr_live = t->spr_map = t->spr_known = NULL;
@@ -194,7 +317,6 @@ void mdt_reset(MdTall *t)
 {
     t->table = false;
     t->settle = 0;
-    if (t->known && t->p) memset(t->known, 0, (size_t)max_lines(t->p));
     if (t->spr_known && t->p) memset(t->spr_known, 0, (size_t)max_lines(t->p));
 }
 
@@ -238,12 +360,19 @@ static void record(MdTall *t, const Vdp *v)
         int wl = cam + s - t->wy0;
         if (wl < 0 || wl >= cache_lines(t)) continue;
         uint8_t *a = t->map_a + (size_t)wl * 320, *b = t->map_b + (size_t)wl * 320;
+        if (!t->fresh[wl]) {                               /* first since the last jump: as it was, in case of another */
+            memcpy(t->bak_a + (size_t)wl * 320, a, 320);
+            memcpy(t->bak_b + (size_t)wl * 320, b, 320);
+            t->bak_known[wl] = t->known[wl];
+            t->fresh[wl] = 1;
+        }
         for (int x = p->tx0; x < p->tx1; x++) {
             a[x] = p->plane_a ? plane_px(v, v->base_a, v->hs_a, v->vs_a, x, s) : 0;
             b[x] = p->plane_b ? plane_px(v, v->base_b, v->hs_b, v->vs_b, x, s) : 0;
         }
         t->known[wl] = 1;
     }
+    t->memo_changed = true;
 }
 
 /* a streamed plane's pixels of one priority, from the record */
@@ -461,7 +590,7 @@ void mdt_frame(MdTall *t)
     vdp_read(&v);
     if (!t->table) {                                        /* a new table: its lines, a new map */
         pick_lines(t);
-        if (t->known) memset(t->known, 0, (size_t)max_lines(p));
+        pick_map(t);
         if (t->spr_known) memset(t->spr_known, 0, (size_t)max_lines(p));
     }
     t->table = true;
@@ -471,7 +600,7 @@ void mdt_frame(MdTall *t)
     if (t->settle == 1 || jump > 16 || jump < -16) t->steady = 0; else t->steady++;
     if (t->settle > 1 && (jump > 96 || jump < -96)) {      /* no camera of a table jumps so far: a new picture (Dragon's
                                                                Revenge: its picture before a game, at the camera's 0) */
-        if (t->known) memset(t->known, 0, (size_t)max_lines(p));
+        undo_fresh(t, t->cam);
         if (t->spr_known) memset(t->spr_known, 0, (size_t)max_lines(p));
     }
     t->cam = cam;

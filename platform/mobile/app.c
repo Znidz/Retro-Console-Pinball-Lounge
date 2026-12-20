@@ -6,6 +6,7 @@
  *   pinball.sav    the cartridge save (high scores, Pokedex, saved game)
  *   suspend.state  the whole machine when the app went to the background
  *   quick.state    the quick save of the menu
+ *   table.map      a streamed Mega Drive table as last seen (3.0: Psycho Pinball, Dragon's Revenge)
  *   gen_*          the same for Pokemon Pinball Generations (2.8), when its ROM was imported
  *   settings.txt   vibration / sound / motion tilt / game touch / screen filter / colours / the
  *                  game played / the last table played (keys of its bonus stages)
@@ -265,6 +266,13 @@ static bool start_game(MobileApp *a, bool resume)
     pb_set_audio_highpass(pb, GBC_HIGHPASS_FRONT);      /* the bass of the music (gbc.h) */
     screen_reset(&a->scr, a->ui.table);
     sram_load(a);
+    {   /* 3.0: a streamed Mega Drive table as it was last seen (not black where the camera has not been yet) */
+        char p[600];
+        game_path(a, a->game, "table.map", p, sizeof p);
+        size_t n;
+        uint8_t *d = read_all(p, &n, 8u << 20);
+        if (d) { pb_load_table_memo(pb, d, n); free(d); }
+    }
     if (resume) {
         /* The suspended game is used once: if it made the app crash, the next start must not
          * load it again (the cartridge save is kept). It is written again at the next suspend. */
@@ -1274,6 +1282,14 @@ void app_suspend(MobileApp *a)
     a->io_async = false;
     state_save(a, "suspend.state");
     settings_save(a);
+    size_t n;
+    uint8_t *m = pb_table_memo(a->pb, &n, false);       /* 3.0: the streamed table's picture, if it has new lines */
+    if (m) {
+        char p[600];
+        game_path(a, a->game, "table.map", p, sizeof p);
+        write_all(p, m, n);
+        free(m);
+    }
     a->io_async = async;
 }
 

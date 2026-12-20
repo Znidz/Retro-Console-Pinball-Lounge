@@ -412,11 +412,46 @@ static void hud_narrow(MdTall *t)
 
 void mdt_set_wide(MdTall *t, bool on) { t->wide = on; }
 
+#define PANEL_SHOW 150                                     /* frames: 2.5 seconds */
+#define PANEL_SLIDE 10
+
+/* the panel's tiles in the window's map (H40: 64 cells a row): its numbers and lamps, not the sprites over it */
+static uint32_t panel_sum(const MdtProfile *p)
+{
+    uint8_t r3 = md_vdp_reg(3);
+    uint32_t base = (uint32_t)(r3 & 0x3C) << 10;
+    int top = table_top(p) / 8;
+    uint32_t h = 2166136261u;
+    for (int cy = top; cy < 28; cy++)
+        for (int cx = p->tx1 / 8; cx < 40; cx++) {
+            h ^= md_vram16(base + (uint32_t)(cy * 64 + cx) * 2);
+            h *= 16777619u;
+        }
+    return h;
+}
+
+bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, int *y, int *w, int *h, float *in)
+{
+    if (!t->p || !t->table || !t->wide || t->p->tx1 >= 320 || t->panel_frames <= 0) return false;
+    int sw, sh;
+    *screen = md_screen(&sw, &sh, stride);
+    if (!*screen || sw < 320) return false;
+    *x = t->p->tx1;
+    *y = table_top(t->p);
+    *w = 320 - t->p->tx1;
+    *h = 224 - *y;
+    int f = t->panel_frames;
+    *in = f > PANEL_SHOW - PANEL_SLIDE ? (float)(PANEL_SHOW - f) / PANEL_SLIDE : f < PANEL_SLIDE ? (float)f / PANEL_SLIDE : 1.0f;
+    return true;
+}
+
 void mdt_frame(MdTall *t)
 {
     const MdtProfile *p = t->p;
     if (!t->pic) return;
     if (!p || !on_table(p)) {
+        t->panel_seen = false;
+        t->panel_frames = 0;
         t->table = false;
         t->settle = 0;
         screen_picture(t);
@@ -443,6 +478,14 @@ void mdt_frame(MdTall *t)
     bool rec = t->settle > p->settle && t->steady >= 4;
     if (p->streamed && rec) record(t, &v);
     bool alone = t->wide && p->tx1 < 320;                   /* the table without its panel */
+    if (alone) {                                            /* its numbers changed: shown a moment (mdt_panel) */
+        uint32_t s = panel_sum(p);
+        if (!t->panel_seen) { t->panel_seen = true; t->panel_sum = s; }
+        else if (s != t->panel_sum) {
+            t->panel_sum = s;
+            t->panel_frames = t->panel_frames > PANEL_SHOW - PANEL_SLIDE ? t->panel_frames : t->panel_frames > PANEL_SLIDE ? PANEL_SHOW - PANEL_SLIDE : PANEL_SHOW;
+        } else if (t->panel_frames > 0) t->panel_frames--;
+    } else { t->panel_seen = false; t->panel_frames = 0; }
     t->w = alone ? p->tx1 : 320;
     t->h = p->hud_h + t->wy1 - t->wy0;
     uint32_t *o = t->pic;

@@ -118,6 +118,9 @@ bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its wh
 void pb_layout_size(const Pinball *pb, int *w, int *h);
 /* FULL WIDTH (the app's VIEW): a table with a panel beside it (Devil Crash) is drawn without it, to fill the screen's width */
 void pb_set_full_width(Pinball *pb, bool on);
+/* FULL WIDTH: a fixed display shown a moment over the table's edge (Devil Crash's panel when its numbers change, 3.0):
+ * the picture it is taken from, its part (x, y, w, h), how far it is in (0..1) */
+bool pb_popup(const Pinball *pb, const uint32_t **px, int *stride, int *x, int *y, int *w, int *h, float *in);
 /* the rows of the picture that are table (its fixed displays left out), and whether its left and right edges are the
  * table's walls (the screen beside them can continue them); false when the picture is not a whole table */
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right);

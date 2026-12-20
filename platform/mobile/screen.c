@@ -97,6 +97,20 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     }
     *h = rows;
     *stride = *w;
+    /* a fixed display shown a moment (Devil Crash's panel: its numbers changed), slid in at the right under the
+     * fixed rows above (3.0) */
+    const uint32_t *pp;
+    int ps, px0, py0, pw, ph;
+    float in;
+    if (pb_popup(pb, &pp, &ps, &px0, &py0, &pw, &ph, &in) && in > 0) {
+        int sx = *w - (int)lroundf(pw * in), top = y0 + 2;
+        for (int y = 0; y < ph && top + y < rows; y++) {
+            uint32_t *o = view + (size_t)(top + y) * *w;
+            const uint32_t *s = pp + (size_t)(py0 + y) * ps + px0;
+            for (int x = 0; x < pw; x++) if (sx + x >= 0 && sx + x < *w) o[sx + x] = s[x];
+            if (sx - 1 >= 0) o[sx - 1] = 0;                  /* a dark edge on its left */
+        }
+    }
     return view;
 }
 

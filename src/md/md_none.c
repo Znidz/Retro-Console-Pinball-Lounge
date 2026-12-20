@@ -40,6 +40,8 @@ void mdt_free(MdTall *t) { (void)t; }
 void mdt_reset(MdTall *t) { (void)t; }
 void mdt_frame(MdTall *t) { (void)t; }
 void mdt_set_wide(MdTall *t, bool on) { (void)t; (void)on; }
+bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, int *y, int *w, int *h, float *in)
+{ (void)t; (void)screen; (void)stride; (void)x; (void)y; (void)w; (void)h; (void)in; return false; }
 void mdt_layout_size(const MdTall *t, int *w, int *h) { (void)t; *w = *h = 0; }
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right) { (void)t; *y0 = *y1 = 0; *left = *right = false; return false; }
 int  mdt_focus_y(const MdTall *t) { (void)t; return -1; }

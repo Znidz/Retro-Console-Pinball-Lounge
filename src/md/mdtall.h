@@ -50,6 +50,9 @@ typedef struct {
                                        over a few frames: nothing is recorded meanwhile) */
     int w, h;                       /* the picture */
     bool wide;                      /* FULL WIDTH (mdt_set_wide): the table alone, its panel left out */
+    uint32_t panel_sum;             /* FULL WIDTH: the panel's tiles (the window's map), to see it change (3.0) */
+    int panel_frames;               /* frames it is still shown over the table's edge (it changed) */
+    bool panel_seen;
     uint32_t *pic;
 } MdTall;
 
@@ -63,6 +66,9 @@ void mdt_reset(MdTall *t);          /* after a snapshot is loaded */
 void mdt_frame(MdTall *t);
 /* FULL WIDTH: a table with a panel beside it (Devil Crash) is drawn alone, the panel left out and its score bar made to fit
  * the table's width; the others are as they are */
+/* FULL WIDTH: Devil Crash's panel while it is shown (its numbers changed): the console's screen and the panel's part
+ * of it (x, y, w, h), how far it is in (0..1); false: not shown */
+bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, int *y, int *w, int *h, float *in);
 void mdt_set_wide(MdTall *t, bool on);
 /* the size the phone's layout is made for (the tall picture's) */
 void mdt_layout_size(const MdTall *t, int *w, int *h);

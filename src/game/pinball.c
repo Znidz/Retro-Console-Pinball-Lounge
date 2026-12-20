@@ -1484,6 +1484,11 @@ int pb_focus_y(Pinball *pb)
 
 void pb_set_full_width(Pinball *pb, bool on) { if (pb->md) mdt_set_wide(pb->md, on); }
 
+bool pb_popup(const Pinball *pb, const uint32_t **px, int *stride, int *x, int *y, int *w, int *h, float *in)
+{
+    return pb->md && mdt_panel(pb->md, px, stride, x, y, w, h, in);
+}
+
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right)
 {
     *y0 = *y1 = 0;

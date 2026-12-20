@@ -36,9 +36,8 @@ struct MdtProfile {
     struct { uint8_t val; int wy0, wy1; } var[3];
     int nvar;
     /* 3.0: a streamed table whose camera these words of RAM set (0: none): the parts never seen are fetched at once (mdt_frame:
-     * the camera moved over the whole table and the machine put back as it was), to its top from its lowest camera */
+     * the camera moved over the whole table and the machine put back as it was), as the ball waits (the camera still) */
     uint32_t sweep_ram[2];
-    int sweep_bottom;
 };
 
 static const MdtProfile PROFILES[] = {
@@ -48,7 +47,10 @@ static const MdtProfile PROFILES[] = {
     { MDT_PSYCHO, "PSYCHO PINBALL", { 2, 3, 4, 5, 12, 16 }, { 0x30, 0x34, 0x07, 0x6E, 0x81, 0x01 }, 6, 0, 0, 0,
       true, true, 0, true, 1, 48, 48, false, 0, 320, 24, 784,
       /* $FF0509 the table: 0 Wild West, 1 The Abyss, 2 Psycho, 3 Trick or Treat. The Abyss is taller: camera 96-896 */
-      0xFF0509, { { 1, 144, 1120 } }, 1 },
+      0xFF0509, { { 1, 144, 1120 } }, 1,
+      /* no sweep: each game opens by scrolling over its whole table (all four), and its camera word ($FFE180) moves the
+       * scroll alone, the rows not drawn */
+      { 0, 0 } },
     /* Devil Crash MD: the table is plane B and A, 32 x 128 cells (1024 lines: the whole table is always there),
      * the score bar the window's top 24 lines, the panel the window's columns 256-319. */
     { MDT_DEVIL, "DEVIL CRASH MD", { 16, 17, 18 }, { 0x30, 0x90, 0x03 }, 3, 0, 0, 0,
@@ -59,7 +61,7 @@ static const MdtProfile PROFILES[] = {
     { MDT_DRAGON, "DRAGON'S REVENGE", { 2, 4, 16 }, { 0x30, 0x07, 0x01 }, 3, 0xFF1A79, 0x55, 30,
       false, true, 1, true, 0, 0, 24, true, 0, 320, 0, 688,
       /* $FFE608 and $FFE5C8: the camera (put in the scroll at the next frame); the game draws the rows it comes to */
-      0, { { 0, 0, 0 } }, 0, { 0xFFE608, 0xFFE5C8 }, 464 },
+      0, { { 0, 0, 0 } }, 0, { 0xFFE608, 0xFFE5C8 } },
 };
 
 const MdtProfile *mdt_profile(const uint8_t *rom, size_t size)
@@ -581,9 +583,9 @@ bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, in
 }
 
 /* 3.0: the table's lines never seen yet, fetched: the machine saved, the camera moved up the whole table a few lines a frame
- * (the game draws the rows it comes to, each line recorded last at the screen's bottom, long drawn by then), the machine put
- * back. Once, as the ball waits at the plunger (the camera still at its lowest): the next frame is the game's again. A
- * table seen once is kept (mdt_memo_save): never again */
+ * (the game draws the rows it comes to, each line recorded last at the screen's trailing edge, long drawn by then), the machine put
+ * back. Once a table, as the ball waits (the camera still a second): the next frame is the game's again. A table seen
+ * once is kept (mdt_memo_save): never again */
 static void sweep(MdTall *t)
 {
     const MdtProfile *p = t->p;
@@ -592,10 +594,12 @@ static void sweep(MdTall *t)
     if (!st) return;
     md_state_save(st);
     int16_t snd[2048];
-    for (int k = 0, cam = p->sweep_bottom; k < p->sweep_bottom / 4 + 40; k++) {
-        cam = cam > 4 ? cam - 4 : 0;
-        md_ram_write16(p->sweep_ram[0], (uint16_t)cam);
-        md_ram_write16(p->sweep_ram[1], (uint16_t)cam);
+    int lo = t->wy0 - table_top(p), hi = t->wy1 - 224, cam = t->cam, dir = -1, hold = 0;
+    for (int k = 0; k < 2000 && hold < 20; k++) {           /* up to the top, then down to the bottom */
+        if (dir < 0) { cam -= 4; if (cam <= lo) { cam = lo; if (++hold >= 20) { dir = 1; hold = 0; } } }
+        else { cam += 4; if (cam >= hi) { cam = hi; hold++; } }
+        for (int i = 0; i < 2; i++)
+            if (p->sweep_ram[i]) md_ram_write16(p->sweep_ram[i], (uint16_t)(int16_t)cam);
         md_set_pad(0);
         md_run_frame();
         while (md_audio_read(snd, 1024) > 0) {}
@@ -611,9 +615,9 @@ static void sweep(MdTall *t)
 static bool sweep_due(MdTall *t)
 {
     const MdtProfile *p = t->p;
-    if (!p->sweep_ram[0] || t->swept || t->settle < p->settle + 60 || t->steady < 60 || t->cam < p->sweep_bottom - 8) return false;
+    if (!p->sweep_ram[0] || t->swept || t->settle < p->settle + 60 || t->steady < 60) return false;
     t->swept = true;                                        /* once a table */
-    for (int l = table_top(p) + p->sweep_bottom - t->wy0 - 1; l >= 0; l--)
+    for (int l = 0; l < cache_lines(t); l++)
         if (!t->known[l]) return true;
     return false;
 }

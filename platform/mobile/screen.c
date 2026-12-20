@@ -197,7 +197,9 @@ const uint32_t *screen_frame(NdScreen *s, Pinball *pb, Ui *ui, int *w, int *h, i
     /* the controls of the picture shown (a loading behind it: those of the next screen later) */
     st.set = !s->disp_in_game ? ND_SET_GREY : nd_set_of_table(s->disp_table);
     st.letters = !s->disp_field;
-    nd_render_controls(&ui->nd, &st, s->bg, s->bg_fade, s->canvas);
+    /* 3.0: Dragon's Revenge goes to black between balls: its controls stay (the others follow the game's fades) */
+    static const int no_fade[2] = { 0, 0 };
+    nd_render_controls(&ui->nd, &st, s->bg, pb_md_game(pb) == MDT_DRAGON ? no_fade : s->bg_fade, s->canvas);
     *w = ui->nd.cw;
     *h = ui->nd.ch;
     *stride = ui->nd.cw;

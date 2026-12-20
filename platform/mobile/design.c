@@ -1080,7 +1080,7 @@ static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int strid
     if (scr != 5 && scr != 6 && !table) {
         int same = 0;
         for (int i = 0; i < 16; i++) same += (game[y * stride + (gw - 1) * i / 15] & 0xFFFFFFu) == v[best];
-        if (same < 12) return C_BLACK;
+        if (same < 15) return C_BLACK;                     /* a cursor over one point at most */
     }
     return v[best];
 }

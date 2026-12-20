@@ -53,7 +53,7 @@ enum {
 
 #define UI_MENU_ITEMS 15
 _Static_assert(UI_MENU_ITEMS <= ND_MENU_MAX, "every menu row needs its label");
-#define UI_ABOUT_PAGES 3
+#define UI_ABOUT_PAGES 4
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
  * third the left tilt, its middle the upper tilt, its right third the right tilt, from top to bottom;
@@ -120,6 +120,7 @@ typedef struct {
     float cam;                      /* FLIPPAD: the row the zoomed view is centred on, following focus_y smoothly */
     bool full_width;                /* VIEW: FULL WIDTH (this game's choice): a tall table as wide as the screen, scrolled to
                                        follow the ball (screen.c), else WHOLE TABLE */
+    bool view_ok;                   /* VIEW does something for this game (a table taller than the screen's shape) */
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
     int wcam_row;                   /* FULL WIDTH: the row shown (moves once wcam is a whole row away: no 1-row wobble) */
     int wfocus, wcand, wcand_n;     /* FULL WIDTH: the ball's row followed; a jump is followed once it lasts 2 frames */
@@ -158,8 +159,10 @@ uint8_t ui_buttons(const Ui *ui);
 uint8_t ui_hit_test(Ui *ui, float x, float y, int *key);
 int  ui_take_action(Ui *ui);
 /* the entries of the menu, by their UI_ACT_* (the platform's menus) */
-enum { UI_ENTRY_RESUME = 0, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND, UI_ENTRY_MOTION,
-       UI_ENTRY_TOUCH, UI_ENTRY_CONTROLS, UI_ENTRY_VIEW, UI_ENTRY_FILTER, UI_ENTRY_COLORS, UI_ENTRY_GAME, UI_ENTRY_RESTART,
+/* the menu's entries, in its order (3.0: the game's actions, then the settings, then ABOUT and QUIT) */
+enum { UI_ENTRY_RESUME = 0, UI_ENTRY_RESTART, UI_ENTRY_GAME, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD,
+       UI_ENTRY_VIEW, UI_ENTRY_CONTROLS, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
+       UI_ENTRY_FILTER, UI_ENTRY_COLORS,
        UI_ENTRY_ABOUT, UI_ENTRY_QUIT };
 void ui_open_menu(Ui *ui, bool open);
 void ui_toast(Ui *ui, const char *msg, double seconds);

@@ -855,6 +855,19 @@ int main(int argc, char **argv)
                    app_prof[0] / (n ? n : 1), app_prof[1] / (n ? n : 1), app_prof[2] / (n ? n : 1));
 #endif
         }
+        else if (!strcmp(a, "fit")) {
+            /* how the game's picture sits on the screen: its size on screen, the share of the width and of the
+             * room above the controls it covers */
+            const NdLayout *L = &app.ui.nd;
+            int lw = 0, lh = 0;
+            if (app.pb) pb_layout_size(app.pb, &lw, &lh);
+            float s = L->scale;
+            float room = L->play_h * s;
+            printf("fit: %s view, field %d: layout %dx%d, picture %dx%d at %.2f screen px a game px -> %.0fx%.0f px; "
+                   "%.0f%% of the width, %.0f%% of the room above the controls (%.0f px), controls %.0f px\n",
+                   app.ui.full_width ? "FULL WIDTH" : "WHOLE TABLE", app.ui.field, lw, lh, L->gw, L->gh, s, L->gw * s, L->gh * s,
+                   100.0 * L->gw * s / app.ui.W, 100.0 * L->gh * s / room, room, app.ui.H - room);
+        }
         else if (!strcmp(a, "view")) {
             /* as VIEW in the menu: WHOLE TABLE / FULL WIDTH (not saved) */
             app.ui.full_width = !app.ui.full_width;

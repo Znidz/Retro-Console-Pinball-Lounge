@@ -87,6 +87,8 @@ typedef struct {
     int menu_n, menu_hot;              /* entries, highlighted entry (-1 none) */
     const char *menu_title;
     const char *menu_label[ND_MENU_MAX];
+    unsigned char menu_group[ND_MENU_MAX]; /* the group of each row: a gap between two groups (3.0) */
+    unsigned menu_off;                 /* rows that do nothing for this game: greyed (bit per row) */
     const char *menu_hint;
     const char *menu_credits;          /* under the hint: the author */
     const char *menu_rights;           /* then the rights on the game */

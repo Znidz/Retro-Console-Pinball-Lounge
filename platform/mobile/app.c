@@ -1150,6 +1150,12 @@ void app_update(MobileApp *a, double now)
 {
     a->now = now;
     a->ui.now = now;
+    /* VIEW does something when the table is taller than the screen's shape (with some room: the controls) */
+    {
+        int lw = 0, lh = 0;
+        if (a->pb) pb_layout_size(a->pb, &lw, &lh);
+        a->ui.view_ok = lw > 0 && lh > 0 && a->ui.W > 0 && (float)lh / lw > 0.8f * (float)a->ui.H / a->ui.W;
+    }
     int act = ui_take_action(&a->ui);
     if (act >= UI_ACT_PICK_GAME && act < UI_ACT_PICK_GAME + APP_GAMES) {
         pick_game(a, act - UI_ACT_PICK_GAME);
@@ -1163,7 +1169,7 @@ void app_update(MobileApp *a, double now)
     case UI_ACT_QUICKSAVE:
         if (!a->pb) { ui_toast(&a->ui, "No game running", 3); break; }
         ui_open_menu(&a->ui, false);
-        ui_toast(&a->ui, state_save(a, "quick.state") ? "Game saved" : "Saving failed", 3);
+        ui_toast(&a->ui, state_save(a, "quick.state") ? "Quick save made" : "Quick save failed", 3);
         break;
     case UI_ACT_QUICKLOAD:
         if (!a->pb) { ui_toast(&a->ui, "No game running", 3); break; }
@@ -1193,6 +1199,7 @@ void app_update(MobileApp *a, double now)
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_VIEW:                           /* WHOLE TABLE, FULL WIDTH: this game's */
+        if (!a->ui.view_ok) { ui_toast(&a->ui, "The whole table already fits", 2); break; }
         a->ui.full_width = !a->ui.full_width;
         a->ui.wcam = -1;
         a->wide = (a->wide & ~(1u << a->game)) | (a->ui.full_width ? 1u << a->game : 0);

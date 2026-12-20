@@ -145,22 +145,28 @@ void ui_nd_prepare(Ui *ui, int fw, int fh, int scene, bool tee) { ui->scene = sc
 static const char *menu_label(const Ui *ui, int i)
 {
     switch (i) {
-    case 0: return "RESUME";
-    case 1: return "QUICK SAVE";
-    case 2: return "LOAD QUICK SAVE";
-    case 3: return ui->vibration ? "VIBRATION : ON" : "VIBRATION : OFF";
-    case 4: return ui->sound ? "SOUND : ON" : "SOUND : OFF";
-    case 5: return ui->motion ? "MOTION TILT : ON" : "MOTION TILT : OFF";
-    case 6: return ui->touch_mode == UI_TOUCH_FLIPPERS ? "GAME TOUCH : FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "GAME TOUCH : OFF" : "GAME TOUCH : TILT";
-    case 7: return ui->flippad ? "CONTROLS : FLIPPAD" : ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
-    case 8: return ui->full_width ? "VIEW : FULL WIDTH" : "VIEW : WHOLE TABLE";
-    case 9: return ui->filter == UI_FILTER_DOT ? "SCREEN FILTER : DOT" : ui->filter == UI_FILTER_LCD ? "SCREEN FILTER : LCD" : "SCREEN FILTER : NONE";
-    case 10: return ui->colors == UI_COLORS_BW ? "COLORS : BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "COLORS : GAME BOY GREEN" : "COLORS : ORIGINAL";
-    case 11: return "CHANGE GAME";
-    case 12: return "RESTART THE GAME";
-    case 13: return "ABOUT";
+    case UI_ENTRY_RESUME: return "RESUME";
+    case UI_ENTRY_RESTART: return "RESTART GAME";
+    case UI_ENTRY_GAME: return "CHANGE GAME";
+    case UI_ENTRY_QUICKSAVE: return "QUICK SAVE";
+    case UI_ENTRY_QUICKLOAD: return "LOAD QUICK SAVE";
+    case UI_ENTRY_VIEW: return ui->full_width && ui->view_ok ? "VIEW : FULL WIDTH" : "VIEW : WHOLE TABLE";
+    case UI_ENTRY_CONTROLS: return ui->flippad ? "CONTROLS : FLIPPAD" : ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
+    case UI_ENTRY_TOUCH: return ui->touch_mode == UI_TOUCH_FLIPPERS ? "GAME TOUCH : FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "GAME TOUCH : OFF" : "GAME TOUCH : TILT";
+    case UI_ENTRY_MOTION: return ui->motion ? "MOTION TILT : ON" : "MOTION TILT : OFF";
+    case UI_ENTRY_VIBRATION: return ui->vibration ? "VIBRATION : ON" : "VIBRATION : OFF";
+    case UI_ENTRY_SOUND: return ui->sound ? "SOUND : ON" : "SOUND : OFF";
+    case UI_ENTRY_FILTER: return ui->filter == UI_FILTER_DOT ? "SCREEN FILTER : DOT" : ui->filter == UI_FILTER_LCD ? "SCREEN FILTER : LCD" : "SCREEN FILTER : NONE";
+    case UI_ENTRY_COLORS: return ui->colors == UI_COLORS_BW ? "COLOURS : BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "COLOURS : GAME BOY GREEN" : "COLOURS : ORIGINAL";
+    case UI_ENTRY_ABOUT: return "ABOUT";
     default: return "QUIT";
     }
+}
+
+/* the group of an entry: the game's actions, the settings, ABOUT and QUIT (a gap between them) */
+static int menu_group(int i)
+{
+    return i < UI_ENTRY_VIEW ? 0 : i < UI_ENTRY_ABOUT ? 1 : 2;
 }
 
 /* the rows of the menu: its entries, but those the platform has not (ui->menu_hide) */
@@ -173,41 +179,47 @@ static int menu_rows(const Ui *ui, int *entry)
 
 static int row_action(const Ui *ui, int row);
 
-static const int menu_action[NMENU] = {
-    UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION, UI_ACT_TOGGLE_SOUND, UI_ACT_TOGGLE_MOTION,
-    UI_ACT_NEXT_TOUCH, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW, UI_ACT_NEXT_FILTER, UI_ACT_NEXT_COLORS, UI_ACT_NEXT_GAME, UI_ACT_RESET,
-    UI_ACT_ABOUT, UI_ACT_QUIT
+static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
+    [UI_ENTRY_RESUME] = UI_ACT_RESUME, [UI_ENTRY_RESTART] = UI_ACT_RESET, [UI_ENTRY_GAME] = UI_ACT_NEXT_GAME,
+    [UI_ENTRY_QUICKSAVE] = UI_ACT_QUICKSAVE, [UI_ENTRY_QUICKLOAD] = UI_ACT_QUICKLOAD,
+    [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
+    [UI_ENTRY_MOTION] = UI_ACT_TOGGLE_MOTION, [UI_ENTRY_VIBRATION] = UI_ACT_TOGGLE_VIBRATION, [UI_ENTRY_SOUND] = UI_ACT_TOGGLE_SOUND,
+    [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER, [UI_ENTRY_COLORS] = UI_ACT_NEXT_COLORS,
+    [UI_ENTRY_ABOUT] = UI_ACT_ABOUT, [UI_ENTRY_QUIT] = UI_ACT_QUIT
 };
 
 /* the pages ABOUT (2.7: under the entries of the menu, which then went past the bottom of a phone's
  * screen; 2.9: three pages, an empty line between two subjects) */
 static const char *MENU_HINT =
-    "GAME TOUCH: TILT: the left, middle or right third of the game gives the left, upper or right tilt. "
-    "FLIPPERS: its halves play the flippers.\n\n"
+    "VIEW: WHOLE TABLE: all the table at once. FULL WIDTH: the table as wide as the screen, scrolling with the ball "
+    "(each game keeps its own choice; greyed when the whole table already fits).\n\n"
     "CONTROLS: HIDDEN: in a game, MENU and START only; under the game, the halves of the screen play the "
     "flippers.\n\n"
     "CONTROLS: FLIPPAD: for an 8BitDo FlipPad on the bottom of the screen: the game above it, MENU and START "
     "only; the pad's buttons play.\n\n"
-    "VIEW: WHOLE TABLE: all the table at once. FULL WIDTH: the table as wide as the screen, scrolling with the ball "
-    "(each game keeps its own choice).\n\n"
+    "GAME TOUCH: TILT: the left, middle or right third of the game gives the left, upper or right tilt. "
+    "FLIPPERS: its halves play the flippers.\n\n"
     "MOTION TILT: tap a side of the phone, even lightly, to tilt that way; shake it up and down for the "
     "upper tilt.\n\n"
-    "CHANGE GAME: the games added, and + ADD A GAME for a ROM, a patch or a zip of them.\n\n"
+    "CHANGE GAME: the games added; + ADD GAMES for ROMs, patches or zips of them, + ADD FOLDER for a folder of them.\n\n"
     "Tap for more.";
 static const char *MENU_CREDITS = "Made by Reinhard Sharapov 2026. Controls after a design by Gianchy3000. Pokémon Pinball "
     "Generations by RainbowDevs (formerly TPPDevs).";
 /* the copyright lines of the game's own copyright screen and the trademarks
  * ("Copyright" in words: the font of the menus has no room for a readable sign) */
-#define RIGHTS \
+#define RIGHTS_GB \
     "Super Robot Pinball: Copyright 1999 Banpresto, Jupiter Corp. " \
     "Pokémon Pinball: Copyright 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. Copyright 1999 " \
     "HAL Laboratory, Inc., Jupiter Corp. Pokémon, Pokémon character names and Game Boy Color are " \
     "trademarks of Nintendo. Kirby's Pinball Land: Copyright 1993 HAL Laboratory, Inc., Nintendo. Revenge of the 'Gator: "\
-    "Copyright HAL Laboratory, Inc., licensed by Nintendo. Psycho Pinball: Copyright 1994 Codemasters Software Co. Ltd. " \
+    "Copyright HAL Laboratory, Inc., licensed by Nintendo. The Little Mermaid II: Pinball Frenzy: Copyright 2000 Disney; " \
+    "Left Field Productions, Nintendo."
+#define RIGHTS_MD \
+    "Psycho Pinball: Copyright 1994 Codemasters Software Co. Ltd. " \
     "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge: Copyright 1993 Tengen, Inc. Mega Drive " \
     "and Genesis are trademarks of Sega. The Mega Drive is Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, " \
     "2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team (its licence: not for sale)."
-static const char *MENU_RIGHTS = RIGHTS;
+static const char *MENU_RIGHTS = RIGHTS_GB, *MENU_RIGHTS_MD = RIGHTS_MD;
 
 UiRect ui_menu_item(const Ui *ui, int i)
 {
@@ -623,13 +635,16 @@ void ui_nd_state(const Ui *ui, NdState *st)
         /* the page ABOUT: no entries, the texts */
         st->menu_n = 0;
         st->menu_hot = -1;
-        static const char *const titles[UI_ABOUT_PAGES] = { "ABOUT 1/3", "ABOUT 2/3", "ABOUT 3/3" };
+        static const char *const titles[UI_ABOUT_PAGES] = { "ABOUT 1/4", "ABOUT 2/4", "ABOUT 3/4", "ABOUT 4/4" };
         st->menu_title = titles[ui->about_page < UI_ABOUT_PAGES ? ui->about_page : 0];
         if (ui->about_page == 0) st->menu_hint = ui->about_hint ? ui->about_hint : MENU_HINT;
-        else if (ui->about_page == 1) {
+        else if (ui->about_page == 1) {                  /* the app, the Game Boy games */
             st->menu_hint = MENU_CREDITS;
             st->menu_credits = MENU_RIGHTS;
             st->menu_rights = "Tap for more.";
+        } else if (ui->about_page == 2) {                /* the Mega Drive games, its emulator */
+            st->menu_hint = MENU_RIGHTS_MD;
+            st->menu_credits = "Tap for more.";
         } else {
             st->menu_hint = ui->info[0] ? ui->info : "Nothing measured yet.";
             st->menu_credits = "Tap to go back.";
@@ -640,7 +655,11 @@ void ui_nd_state(const Ui *ui, NdState *st)
         if (st->menu_n > ND_MENU_MAX) st->menu_n = ND_MENU_MAX;      /* never a row without its label */
         st->menu_hot = ui->menu_hot >= 0 ? ui->menu_hot : ui->menu_sel;
         st->menu_title = "Retro Console Pinball Lounge";
-        for (int i = 0; i < st->menu_n && i < ND_MENU_MAX; i++) st->menu_label[i] = menu_label(ui, entry[i]);
+        for (int i = 0; i < st->menu_n && i < ND_MENU_MAX; i++) {
+            st->menu_label[i] = menu_label(ui, entry[i]);
+            st->menu_group[i] = (unsigned char)menu_group(entry[i]);
+            if (entry[i] == UI_ENTRY_VIEW && !ui->view_ok) st->menu_off |= 1u << i;
+        }
     }
     if (ui->toast[0] && ui->now < ui->toast_until) st->toast = ui->toast;
 }
@@ -654,7 +673,7 @@ void ui_nd_state(const Ui *ui, NdState *st)
 /* the explanation, with the platform's way to open a ROM (Ui.no_rom_how) */
 static const char *no_rom_msg(const Ui *ui)
 {
-    static char buf[2048];
+    static char buf[3072];
     snprintf(buf, sizeof buf, "%s%s%s",
              "Retro Console Pinball Lounge plays the ROMs of your own cartridges, which are not included. Game Boy: Super "
              "Robot Pinball (English patch), Pokémon Pinball (US) and Generations 1.6, Kirby's Pinball Land, Revenge of the "
@@ -662,7 +681,7 @@ static const char *no_rom_msg(const Ui *ui)
              "Generations patches (.ips, .bps) are applied to their games.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
              "The app keeps its own copy: you only have to do it once.\n\n"
-             "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS);
+             "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS_GB " " RIGHTS_MD);
     return buf;
 }
 

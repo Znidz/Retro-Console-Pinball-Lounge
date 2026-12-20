@@ -1,3 +1,4 @@
+#include <stdio.h>
 /*
  * design.c - "New Design": the screen of the Android version as one picture (see design.h).
  *
@@ -191,6 +192,22 @@ static void round_box(Canvas *c, int x, int y, int w, int h, int r, uint32_t col
         int cut = corner_cut(r, dy);
         fill(c, x + cut, y + j, w - 2 * cut, 1, col);
     }
+}
+
+/* a steel pinball, the menu's mark and cursor (3.0: the app's, all its games; the Pokeball was Pokemon's) */
+static void steelball(Canvas *c, int x, int y)
+{
+    static const char *const rows[] = {
+        "..000..",
+        ".01120.",
+        "0112230",
+        "0122330",
+        "0223340",
+        ".03440.",
+        "..000..",
+    };
+    static const uint32_t pal[] = { C_BLACK, C_WHITE, 0xC8CCD4u, 0x9098A8u, 0x586070u };
+    sprite(c, x, y, rows, 7, pal, false);
 }
 
 static void pokeball(Canvas *c, int x, int y)
@@ -1172,7 +1189,7 @@ static void draw_key(Canvas *c, const NdRect *r, const KeySet *k, bool mirror, f
 /* ------------------------------------------------------------------ menu, messages */
 
 #define MENU_ROW 11
-#define MENU_HEAD 13
+#define MENU_HEAD 22                   /* the title bar: the app's name on two lines (3.0) */
 
 /* cuts the next line of at most maxc letters off *s, at a space when possible, at a new line always;
  * an empty line where the text has one (2.9: a new subject). false at its end. */
@@ -1226,10 +1243,21 @@ static int menu_width(const NdLayout *L, const NdState *st)
     return w;
 }
 
+#define MENU_GAP 4                     /* between two groups of entries (3.0) */
+
+/* the top of row i, from the top of the box: a gap at each change of group */
+static int menu_row_y(const NdState *st, int i)
+{
+    int y = MENU_HEAD + 3 + i * MENU_ROW;
+    for (int k = 1; k <= i && k < ND_MENU_MAX; k++) if (st->menu_group[k] != st->menu_group[k - 1]) y += MENU_GAP;
+    return y;
+}
+
 static NdRect menu_box(const NdLayout *L, const NdState *st)
 {
     int w = menu_width(L, st), maxc = (w - 6) / FONT_CELL_W;
-    int h = MENU_HEAD + 4 + st->menu_n * MENU_ROW + 3 + texts_h(st, maxc);
+    int rows_h = st->menu_n > 0 ? menu_row_y(st, st->menu_n - 1) + MENU_ROW + 1 - MENU_HEAD - 4 : 0;
+    int h = MENU_HEAD + 4 + rows_h + 3 + texts_h(st, maxc);
     NdRect r = { L->gx + L->gw / 2 - w / 2, L->gy + L->gh / 2 - h / 2, w, h };
     if (r.y + h > L->vh - 3) r.y = L->vh - 3 - h;
     if (r.x < 2) r.x = 2;
@@ -1237,13 +1265,66 @@ static NdRect menu_box(const NdLayout *L, const NdState *st)
     return r;
 }
 
-int nd_menu_hit(const NdLayout *L, const NdState *st, float sx, float sy, bool *inside)
+static void draw_menu(Canvas *c, const NdLayout *L, const NdState *st);
+static void draw_toast(Canvas *c, const NdLayout *L, const char *msg);
+
+/* The menu, its pages and the messages at the same size in every game (3.0): on a canvas much wider than the Game
+ * Boy's (the Mega Drive's 320: drawn at half its scale) they are drawn at twice the size, on a layout of half its
+ * size. z: how many canvas pixels one of theirs takes. */
+static int overlay_zoom(const NdLayout *L)
 {
+    int z = (int)lroundf(L->cw / 160.0f);
+    return z < 1 ? 1 : z > 3 ? 3 : z;
+}
+
+static NdLayout zoomed_layout(const NdLayout *L, int z)
+{
+    NdLayout Z = *L;
+    Z.cw /= z; Z.ch /= z; Z.vh /= z;
+    Z.gx /= z; Z.gy /= z; Z.gw /= z; Z.gh /= z;
+    Z.scale *= z;
+    return Z;
+}
+
+typedef void (*OverlayFn)(Canvas *c, const NdLayout *L, const void *arg);
+
+/* fn drawn on a canvas z times smaller, then each of its pixels as z x z (what it did not draw left as it was) */
+static void draw_zoomed(Canvas *c, const NdLayout *L, OverlayFn fn, const void *arg)
+{
+    int z = overlay_zoom(L);
+    if (z == 1) { fn(c, L, arg); return; }
+    enum { KEY = 0x00010203u };
+    NdLayout Z = zoomed_layout(L, z);
+    int w = c->w / z, h = c->h / z;
+    uint32_t *buf = (uint32_t *)malloc((size_t)w * h * sizeof *buf);
+    if (!buf) { fn(c, L, arg); return; }
+    for (int i = 0; i < w * h; i++) buf[i] = KEY;
+    Canvas t = { buf, w, h, c->to_white, c->to_black };
+    fn(&t, &Z, arg);
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint32_t v = buf[y * w + x];
+            if (v == KEY) continue;
+            for (int j = 0; j < z; j++) {
+                uint32_t *o = &c->p[(y * z + j) * c->w + x * z];
+                for (int i = 0; i < z; i++) o[i] = v;
+            }
+        }
+    free(buf);
+}
+
+static void menu_fn(Canvas *c, const NdLayout *L, const void *arg) { draw_menu(c, L, (const NdState *)arg); }
+static void toast_fn(Canvas *c, const NdLayout *L, const void *arg) { draw_toast(c, L, (const char *)arg); }
+
+int nd_menu_hit(const NdLayout *L0, const NdState *st, float sx, float sy, bool *inside)
+{
+    NdLayout Z = zoomed_layout(L0, overlay_zoom(L0));
+    const NdLayout *L = &Z;
     float x = sx / L->scale, y = sy / L->scale;
     NdRect b = menu_box(L, st);
     *inside = x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
     for (int i = 0; i < st->menu_n; i++) {
-        int ry = b.y + MENU_HEAD + 3 + i * MENU_ROW;
+        int ry = b.y + menu_row_y(st, i);
         if (x >= b.x && x < b.x + b.w && y >= ry - 1 && y < ry + MENU_ROW - 1) return i;
     }
     return -1;
@@ -1251,28 +1332,40 @@ int nd_menu_hit(const NdLayout *L, const NdState *st, float sx, float sy, bool *
 
 static void draw_menu(Canvas *c, const NdLayout *L, const NdState *st)
 {
-    /* the scene behind, darkened */
-    for (int i = 0; i < c->w * c->h; i++) c->p[i] = mix(c->p[i], C_BLACK, 13, 20);
     NdRect b = menu_box(L, st);
     round_box(c, b.x - 1, b.y - 1, b.w + 2, b.h + 3, 4, C_BLACK);          /* outline and shadow */
     round_box(c, b.x, b.y, b.w, b.h, 3, C_WHITE);
     /* the title bar, as the header of the game's menus */
     round_box(c, b.x + 1, b.y + 1, b.w - 2, MENU_HEAD, 2, C_BLACK);
     const char *title = st->menu_title ? st->menu_title : "PINBALL TC";
-    text(c, b.x + b.w / 2 - text_w(title) / 2, b.y + 4, title, C_WHITE);
-    pokeball(c, b.x + 4, b.y + 4);
-    pokeball(c, b.x + b.w - 11, b.y + 4);
+    /* on two lines, cut at the space nearest its middle: the same in every game, and it fits the Game Boy's width */
+    {
+        char l1[64], l2[64];
+        int n = (int)strlen(title), cut = -1;
+        for (int i = 0; i < n && i < 63; i++)
+            if (title[i] == ' ' && (cut < 0 || abs(i - n / 2) < abs(cut - n / 2))) cut = i;
+        if (cut < 0 || n >= 63 || n <= 16) { snprintf(l1, sizeof l1, "%s", title); l2[0] = 0; }   /* a short one: one line */
+        else { memcpy(l1, title, (size_t)cut); l1[cut] = 0; snprintf(l2, sizeof l2, "%s", title + cut + 1); }
+        int ty = b.y + (l2[0] ? 3 : 3 + FONT_CELL_H / 2);
+        text(c, b.x + b.w / 2 - text_w(l1) / 2, ty, l1, C_WHITE);
+        if (l2[0]) text(c, b.x + b.w / 2 - text_w(l2) / 2, ty + FONT_CELL_H, l2, C_WHITE);
+    }
+    steelball(c, b.x + 4, b.y + 1 + (MENU_HEAD - 7) / 2);
+    steelball(c, b.x + b.w - 11, b.y + 1 + (MENU_HEAD - 7) / 2);
     for (int i = 0; i < st->menu_n; i++) {
-        int ry = b.y + MENU_HEAD + 3 + i * MENU_ROW;
+        int ry = b.y + menu_row_y(st, i);
+        bool off = (st->menu_off >> i) & 1;
+        if (i > 0 && st->menu_group[i] != st->menu_group[i - 1])          /* a thin line between two groups */
+            fill(c, b.x + 6, ry - 1 - MENU_GAP / 2 - 1, b.w - 12, 1, C_SHADE);
         if (i == st->menu_hot) {
             fill(c, b.x + 2, ry - 1, b.w - 4, MENU_ROW - 1, 0xE6E6F5u);
-            pokeball(c, b.x + 4, ry + 1);
+            steelball(c, b.x + 4, ry + 1);
         }
-        text_outlined(c, b.x + 15, ry + 1, st->menu_label[i], C_WHITE, C_BLACK);
+        text_outlined(c, b.x + 15, ry + 1, st->menu_label[i], off ? 0xE4E4EAu : C_WHITE, off ? 0x9098A8u : C_BLACK);
     }
     /* the hint, the author, the rights, what the platform measured: cut at the spaces, an empty line
      * between two subjects (a line in its middle; 2.9) */
-    int hy = b.y + MENU_HEAD + 4 + st->menu_n * MENU_ROW + 2;
+    int hy = b.y + (st->menu_n > 0 ? menu_row_y(st, st->menu_n - 1) + MENU_ROW + 1 : MENU_HEAD + 4) + 2;
     const char *parts[4] = { st->menu_hint, st->menu_credits, st->menu_rights, st->menu_info };
     if (st->menu_n && (parts[0] || parts[1] || parts[2] || parts[3])) fill(c, b.x + 3, hy - 2, b.w - 6, 1, C_SHADE);
     bool first = true;
@@ -1455,8 +1548,11 @@ void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg
         memcpy(&out[y * c.w + x0], &bg[y * c.w + x0], (size_t)(x1 - x0) * sizeof *out);
 
     c.to_white = c.to_black = 0;
-    if (st->toast && st->toast[0] && !st->menu_open) draw_toast(&c, L, st->toast);
-    if (st->menu_open && (st->menu_n > 0 || st->menu_hint)) draw_menu(&c, L, st);     /* the entries, or the page ABOUT */
+    if (st->toast && st->toast[0] && !st->menu_open) draw_zoomed(&c, L, toast_fn, st->toast);
+    if (st->menu_open && (st->menu_n > 0 || st->menu_hint)) {                         /* the entries, or the page ABOUT */
+        for (int i = 0; i < c.w * c.h; i++) c.p[i] = mix(c.p[i], C_BLACK, 13, 20);    /* the scene behind, darkened */
+        draw_zoomed(&c, L, menu_fn, st);
+    }
 }
 
 void nd_icon(uint32_t *out, int n)

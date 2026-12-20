@@ -1728,11 +1728,12 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
             for (int x = 0; x < x1 - x0; x++) dst[x] = src[x] & 0xFFFFFFu;
         }
 
-    /* SIDES: BLUR: a blurred copy of the picture beside it (not in the split layout: its zoomed view is on the left) */
+    /* SIDES (3.0), beside a picture narrower than the screen (not in the split layout: its zoomed view is on the left):
+     * BLUR, FRAME, BLANK (black); WALLS below */
     if (game && !L->split && L->gw >= 32 && L->gw < c.w - 2 && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE) {
-        int mode = L->sides == ND_SIDES_WALLS && !L->walls_ok ? ND_SIDES_FRAME : L->sides;   /* walls only where there are */
-        if (mode == ND_SIDES_BLUR) { blur_sides(&c, L, game, game_stride); return; }
-        if (mode == ND_SIDES_FRAME) { frame_sides(&c, L, game, game_stride); return; }
+        if (L->sides == ND_SIDES_BLUR) { blur_sides(&c, L, game, game_stride); return; }
+        if (L->sides == ND_SIDES_FRAME) { frame_sides(&c, L, game, game_stride); return; }
+        if (L->sides == ND_SIDES_BLANK) return;
     }
     /* a whole table: its walls continued to the sides of the screen (not beside the zoomed view of the split layout, on
      * its left) */

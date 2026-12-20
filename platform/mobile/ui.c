@@ -130,8 +130,7 @@ static void nd_update(Ui *ui, int fw, int fh)
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
         ui->nd.hidden == hidden && ui->nd.split == ui->flippad) return;
     nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh, ui->flippad);
-    ui->nd.sides = ui->sides;
-    ui->nd.walls_ok = ui->walls_ok;
+    ui->nd.sides = nd_sides_for(ui->sides, ui->walls_ok);
     ui->nd_lw = lw;
     ui->nd_lh = lh;
     ui->nd_fw = fw;
@@ -153,7 +152,10 @@ static const char *menu_label(const Ui *ui, int i)
     case UI_ENTRY_QUICKSAVE: return "QUICK SAVE";
     case UI_ENTRY_QUICKLOAD: return "LOAD QUICK SAVE";
     case UI_ENTRY_VIEW: return ui->full_width && ui->view_ok ? "VIEW : FULL WIDTH" : "VIEW : WHOLE TABLE";
-    case UI_ENTRY_SIDES: return ui->sides == ND_SIDES_BLUR ? "SIDES : BLUR" : ui->sides == ND_SIDES_FRAME ? "SIDES : FRAME" : "SIDES : WALLS";
+    case UI_ENTRY_SIDES: {
+        int sd = nd_sides_for(ui->sides, ui->walls_ok);
+        return sd == ND_SIDES_BLUR ? "SIDES : BLUR" : sd == ND_SIDES_FRAME ? "SIDES : FRAME" : sd == ND_SIDES_WALLS ? "SIDES : WALLS" : "SIDES : BLANK";
+    }
     case UI_ENTRY_CONTROLS: return ui->flippad ? "CONTROLS : FLIPPAD" : ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
     case UI_ENTRY_TOUCH: return ui->touch_mode == UI_TOUCH_FLIPPERS ? "GAME TOUCH : FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "GAME TOUCH : OFF" : "GAME TOUCH : TILT";
     case UI_ENTRY_MOTION: return ui->motion ? "MOTION TILT : ON" : "MOTION TILT : OFF";
@@ -199,8 +201,8 @@ static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
 static const char *MENU_HINT =
     "VIEW: WHOLE TABLE: all the table at once. FULL WIDTH: the table as wide as the screen, scrolling with the ball "
     "(each game keeps its own choice; greyed when the whole table already fits).\n\n"
-    "SIDES: beside a table narrower than the screen, BLUR: a blurred copy of it; FRAME: a frame in its colours; "
-    "WALLS: its walls continued (Kirby, Gator; the frame elsewhere).\n\n"
+    "SIDES: beside a table narrower than the screen: BLANK; WALLS: its walls continued (where they tile); "
+    "FRAME: a frame made in its colours (the others); BLUR: a blurred copy of it.\n\n"
     "CONTROLS: HIDDEN: in a game, MENU and START only; under the game, the halves of the screen play the "
     "flippers.\n\n"
     "CONTROLS: FLIPPAD: for an 8BitDo FlipPad on the bottom of the screen: the game above it, MENU and START "

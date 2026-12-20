@@ -32,9 +32,16 @@
 #include "../../src/game/pinball.h"
 
 #define ND_W      160                  /* width of the game: the canvas is as wide as it */
-/* SIDES: beside a picture narrower than the screen (3.0): its walls continued (where it has walls, else the frame), a
- * blurred copy of it, or a frame made in its colours */
-enum { ND_SIDES_WALLS = 0, ND_SIDES_BLUR = 1, ND_SIDES_FRAME = 2, ND_SIDES_N = 3 };
+/* SIDES: beside a picture narrower than the screen (3.0): black, its walls continued (the tables whose walls tile: Kirby,
+ * Gator), a frame made in its colours (the others), a blurred copy of it */
+enum { ND_SIDES_BLANK = 0, ND_SIDES_BLUR = 1, ND_SIDES_FRAME = 2, ND_SIDES_WALLS = 3, ND_SIDES_N = 4 };
+/* the one a game gets: WALLS where its walls tile, FRAME elsewhere (each in the other's place) */
+static inline int nd_sides_for(int sides, bool walls_ok)
+{
+    if (sides == ND_SIDES_WALLS && !walls_ok) return ND_SIDES_FRAME;
+    if (sides == ND_SIDES_FRAME && walls_ok) return ND_SIDES_WALLS;
+    return sides;
+}
 
 #define ND_MAX_W  1024                 /* canvas size limits (game pixels) */
 #define ND_MAX_H  1024
@@ -79,8 +86,7 @@ typedef struct {
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
     bool split;                        /* FLIPPAD: the picture at the right, a zoomed view on its left (nd_layout) */
-    int sides;                         /* beside a picture narrower than the screen (3.0): ND_SIDES_* */
-    bool walls_ok;                     /* the table's sides are walls that may be continued (Kirby, Gator) */
+    int sides;                         /* beside a picture narrower than the screen (3.0): ND_SIDES_*, as this game has it */
     NdRect btn[ND_NBTN];               /* controls (canvas pixels); the pad: the box of its cross */
 } NdLayout;
 

@@ -1159,7 +1159,7 @@ void app_update(MobileApp *a, double now)
         int lw = 0, lh = 0;
         if (a->pb) pb_layout_size(a->pb, &lw, &lh);
         a->ui.view_ok = lw > 0 && lh > 0 && a->ui.W > 0 && (float)lh / lw > 0.8f * (float)a->ui.H / a->ui.W;
-        a->ui.walls_ok = a->pb && (pb_is_kirby(a->pb) || pb_is_gator(a->pb));   /* the tables with real walls (3.0) */
+        a->ui.walls_ok = a->pb && (pb_is_kirby(a->pb) || pb_is_gator(a->pb));   /* the tables whose walls tile (3.0) */
     }
     int act = ui_take_action(&a->ui);
     if (act >= UI_ACT_PICK_GAME && act < UI_ACT_PICK_GAME + APP_GAMES) {
@@ -1214,7 +1214,11 @@ void app_update(MobileApp *a, double now)
         break;
     case UI_ACT_TOGGLE_SIDES:
         if (!ui_has_sides(&a->ui)) { ui_toast(&a->ui, "The table already fills the width", 2); break; }
-        a->ui.sides = a->ui.sides == ND_SIDES_BLUR ? ND_SIDES_FRAME : a->ui.sides == ND_SIDES_FRAME ? ND_SIDES_WALLS : ND_SIDES_BLUR;
+        {   /* BLANK, WALLS (where they tile) or FRAME (elsewhere), BLUR, BLANK... */
+            int sd = nd_sides_for(a->ui.sides, a->ui.walls_ok);
+            a->ui.sides = sd == ND_SIDES_BLANK ? (a->ui.walls_ok ? ND_SIDES_WALLS : ND_SIDES_FRAME)
+                        : sd == ND_SIDES_BLUR ? ND_SIDES_BLANK : ND_SIDES_BLUR;
+        }
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_CONTROLS:                       /* SHOWN, HIDDEN, FLIPPAD */

@@ -35,8 +35,15 @@ void screen_reset(NdScreen *s, int table)
 /* FULL WIDTH: the rows of a picture w wide shown at the screen's width. FLIPPAD (3.0): in the part above the pad, always */
 static int fw_rows(const Ui *ui, int w)
 {
-    if (ui->flippad) return nd_full_width_rows(ui->W, (int)(ui->H * UI_FLIPPAD_TOP), 0, w, true);
-    return nd_full_width_rows(ui->W, ui->H, ui->inset_b, w, ui->hide_controls && ui->tee);
+    if (ui->flippad) return nd_full_width_rows(ui->W, (int)(ui->H * UI_FLIPPAD_TOP), ui->inset_t, 0, w, true);
+    return nd_full_width_rows(ui->W, ui->H, ui->inset_t, ui->inset_b, w, ui->hide_controls && ui->tee);
+}
+
+/* what continues the picture; above an 8BitDo FlipPad there is no room for the panel under a Pokemon table */
+static int scene_of(const Pinball *pb, const Ui *ui, int h)
+{
+    int sc = nd_scene(pb, h);
+    return ui->flippad && (sc == ND_SCENE_RED || sc == ND_SCENE_BLUE) ? ND_SCENE_SCREEN : sc;
 }
 
 /* what the game shows: the field controls, the table played */
@@ -141,7 +148,7 @@ static void compose_game(NdScreen *s, Pinball *pb, Ui *ui)
 {
     int w, h, stride;
     const uint32_t *px = game_picture(s, pb, &w, &h, &stride);
-    int scene = nd_scene(pb, h);
+    int scene = scene_of(pb, ui, h);
     s->src_w = w;
     s->src_h = h;
     px = full_width_view(pb, ui, px, &w, &h, &stride);
@@ -176,14 +183,35 @@ void screen_new_picture(NdScreen *s, Pinball *pb, Ui *ui)
     compose_game(s, pb, ui);
 }
 
+/* the layout of the picture shown (FULL WIDTH: of the part of it shown), and what comes with it made again for a new one
+ * (another screen size, another VIEW). *w x *h: the size of that picture */
+static void lay_out(NdScreen *s, Pinball *pb, Ui *ui, int *w, int *h)
+{
+    int stride;
+    game_picture(s, pb, w, h, &stride);
+    int scene = scene_of(pb, ui, *h);
+    if (*w == s->src_w && *h == s->src_h) { *w = s->view_w; *h = s->view_h; }
+    ui_nd_prepare(ui, *w, *h, scene, pb_view(pb)->in_game);
+    if (!s->bg_ok || !same_layout(&s->bg_layout, &ui->nd)) {
+        compose_game(s, pb, ui);
+        *w = s->view_w;
+        *h = s->view_h;
+    }
+}
+
 void screen_build(NdScreen *s, Pinball *pb, Ui *ui, UiList *l)
 {
     int w = 0, h = 0, stride;
     if (pb) {
         pb_frame(pb, &w, &h, &stride);
         screen_context(s, pb, ui);
-        ui->scene = nd_scene(pb, h);
+        ui->scene = scene_of(pb, ui, h);
         ui->tee = pb_view(pb)->in_game;
+        /* 3.1: the layout of the very picture screen_frame gives next: the places in the list are those of its parts */
+        if (s->canvas && s->bg && !ui->no_rom && !ui->picker) {
+            if (!s->shown) screen_new_picture(s, pb, ui);
+            lay_out(s, pb, ui, &w, &h);
+        }
     }
     ui_build(ui, l, w, h);
 }
@@ -195,20 +223,15 @@ const uint32_t *screen_frame(NdScreen *s, Pinball *pb, Ui *ui, int *w, int *h, i
     const uint32_t *px = game_picture(s, pb, w, h, stride);
     if (!s->canvas || !s->bg || ui->no_rom) return px;
     /* the whole screen, one picture in the pixels of the game (FULL WIDTH: the part of it shown) */
-    int scene = nd_scene(pb, *h);
-    if (*w == s->src_w && *h == s->src_h) { *w = s->view_w; *h = s->view_h; }
-    ui_nd_prepare(ui, *w, *h, scene, pb_view(pb)->in_game);
-    if (!s->bg_ok || !same_layout(&s->bg_layout, &ui->nd)) compose_game(s, pb, ui);   /* new screen size */
+    lay_out(s, pb, ui, w, h);
     NdState st;
     ui_nd_state(ui, &st);
     /* the controls of the picture shown (a loading behind it: those of the next screen later) */
     st.set = !s->disp_in_game ? ND_SET_GREY : nd_set_of_table(s->disp_table);
     st.letters = !s->disp_field;
-    /* 3.0: Dragon's Revenge goes to black between balls: its controls stay (the others follow the game's fades) */
-    static const int no_fade[2] = { 0, 0 };
-    nd_render_controls(&ui->nd, &st, s->bg, pb_md_game(pb) == MDT_DRAGON ? no_fade : s->bg_fade, s->canvas);
+    nd_render_controls(&ui->nd, &st, s->bg, s->canvas);
     *w = ui->nd.cw;
-    *h = ui->nd.ch;
+    *h = ui->nd.ch + ND_STRIP_H;                         /* the controls' pictures under it (nd_sprite) */
     *stride = ui->nd.cw;
     return s->canvas;
 }

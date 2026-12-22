@@ -3,6 +3,7 @@
  */
 #include "desk.h"
 #include "../../src/front/font5x7.h"
+#include "../mobile/softui.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -311,13 +312,11 @@ void desk_cfg_save(Desk *d)
 
 /* the first page ABOUT of the handheld mode, in the words of a computer */
 static const char *const HANDHELD_HINT =
-    "GAME TOUCH: TILT: the left, middle or right third of the game gives the left, upper or right tilt. "
-    "FLIPPERS: its halves play the flippers.\n\n"
-    "CONTROLS: HIDDEN (F4): in a game, MENU and START only; under the game, the halves of the window play the "
-    "flippers.\n\n"
-    "KEYS AND GAMEPADS: F2 changes them. F3: the table alone.\n\n"
-    "GAME: switches to the other game once its ROM has been opened here (drag it onto the window).\n\n"
-    "Tap for more.";
+    "GAME TOUCH|TILT: the left, middle or right third of the game gives the left, upper or right tilt. "
+    "FLIPPERS: its halves play the flippers.\n"
+    "CONTROLS|HIDDEN (F4): in a game, MENU and START only; under the game, the halves of the window play the flippers.\n"
+    "KEYS AND GAMEPADS|F2 changes them. F3: the table alone.\n"
+    "GAME|Switches to the other game once its ROM has been opened here (drag it onto the window).";
 
 void desk_init(Desk *d, const char *cfg_path)
 {
@@ -762,7 +761,7 @@ static void text(uint32_t *p, int w, int h, int stride, int x, int y, int s, con
 {
     while (*str) {
         const FontGlyph *g = font_glyph(utf8_next(&str));
-        for (int r = 0; r < FONT_H; r++)
+        for (int r = 0; r < FONT_ROWS; r++)
             for (int k = 0; k < FONT_W; k++)
                 if (g->rows[r] & (0x10 >> k)) box(p, w, h, stride, x + k * s, y + r * s, s, s, col);
         x += FONT_CELL_W * s;
@@ -924,22 +923,28 @@ void desk_picture(Desk *d, int win_w, int win_h, DeskPicture *p)
         screen_build(&d->scr, d->pb, &d->ui, &d->list);
         px = screen_frame(&d->scr, d->pb, &d->ui, &w, &h, &stride);
         if (!px) return;
-        p->x = p->y = 0;
-        p->dw = (int)lroundf(w * d->ui.nd.scale);
-        p->dh = (int)lroundf(h * d->ui.nd.scale);
-        p->smooth = false;
-        if (d->filter || d->colors) {
-            int k = d->filter ? (int)ceilf(d->ui.nd.scale - 0.01f) : 1;
-            if (k > FX_MAXK) k = FX_MAXK;
-            if (screenfx_begin(&d->fx, px, w, h, stride, d->filter, d->colors, k)) {
-                if (d->fx_run) d->fx_run(&d->fx); else screenfx_rows(&d->fx, 0, d->fx.h);
-                px = d->fx.out;
-                w *= d->fx.k;
-                h *= d->fx.k;
-                stride = w;
-                p->smooth = d->filter != 0;
-            }
+        /* the whole window, as a phone draws it (softui.h): the picture, the controls, the menu; its filter and colours are
+         * those of the display list */
+        static uint32_t *win;
+        static size_t win_cap;
+        size_t need = (size_t)win_w * win_h;
+        if (need > win_cap) {
+            uint32_t *q = (uint32_t *)realloc(win, need * sizeof *q);
+            if (!q) return;
+            win = q;
+            win_cap = need;
         }
+        memset(win, 0, need * sizeof *win);
+        d->ui.filter = d->filter;
+        d->ui.colors = d->colors;
+        softui_render(win, win_w, win_h, &d->list, px, w, h, stride);
+        px = win;
+        w = stride = win_w;
+        h = win_h;
+        p->x = p->y = 0;
+        p->dw = win_w;
+        p->dh = win_h;
+        p->smooth = false;
     } else {
         px = pb_frame(d->pb, &w, &h, &stride);
         if (d->shown_seq != pb_picture_seq(d->pb) || !d->shown) {     /* a new picture of the game */

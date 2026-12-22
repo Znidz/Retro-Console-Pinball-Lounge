@@ -1,4 +1,5 @@
 /* The Little Mermaid II: Pinball Frenzy, its whole table (mermaid.h). */
+#include <stdlib.h>
 #include <string.h>
 #include "mermaid.h"
 
@@ -7,11 +8,33 @@ bool mer_is_rom(const uint8_t *rom, size_t size)
     return size >= 0x150 && !memcmp(rom + 0x134, "PNBALFRENZY", 11);
 }
 
+/* The game's camera (00:1A32: DE the x, HL the y it wants, in tiles and 256ths of one): it sets the scroll, a row of tiles
+ * a frame at most, and draws the rows it comes to. During the sweep, where the sweep wants it. */
+#define MER_CAMERA 0x1A32
+static bool camera_hook(GBC *g, void *user)
+{
+    Mermaid *m = (Mermaid *)user;
+    if (m->forced) {
+        g->s.d = (uint8_t)(m->force_x >> 3); g->s.e = (uint8_t)((m->force_x & 7) << 5);
+        g->s.h = (uint8_t)(m->force_y >> 3); g->s.l = (uint8_t)((m->force_y & 7) << 5);
+    }
+    return false;                                        /* the game's routine runs */
+}
+
 void mer_init(Mermaid *m, GBC *g)
 {
     memset(m, 0, sizeof *m);
     m->g = g;
     m->last_x = m->last_y = -1000;
+    static const uint8_t code[8] = { 0x7A, 0xFE, 0xE0, 0x38, 0x03, 0x11, 0x00, 0x00 };
+    if (g->rom_size > MER_CAMERA + 8 && !memcmp(g->rom + MER_CAMERA, code, 8)) gbc_add_hook(g, 0, MER_CAMERA, camera_hook, m);
+    else m->swept = true;                                /* another version: no sweep */
+}
+
+static void forget(Mermaid *m)
+{
+    memset(m->known, 0, sizeof m->known);
+    if (memcmp(m->g->rom + MER_CAMERA, "\x7A\xFE\xE0", 3) == 0) m->swept = false;
 }
 
 void mer_reset(Mermaid *m)
@@ -21,7 +44,7 @@ void mer_reset(Mermaid *m)
     m->settle = 0;
     m->steady = 0;
     m->last_x = m->last_y = -1000;
-    memset(m->known, 0, sizeof m->known);
+    forget(m);
 }
 
 /* the table's screen: the status bar in the window at line 136, the screen and the window on */
@@ -40,6 +63,8 @@ static void bg_line(GBC *g, int ly, uint32_t *out)
     g->s.io[0x40] = lcdc;
 }
 
+static void sweep(Mermaid *m);
+
 void mer_frame(Mermaid *m)
 {
     GBC *g = m->g;
@@ -49,24 +74,30 @@ void mer_frame(Mermaid *m)
         if (++m->miss >= 3) { m->table = false; m->settle = 0; }
         return;
     }
-    if (!m->table && m->miss >= 30) memset(m->known, 0, sizeof m->known);   /* back after another screen: maybe the other table */
+    if (!m->table && m->miss >= 30) forget(m);   /* back after another screen: maybe the other table */
     m->miss = 0;
     m->table = true;
     m->settle++;
     int sx = g->s.io[0x43], sy = g->s.io[0x42];
     int dx = sx - m->last_x, dy = sy - m->last_y;
     if (m->last_y > -1000 && (dy > 64 || dy < -64 || dx > 32 || dx < -32)) {   /* a jump: another place, another table */
-        memset(m->known, 0, sizeof m->known);
+        forget(m);
         m->settle = 1;
     }
+    /* the rows at the edge the view moves towards are written a little after it shows them: not taken for a moment (3.1: a
+     * strip of old tiles stayed across the table) */
+    if (m->last_y > -1000 && dy < 0) m->up = 5; else if (m->up) m->up--;
+    if (m->last_y > -1000 && dy > 0) m->down = 5; else if (m->down) m->down--;
     m->steady = (dx <= 16 && dx >= -16 && dy <= 16 && dy >= -16) ? m->steady + 1 : 0;
     m->last_x = sx;
     m->last_y = sy;
-    if (m->settle < 8 || m->steady < 2) return;          /* the screen just came, or flies past: not taken */
+    if (m->settle < 8 || m->steady < 2 || m->hold) return;          /* the screen just came, or flies past: not taken */
     uint32_t line[160];
     for (int ly = 0; ly < MER_VIEW_H; ly++) {
         int wy = sy + ly;
         if (wy < 0 || wy >= MER_TABLE_H) continue;
+        if ((m->up && ly < 20) || (m->down && ly >= MER_VIEW_H - 20)) continue;
+        if (ly < (m->down ? 10 : 2) && sy > 0) continue;                  /* its tiles may have been written over since it was shown (3.1) */
         bg_line(g, ly, line);
         const uint32_t *fb = g->fb[ly];
         int diff = 0;
@@ -75,7 +106,8 @@ void mer_frame(Mermaid *m)
         for (int x = 0; x < 160; x++) {
             int wx = sx + x - MER_X0;
             if (wx < 0 || wx >= MER_W) continue;
-            if (raster) { m->bg[wy][wx] = fb[x]; m->spr[wy][wx] = MER_NONE; }
+            if (m->no_spr) { m->bg[wy][wx] = line[x]; m->spr[wy][wx] = MER_NONE; }
+            else if (raster) { m->bg[wy][wx] = fb[x]; m->spr[wy][wx] = MER_NONE; }
             else {
                 m->bg[wy][wx] = line[x];
                 m->spr[wy][wx] = (fb[x] & 0xFFFFFF) != (line[x] & 0xFFFFFF) ? fb[x] : MER_NONE;
@@ -83,6 +115,65 @@ void mer_frame(Mermaid *m)
             m->known[wy][wx] = 1;
         }
     }
+    if (!m->swept && !m->forced && m->settle >= 20 && m->steady >= 12) sweep(m);
+}
+
+/* 3.1: the table's parts not seen yet, fetched: the machine saved, the camera moved up the whole table (the game draws the
+ * rows it comes to), the machine and its picture put back: the next frame is the game's again. Once each time the table
+ * comes (about 130 frames, a moment); the objects too, unless the ball is in
+ * play (it would be left drawn where the sweep passed it). */
+static void sweep(Mermaid *m)
+{
+    GBC *g = m->g;
+    m->swept = true;
+    bool all = true;
+    for (int y = 0; y < MER_TABLE_H && all; y += 8) all = m->known[y][0] && m->known[y][MER_W - 1];
+    if (all) return;
+    size_t n = gbc_state_size();
+    uint8_t *st = (uint8_t *)malloc(n);
+    uint32_t *fb = (uint32_t *)malloc(sizeof g->fb);
+    int settle = m->settle, steady = m->steady, lx = m->last_x, ly = m->last_y;
+    if (st && fb) {
+        gbc_state_save(g, st);
+        memcpy(fb, g->fb, sizeof g->fb);
+        uint8_t keys = g->s.buttons;
+        gbc_set_buttons(g, 0);
+        m->no_spr = steady < 60;
+        m->forced = true;
+        m->force_x = lx;
+        m->force_y = ly;
+        int16_t snd[1024];
+        /* three heights that show it all, each at the camera's far left, then its far right: recorded once the scroll has
+         * stood there a few frames (the rows come a little after it) */
+        static const uint8_t STOP[6][2] = { { 23, 176 }, { 8, 176 }, { 8, 88 }, { 23, 88 }, { 23, 0 }, { 8, 0 } };
+        for (int i = 0, still = 0, k = 0; i < 6 && k < 400; k++) {
+            int tx = STOP[i][0], ty = STOP[i][1];
+            m->force_x += m->force_x < tx ? 1 : m->force_x > tx ? -1 : 0;
+            if (m->force_y < ty) m->force_y = m->force_y + 4 > ty ? ty : m->force_y + 4;
+            else if (m->force_y > ty) m->force_y = m->force_y - 4 < ty ? ty : m->force_y - 4;
+            gbc_run_frame(g);
+            while (gbc_audio_read(g, snd, 512) > 0) {}
+            still = g->s.io[0x43] == tx && g->s.io[0x42] == ty ? still + 1 : 0;
+            m->hold = still < 6;
+            mer_frame(m);
+            if (!m->table) break;                        /* the ball lost meanwhile: what was seen is kept */
+            if (still >= 6) { i++; still = 0; }
+        }
+        m->hold = false;
+        m->forced = m->no_spr = false;
+        gbc_state_load(g, st, n);
+        gbc_set_buttons(g, keys);
+        memcpy(g->fb, fb, sizeof g->fb);
+        m->swept = true;
+        m->table = true;
+        m->miss = 0;
+        m->settle = settle;
+        m->steady = steady;
+        m->last_x = lx;
+        m->last_y = ly;
+    }
+    free(st);
+    free(fb);
 }
 
 void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h)

@@ -918,8 +918,8 @@ static void key_centre(int key, double *x, double *y)
 {
     MobileApp *a = pns_mock_app();
     NdRect r = a->ui.nd.btn[key];
-    *x = (r.x + r.w / 2.0) * a->ui.nd.scale;
-    *y = (r.y + r.h / 2.0) * a->ui.nd.scale;
+    *x = (r.x + r.w / 2.0) * a->ui.nd.cs;
+    *y = (r.y + r.h / 2.0) * a->ui.nd.cs;
 }
 
 static void tap_menu_item(int i)

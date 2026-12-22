@@ -61,7 +61,7 @@ static const char *MSL =
     /* The game image, uv in texels; the pixels are 0x00RRGGBB, in memory order B, G, R: a BGRA texture.
      * filter: 0 sharp pixels; over frect (texels: x0, y0, x1, y1), 1 dots, 2 LCD; colors: 0 the game's,
      * 1 black and white, 2 the four greens of the Game Boy (see gles_render.c) */
-    "struct Game { float4 frect; float2 texsize; float2 scale; float2 fsize; float filter; float colors; };\n"
+    "struct Game { float4 frect; float2 texsize; float2 scale; float2 fsize; float filter; float colors; float keyed; };\n"
     "float3 tone(float3 c, float colors) {\n"
     "  if (colors < 0.5f) return c;\n"
     "  float l = dot(c, float3(0.299f, 0.587f, 0.114f));\n"
@@ -114,11 +114,12 @@ static const char *MSL =
     /* the transition of the last row and column stays in the picture (past it, the texture keeps an
      * older, larger picture) */
     "  float4 p = tex.sample(sm, clamp(t + f, float2(0.5f), g.fsize - float2(0.5f)) / g.texsize);\n"
+    "  if (g.keyed > 0.5f) return float4(tone(p.rgb / max(p.a, 0.004f), g.colors) * p.a, p.a);\n"     /* a control: seen through around it */
     "  return float4(tone(p.rgb, g.colors), 1.0f);\n"
     "}\n";
 
 typedef struct { float rect[4], color[4], border[4], radius, bw, pad[2]; } ShapeU;   /* 64 bytes */
-typedef struct { float frect[4], texsize[2], scale[2], fsize[2], filter, colors; } GameU;    /* 48 bytes */
+typedef struct { float frect[4], texsize[2], scale[2], fsize[2], filter, colors, keyed, pad[3]; } GameU;    /* 64 bytes */
 
 static void set_error(MtlRenderer *r, const char *what, id err)
 {
@@ -191,7 +192,7 @@ bool mr_init(MtlRenderer *r, id device)
     memset(atlas, 0, sizeof atlas);
     for (int i = 0; i < FONT_NGLYPHS && i < ATLAS_COLS * (ATLAS_H / 8); i++) {
         int cx = (i % ATLAS_COLS) * 8, cy = (i / ATLAS_COLS) * 8;
-        for (int y = 0; y < FONT_H; y++)
+        for (int y = 0; y < FONT_ROWS; y++)
             for (int x = 0; x < FONT_W; x++)
                 if (font_glyphs[i].rows[y] & (0x10 >> x)) atlas[(cy + y) * ATLAS_W + cx + x] = 255;
     }
@@ -304,8 +305,8 @@ void mr_frame(MtlRenderer *r, id layer, const UiList *l, int w, int h, const uin
             for (int k = 0; k < n; k++) {
                 int gi = (int)(font_glyph(utf8_next(&t)) - font_glyphs);
                 float u0 = (float)((gi % ATLAS_COLS) * 8) / ATLAS_W, v0 = (float)((gi / ATLAS_COLS) * 8) / ATLAS_H;
-                float u1 = u0 + (float)FONT_W / ATLAS_W, v1 = v0 + (float)FONT_H / ATLAS_H;
-                float gx1 = x + FONT_W * p, gy1 = y + FONT_H * p;
+                float u1 = u0 + (float)FONT_W / ATLAS_W, v1 = v0 + (float)FONT_ROWS / ATLAS_H;
+                float gx1 = x + FONT_W * p, gy1 = y + FONT_ROWS * p;
                 float g[24] = { x, y, u0, v0,  gx1, y, u1, v0,  x, gy1, u0, v1,
                                 gx1, y, u1, v0,  gx1, gy1, u1, v1,  x, gy1, u0, v1 };
                 memcpy(v + k * 24, g, sizeof g);
@@ -325,7 +326,7 @@ void mr_frame(MtlRenderer *r, id layer, const UiList *l, int w, int h, const uin
             float q[16] = { x0, y0, u0, v0,  x1, y0, u1, v0,  x0, y1, u0, v1,  x1, y1, u1, v1 };
             memcpy(v, q, sizeof q);
             GameU u = { { it->fx0, it->fy0, it->fx1, it->fy1 }, { (float)GAME_TEX_W, (float)GAME_TEX_H }, { it->w / (u1 - u0), it->h / (v1 - v0) },
-                        { (float)fw, (float)fh }, (float)it->filter, (float)it->colors };
+                        { (float)fw, (float)fh }, (float)it->filter, (float)it->colors, it->keyed ? 1.0f : 0.0f, { 0, 0, 0 } };
             MSG(void, (const void *, NSUInteger, NSUInteger), enc, "setFragmentBytes:length:atIndex:", &u, sizeof u, 0);
             MSG(void, (id, NSUInteger), enc, "setFragmentTexture:atIndex:", r->tex_game[s], 0);
             draw(enc, PRIM_TRIANGLE_STRIP, 4);

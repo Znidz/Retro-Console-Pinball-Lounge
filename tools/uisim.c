@@ -30,6 +30,7 @@
 #include "../platform/mobile/app.h"
 #include "engine.h"
 #include "../src/front/font5x7.h"
+#include "../platform/mobile/softui.h"
 #include "png_write.h"
 #include <math.h>
 #include <stdio.h>
@@ -80,176 +81,14 @@ static char dir[512] = "uisim_data";
 
 /* ---------------- software renderer ---------------- */
 
-static void blend(uint32_t *d, uint32_t c, float a)
-{
-    if (a <= 0) return;
-    if (a > 1) a = 1;
-    float r = (float)((c >> 16) & 255), g = (float)((c >> 8) & 255), b = (float)(c & 255);
-    float dr = (float)((*d >> 16) & 255), dg = (float)((*d >> 8) & 255), db = (float)(*d & 255);
-    uint32_t R = (uint32_t)(dr + (r - dr) * a + 0.5f), G = (uint32_t)(dg + (g - dg) * a + 0.5f), B = (uint32_t)(db + (b - db) * a + 0.5f);
-    *d = (R << 16) | (G << 8) | B;
-}
-
-static void draw_shape(const UiItem *it)
-{
-    float cx = it->x + it->w / 2, cy = it->y + it->h / 2, hw = it->w / 2, hh = it->h / 2;
-    float r = fminf(it->radius, fminf(hw, hh));
-    int x0 = (int)floorf(it->x - 1), x1 = (int)ceilf(it->x + it->w + 1);
-    int y0 = (int)floorf(it->y - 1), y1 = (int)ceilf(it->y + it->h + 1);
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 > W) x1 = W;
-    if (y1 > H) y1 = H;
-    float fa = (float)(it->color >> 24) / 255.f, ba = (float)(it->border >> 24) / 255.f;
-    for (int y = y0; y < y1; y++)
-        for (int x = x0; x < x1; x++) {
-            float qx = fabsf(x + 0.5f - cx) - (hw - r), qy = fabsf(y + 0.5f - cy) - (hh - r);
-            float ox = fmaxf(qx, 0), oy = fmaxf(qy, 0);
-            float d = sqrtf(ox * ox + oy * oy) + fminf(fmaxf(qx, qy), 0) - r;
-            float cov = 0.5f - d;
-            if (cov <= 0) continue;
-            if (cov > 1) cov = 1;
-            uint32_t *p = &fb[y * W + x];
-            if (it->border_w > 0 && ba > 0) {
-                float inb = 0.5f + (d + it->border_w);          /* 1 inside the border band */
-                if (inb > 1) inb = 1;
-                if (inb < 0) inb = 0;
-                /* fill first, then the border on top */
-                blend(p, it->color, fa * cov * (1 - inb));
-                blend(p, it->border, ba * cov * inb);
-            } else {
-                blend(p, it->color, fa * cov);
-            }
-        }
-}
-
-static void draw_text(const UiList *l, const UiItem *it)
-{
-    const char *s = l->text + it->text;
-    float x = it->x, a = (float)(it->color >> 24) / 255.f;
-    int px = (int)it->px;
-    if (px < 1) px = 1;
-    while (*s) {
-        uint32_t cp = utf8_next(&s);
-        const FontGlyph *g = font_glyph(cp);
-        for (int r = 0; r < FONT_H; r++)
-            for (int c = 0; c < FONT_W; c++)
-                if (g->rows[r] & (0x10 >> c))
-                    for (int yy = 0; yy < px; yy++)
-                        for (int xx = 0; xx < px; xx++) {
-                            int X = (int)x + c * px + xx, Y = (int)it->y + r * px + yy;
-                            if (X >= 0 && X < W && Y >= 0 && Y < H) blend(&fb[Y * W + X], it->color, a);
-                        }
-        x += FONT_CELL_W * px;
-    }
-}
-
-/* the screen filters and colours of the Android renderer (platform/android/gles_render.c: FS_GAME),
- * the same arithmetic in floats: a pixel of the screen at u, v (in pixels of the game) */
-static void tone(int colors, float c[3])
-{
-    if (colors == UI_COLORS_ORIGINAL) return;
-    float l = c[0] * 0.299f + c[1] * 0.587f + c[2] * 0.114f;
-    if (colors == UI_COLORS_BW) { c[0] = c[1] = c[2] = l; return; }
-    static const float g[4][3] = { { 0.0588f, 0.2196f, 0.0588f }, { 0.1882f, 0.3843f, 0.1882f },
-                                   { 0.5451f, 0.6745f, 0.0588f }, { 0.6078f, 0.7373f, 0.0588f } };
-    float t = l * 3;
-    int i = t < 1 ? 0 : t < 2 ? 1 : 2;
-    float f = t - i;
-    for (int k = 0; k < 3; k++) c[k] = g[i][k] + (g[i + 1][k] - g[i][k]) * f;
-}
-
-static void texel_rgb(const UiItem *it, const uint32_t *px, int stride, float x, float y, float c[3])
-{
-    if (x < it->fx0) x = it->fx0;
-    if (x > it->fx1 - 1) x = it->fx1 - 1;
-    if (y < it->fy0) y = it->fy0;
-    if (y > it->fy1 - 1) y = it->fy1 - 1;
-    uint32_t p = px[(int)y * stride + (int)x];
-    c[0] = ((p >> 16) & 255) / 255.f;
-    c[1] = ((p >> 8) & 255) / 255.f;
-    c[2] = (p & 255) / 255.f;
-    tone(it->colors, c);
-}
-
-static uint32_t filtered(const UiItem *it, const uint32_t *px, int stride, float u, float v, float scale)
-{
-    float pxx = floorf(u), pyy = floorf(v), col[3];
-    if (it->filter == UI_FILTER_DOT) {
-        float fx = u - pxx - 0.5f, fy = v - pyy - 0.5f, s[3] = { 0, 0, 0 }, mid[3] = { 0, 0, 0 };
-        for (int oy = -1; oy <= 1; oy++)
-            for (int ox = -1; ox <= 1; ox++) {
-                float c[3];
-                texel_rgb(it, px, stride, pxx + ox, pyy + oy, c);
-                float lum = c[0] * 0.30f + c[1] * 0.59f + c[2] * 0.11f, spread = 1.05f + (0.95f - 1.05f) * lum;
-                float w = expf(-2.4f * sqrtf((fx - ox) * (fx - ox) + (fy - oy) * (fy - oy)) * spread);
-                for (int k = 0; k < 3; k++) {
-                    s[k] += c[k] * w;
-                    if (!ox && !oy) mid[k] = c[k] * w;
-                }
-            }
-        for (int k = 0; k < 3; k++) col[k] = 1.2f * mid[k] + (s[k] - 1.2f * mid[k]) * 0.65f;
-    } else {
-        float gx = u - pxx, gy = v - pyy, ex = fminf(gx, 1 - gx), ey = fminf(gy, 1 - gy);
-        float lw = fmaxf(1.5f / scale, 0.1f), c[3];
-        float sx = ex / lw, sy = ey / lw;
-        sx = sx > 1 ? 1 : sx; sy = sy > 1 ? 1 : sy;
-        sx = sx * sx * (3 - 2 * sx); sy = sy * sy * (3 - 2 * sy);         /* smoothstep */
-        float grid = 0.5f + 0.5f * sx * sy;
-        texel_rgb(it, px, stride, pxx, pyy, c);
-        static const float centre[3] = { 1 / 6.f, 0.5f, 5 / 6.f };
-        for (int k = 0; k < 3; k++)
-            col[k] = c[k] * (it->colors == UI_COLORS_ORIGINAL ? 0.75f + 0.25f * cosf(6.2831853f * (gx - centre[k])) : 0.75f) * grid * 1.4f;
-    }
-    uint32_t out = 0;
-    for (int k = 0; k < 3; k++) {
-        float q = col[k] < 0 ? 0 : col[k] > 1 ? 1 : col[k];
-        out = (out << 8) | (uint32_t)(q * 255.f + 0.5f);
-    }
-    return out;
-}
-
-static void draw_game(const UiItem *it)
-{
-    int fw, fh, stride;
-    const uint32_t *px = app_frame(&app, &fw, &fh, &stride);
-    if (!px) return;
-    float u0 = 0, v0 = 0, u1 = (float)fw, v1 = (float)fh;
-    if (it->sx1 > it->sx0) { u0 = it->sx0; v0 = it->sy0; u1 = it->sx1; v1 = it->sy1; }
-    float scale = it->w / (u1 - u0);
-    for (int y = (int)it->y; y < (int)(it->y + it->h); y++) {
-        if (y < 0 || y >= H) continue;
-        float v = v0 + (y + 0.5f - it->y) * (v1 - v0) / it->h;
-        int sy = (int)v;
-        if (sy < 0 || sy >= fh) continue;
-        for (int x = (int)it->x; x < (int)(it->x + it->w); x++) {
-            if (x < 0 || x >= W) continue;
-            float u = u0 + (x + 0.5f - it->x) * (u1 - u0) / it->w;
-            int sx = (int)u;
-            if (sx < 0 || sx >= fw) continue;
-            if (it->filter && u >= it->fx0 && u < it->fx1 && v >= it->fy0 && v < it->fy1)
-                fb[y * W + x] = filtered(it, px, stride, u, v, scale);
-            else if (it->colors) {
-                float c[3];
-                texel_rgb(it, px, stride, (float)sx, (float)sy, c);
-                fb[y * W + x] = ((uint32_t)(c[0] * 255.f + 0.5f) << 16) | ((uint32_t)(c[1] * 255.f + 0.5f) << 8) | (uint32_t)(c[2] * 255.f + 0.5f);
-            } else
-                fb[y * W + x] = px[sy * stride + sx] & 0xFFFFFF;
-        }
-    }
-}
-
 static UiList list;
 
 static void render(void)
 {
     app_build(&app, &list);
-    for (int i = 0; i < list.n; i++) {
-        const UiItem *it = &list.item[i];
-        if (it->kind == UI_SHAPE) draw_shape(it);
-        else if (it->kind == UI_TEXT) draw_text(&list, it);
-        else draw_game(it);
-    }
+    int fw = 0, fh = 0, stride = 0;
+    const uint32_t *px = app_frame(&app, &fw, &fh, &stride);
+    softui_render(fb, W, H, &list, px, fw, fh, stride);
 }
 
 #ifdef UISIM_GL
@@ -407,7 +246,7 @@ static bool hk_force(GBC *g, void *u)
 static void flip_touch(int id, int key)
 {
     const NdRect *r = &app.ui.nd.btn[key];
-    float sc = app.ui.nd.scale;
+    float sc = app.ui.nd.cs;
     app_touch(&app, UI_DOWN, id, (r->x + r->w * 0.5f) * sc, (r->y + r->h * 0.5f) * sc);
 }
 
@@ -565,8 +404,8 @@ int main(int argc, char **argv)
                    u->nd.gw, u->nd.gh);
             for (int k = 0; k < ND_NBTN; k++) {
                 NdRect r = u->nd.btn[k];
-                printf("  %s at %.0f,%.0f (%.0fx%.0f)\n", names[k], (r.x + r.w / 2.0f) * u->nd.scale, (r.y + r.h / 2.0f) * u->nd.scale,
-                       r.w * u->nd.scale, r.h * u->nd.scale);
+                printf("  %s at %.0f,%.0f (%.0fx%.0f)\n", names[k], (r.x + r.w / 2.0f) * u->nd.cs, (r.y + r.h / 2.0f) * u->nd.cs,
+                       r.w * u->nd.cs, r.h * u->nd.cs);
             }
             if (!strcmp(a, "info"))
                 for (int k = 0; k < UI_MENU_ITEMS; k++) { UiRect r = ui_menu_item(u, k); printf("  menu item %d at %.0f,%.0f\n", k, r.x + r.w / 2, r.y + r.h / 2); }
@@ -592,6 +431,18 @@ int main(int argc, char **argv)
                 }
             }
         }
+        else if (!strncmp(a, "pick:", 5)) {               /* pick:G (3.0): game G (APP_GAME_*) chosen on the picker */
+            app.ui.pending_action = UI_ACT_PICK_GAME + atoi(a + 5);
+            for (int k = 0; k < 4; k++) frame();
+        }
+        else if (!strncmp(a, "mi:", 3)) {
+            /* mi:N (3.0): a tap on row N of the menu (0 RESUME...), the menu opened first if it is not */
+            n = atoi(a + 3);
+            if (!app.ui.menu_open) { app_back(&app); for (int k = 0; k < 4; k++) frame(); }
+            UiRect r = ui_menu_item(&app.ui, n);
+            app_touch(&app, UI_DOWN, 9, r.x + r.w / 2, r.y + r.h / 2); for (int k = 0; k < 4; k++) frame();
+            app_touch(&app, UI_UP, 9, r.x + r.w / 2, r.y + r.h / 2); frame(); frame();
+        }
         else if (!strcmp(a, "btn")) printf("buttons %02X field %d haptic %d\n", ui_buttons(&app.ui), app.ui.field, app.ui.haptic);
         else if (!strncmp(a, "hitcheck:", 9)) {
             Ui *u = &app.ui;
@@ -600,39 +451,25 @@ int main(int argc, char **argv)
             const uint32_t *cv = app_frame(&app, &fw, &fh, &stride);
             const NdLayout *L = &u->nd;
             if (!cv || !app.scr.bg) { printf("hitcheck: no picture\n"); continue; }
-            /* the controls alone: drawn over a colour no control has, as the app draws them */
-            uint32_t *only = (uint32_t *)malloc((size_t)fw * fh * 4), *mag = (uint32_t *)malloc((size_t)fw * fh * 4);
-            for (int i = 0; i < fw * fh; i++) mag[i] = 0xFF00FF;
-            NdState st;
-            ui_nd_state(u, &st);
-            st.set = !app.scr.disp_in_game ? ND_SET_GREY : nd_set_of_table(app.scr.disp_table);
-            st.letters = !app.scr.disp_field;
-            st.menu_open = false;
-            st.toast = NULL;
-            int nofade[2] = { 0, 0 };
-            nd_render_controls(L, &st, mag, nofade, only);
-            uint32_t *map = (uint32_t *)malloc((size_t)fw * fh * 4);
-            long off = 0, dead = 0, hits = 0, drawn = 0;
-            for (int y = 0; y < fh; y++)
-                for (int x = 0; x < fw; x++) {
-                    uint32_t c = cv[(size_t)y * stride + x] & 0xFFFFFF;
-                    uint8_t d;
-                    int k = y >= L->gy + L->gh || y >= L->play_h ? nd_hit(L, (x + 0.5f) * L->scale, (y + 0.5f) * L->scale, &d) : -1;
-                    bool dr = y >= L->gy + L->gh && (only[(size_t)y * fw + x] & 0xFFFFFF) != 0xFF00FF;
-                    map[(size_t)y * fw + x] = (c >> 2) & 0x3F3F3F;
-                    if (k >= 0) { hits++; map[(size_t)y * fw + x] |= 0x404040; }
-                    if (dr) drawn++;
-                    if (k >= 0 && !dr && y >= L->gy + L->gh) { off++; map[(size_t)y * fw + x] = 0xFF0000; }
-                    if (k < 0 && dr) { dead++; map[(size_t)y * fw + x] = 0x0000FF; }
-                }
-            printf("hitcheck %s: canvas %dx%d scale %.2f%s: %ld pixels press a control, %ld drawn; %ld pressed off the picture, "
-                   "%ld drawn pressing nothing\n", a + 9, fw, fh, L->scale, L->hidden ? " (controls hidden)" : "", hits, drawn, off, dead);
-            char p[600];
-            snprintf(p, sizeof p, "%s%s.png", prefix, a + 9);
-            png_write_rgb(p, map, fw, fh, fw, 4);
-            free(map);
-            free(only);
-            free(mag);
+            /* every pixel of each control's picture (3.1): the control under its centre is that one, the ones around it none
+             * or another (the flippers' zones apart: nd_hit has none) */
+            long off = 0, dead = 0, drawn = 0;
+            for (int i = 0; i < ND_NBTN; i++) {
+                NdRect sr;
+                float sx, sy, sw, sh;
+                if (!nd_sprite(L, i, &sr, &sx, &sy, &sw, &sh)) continue;
+                for (int y = 0; y < sr.h; y++)
+                    for (int x = 0; x < sr.w; x++) {
+                        bool dr = (cv[(size_t)(sr.y + y) * stride + sr.x + x] >> 24) != 0;
+                        uint8_t d;
+                        int k = nd_hit(L, sx + (x + 0.5f) * L->cs, sy + (y + 0.5f) * L->cs, &d);
+                        drawn += dr;
+                        if (dr && k != i) dead++;
+                        if (!dr && k == i && i != ND_MENU && i != ND_START) off++;
+                    }
+            }
+            printf("hitcheck %s: controls %.2f screen px a pixel%s: %ld drawn; %ld pressed off the picture, %ld drawn pressing nothing\n",
+                   a + 9, L->cs, L->hidden ? " (controls hidden)" : "", drawn, off, dead);
         }
         else if (!strcmp(a, "flipmap")) {
             /* what a tap does over the lower half of the screen, every 54 pixels: L / A the flippers, M MENU, S START,

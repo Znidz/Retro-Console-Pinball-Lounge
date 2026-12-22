@@ -643,7 +643,7 @@ int main(int argc, char **argv)
     CHECK(app->ui.corner == 120, "rounded corners of the screen read (radius %d)", app->ui.corner);
     CHECK(app->ui.nd.scale > 0 && app->ui.nd.cw == ND_W, "screen laid out (canvas %dx%d, as wide as the game)", app->ui.nd.cw, app->ui.nd.ch);
     NdRect rk = app->ui.nd.btn[ND_RFLIP];
-    float ax = (rk.x + rk.w / 2.0f) * app->ui.nd.scale, ay = (rk.y + rk.h / 2.0f) * app->ui.nd.scale;
+    float ax = (rk.x + rk.w / 2.0f) * app->ui.nd.cs, ay = (rk.y + rk.h / 2.0f) * app->ui.nd.cs;
     pthread_mutex_unlock(pb_mock_lock());
     for (int i = 0; i < 4; i++) { tap(a2.q, ax, ay, 80); msleep(2100); }
     msleep(3000);

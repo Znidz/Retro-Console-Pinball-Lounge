@@ -20,6 +20,12 @@
 #define COL_TEXT      0xFFEDEDEDu
 #define COL_DIM       0xFF98A1ACu
 #define COL_ACCENT    0xFFF2C14Eu
+#define COL_OFF       0xFF59626Fu          /* a setting that does nothing for this game */
+#define COL_PANEL     0xFF141922u
+#define COL_ROW       0xFF222A35u
+#define COL_HOT       0xFF3A4350u
+#define COL_EDGE      0xFF566274u
+#define COL_LINE      0xFF2A3340u
 
 #define NMENU UI_MENU_ITEMS
 
@@ -50,8 +56,8 @@ static void push_text_c(UiList *l, float cx, float cy, float px, uint32_t c, con
     push_text(l, floorf(cx - text_w(s, px) / 2 + 0.5f), floorf(cy - FONT_H * px / 2 + 0.5f), px, c, s);
 }
 
-/* word-wrapped paragraph, centred; returns the height used (l == NULL: measure only) */
-static float push_para(UiList *l, float cx, float y, float maxw, float px, uint32_t c, const char *s)
+/* word-wrapped paragraph, centred on x, or (left) from x; returns the height used (l == NULL: measure only) */
+static float push_para_at(UiList *l, float cx, float y, float maxw, float px, uint32_t c, const char *s, bool left)
 {
     int maxc = (int)(maxw / (FONT_CELL_W * px));
     if (maxc < 8) maxc = 8;
@@ -78,13 +84,40 @@ static float push_para(UiList *l, float cx, float y, float maxw, float px, uint3
         if (n >= sizeof line) n = sizeof line - 1;
         memcpy(line, p, n);
         line[n] = 0;
-        if (n && l) push_text_c(l, cx, y + FONT_H * px / 2, px, c, line);
+        if (n && l && left) push_text(l, floorf(cx), floorf(y + 0.5f), px, c, line);
+        else if (n && l) push_text_c(l, cx, y + FONT_H * px / 2, px, c, line);
         y += FONT_CELL_H * px * 1.15f;
         p = best;
         while (*p == ' ') p++;
         if (*p == '\n') p++;
     }
     return y - y0;
+}
+
+static float push_para(UiList *l, float cx, float y, float maxw, float px, uint32_t c, const char *s)
+{
+    return push_para_at(l, cx, y, maxw, px, c, s, false);
+}
+
+static void push_box(UiList *l, UiRect r, float radius, uint32_t fill, uint32_t border, float bw)
+{
+    if (l->n >= UI_MAX_ITEMS) return;
+    UiItem *it = &l->item[l->n++];
+    memset(it, 0, sizeof *it);
+    it->kind = UI_SHAPE;
+    it->x = r.x; it->y = r.y; it->w = r.w; it->h = r.h;
+    it->radius = radius;
+    it->color = fill;
+    it->border = border;
+    it->border_w = bw;
+}
+
+/* a steel pinball, d across (the menu's mark) */
+static void push_ball(UiList *l, float cx, float cy, float d)
+{
+    push_box(l, (UiRect){ cx - d / 2, cy - d / 2, d, d }, d / 2, 0xFF9098A8u, 0xFF5A6270u, d * 0.1f);
+    push_box(l, (UiRect){ cx - d * 0.28f, cy - d * 0.30f, d * 0.40f, d * 0.40f }, d * 0.2f, 0xFFD4D9E2u, 0, 0);
+    push_box(l, (UiRect){ cx - d * 0.21f, cy - d * 0.23f, d * 0.18f, d * 0.18f }, d * 0.09f, 0xFFFFFFFFu, 0, 0);
 }
 
 static float pxsize(float v) { return v < 1 ? 1 : floorf(v); }
@@ -130,7 +163,7 @@ static void nd_update(Ui *ui, int fw, int fh)
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
         ui->nd.hidden == hidden) return;
     /* 3.0: no small picture beside a zoomed one: the table at the width of the screen, scrolled (FULL WIDTH, screen.c) */
-    nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh, false);
+    nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
     ui->nd.sides = nd_sides_for(ui->sides, ui->walls_ok);
     ui->nd_lw = lw;
     ui->nd_lh = lh;
@@ -143,30 +176,38 @@ void ui_nd_prepare(Ui *ui, int fw, int fh, int scene, bool tee) { ui->scene = sc
 
 /* ------------------------------------------------------------------ menu */
 
-/* in the letters of the game's menus */
-static const char *menu_label(const Ui *ui, int i)
+/* the name of an entry and, for a setting, what it is set to (NULL: none) */
+static const char *menu_label(const Ui *ui, int i, const char **value)
 {
+    *value = NULL;
     switch (i) {
     case UI_ENTRY_RESUME: return "RESUME";
     case UI_ENTRY_RESTART: return "RESTART GAME";
     case UI_ENTRY_GAME: return "CHANGE GAME";
     case UI_ENTRY_QUICKSAVE: return "QUICK SAVE";
     case UI_ENTRY_QUICKLOAD: return "LOAD QUICK SAVE";
-    case UI_ENTRY_VIEW: return ui->full_width && ui->view_ok ? "VIEW : FULL WIDTH" : "VIEW : WHOLE TABLE";
+    case UI_ENTRY_VIEW: *value = ui->flippad || (ui->full_width && ui->view_ok) ? "FULL WIDTH" : "WHOLE TABLE"; return "VIEW";
     case UI_ENTRY_SIDES: {
         int sd = nd_sides_for(ui->sides, ui->walls_ok);
-        return sd == ND_SIDES_BLUR ? "SIDES : BLUR" : sd == ND_SIDES_FRAME ? "SIDES : FRAME" : sd == ND_SIDES_WALLS ? "SIDES : WALLS" : "SIDES : BLANK";
+        *value = sd == ND_SIDES_BLUR ? "BLUR" : sd == ND_SIDES_FRAME ? "FRAME" : sd == ND_SIDES_WALLS ? "WALLS" : "BLANK";
+        return "SIDES";
     }
-    case UI_ENTRY_CONTROLS: return ui->flippad ? "CONTROLS : FLIPPAD" : ui->hide_controls ? "CONTROLS : HIDDEN" : "CONTROLS : SHOWN";
-    case UI_ENTRY_TOUCH: return ui->touch_mode == UI_TOUCH_FLIPPERS ? "GAME TOUCH : FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "GAME TOUCH : OFF" : "GAME TOUCH : TILT";
-    case UI_ENTRY_MOTION: return ui->motion ? "MOTION TILT : ON" : "MOTION TILT : OFF";
-    case UI_ENTRY_VIBRATION: return ui->vibration ? "VIBRATION : ON" : "VIBRATION : OFF";
-    case UI_ENTRY_SOUND: return ui->sound ? "SOUND : ON" : "SOUND : OFF";
-    case UI_ENTRY_FILTER: return ui->filter == UI_FILTER_DOT ? "SCREEN FILTER : DOT" : ui->filter == UI_FILTER_LCD ? "SCREEN FILTER : LCD" : "SCREEN FILTER : NONE";
-    case UI_ENTRY_COLORS: return ui->colors == UI_COLORS_BW ? "COLOURS : BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "COLOURS : GAME BOY GREEN" : "COLOURS : ORIGINAL";
+    case UI_ENTRY_CONTROLS: *value = ui->flippad ? "FLIPPAD" : ui->hide_controls ? "HIDDEN" : "SHOWN"; return "CONTROLS";
+    case UI_ENTRY_TOUCH: *value = ui->touch_mode == UI_TOUCH_FLIPPERS ? "FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "OFF" : "TILT"; return "GAME TOUCH";
+    case UI_ENTRY_MOTION: *value = ui->motion ? "ON" : "OFF"; return "MOTION TILT";
+    case UI_ENTRY_VIBRATION: *value = ui->vibration ? "ON" : "OFF"; return "VIBRATION";
+    case UI_ENTRY_SOUND: *value = ui->sound ? "ON" : "OFF"; return "SOUND";
+    case UI_ENTRY_FILTER: *value = ui->filter == UI_FILTER_DOT ? "DOT" : ui->filter == UI_FILTER_LCD ? "LCD" : "NONE"; return "SCREEN FILTER";
+    case UI_ENTRY_COLORS: *value = ui->colors == UI_COLORS_BW ? "BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "GREEN" : "ORIGINAL"; return "COLOURS";
     case UI_ENTRY_ABOUT: return "ABOUT";
     default: return "QUIT";
     }
+}
+
+/* it does nothing for the game played: greyed */
+static bool menu_off(const Ui *ui, int i)
+{
+    return (i == UI_ENTRY_VIEW && !ui->view_ok) || (i == UI_ENTRY_SIDES && !ui_has_sides(ui));
 }
 
 /* the group of an entry: the game's actions, the settings, ABOUT and QUIT (a gap between them) */
@@ -186,7 +227,7 @@ static int menu_rows(const Ui *ui, int *entry)
 static int row_action(const Ui *ui, int row);
 
 /* the picture leaves room at the sides of the screen (SIDES does something) */
-bool ui_has_sides(const Ui *ui) { return ui->nd.scale > 0 && !ui->nd.split && ui->nd.gw < ui->nd.cw - 2; }
+bool ui_has_sides(const Ui *ui) { return ui->nd.scale > 0 && ui->nd.gw < ui->nd.cw - 2; }
 
 static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
     [UI_ENTRY_RESUME] = UI_ACT_RESUME, [UI_ENTRY_RESTART] = UI_ACT_RESET, [UI_ENTRY_GAME] = UI_ACT_NEXT_GAME,
@@ -197,27 +238,24 @@ static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
     [UI_ENTRY_ABOUT] = UI_ACT_ABOUT, [UI_ENTRY_QUIT] = UI_ACT_QUIT
 };
 
-/* the pages ABOUT (2.7: under the entries of the menu, which then went past the bottom of a phone's
- * screen; 2.9: three pages, an empty line between two subjects) */
-static const char *MENU_HINT =
-    "VIEW: WHOLE TABLE: all the table at once. FULL WIDTH: the table as wide as the screen, scrolling with the ball "
-    "(each game keeps its own choice; greyed when the whole table already fits).\n\n"
-    "SIDES: beside a table narrower than the screen: BLANK; WALLS: its walls continued (where they tile); "
-    "FRAME: a frame made in its colours (the others); BLUR: a blurred copy of it.\n\n"
-    "CONTROLS: HIDDEN: in a game, MENU and START only; under the game, the halves of the screen play the "
-    "flippers.\n\n"
-    "CONTROLS: FLIPPAD: for an 8BitDo FlipPad on the bottom of the screen: the game above it, the table at the "
-    "screen's width, scrolled with the ball; MENU and START only; the pad's buttons play.\n\n"
-    "Tap for more.";
-static const char *MENU_HINT2 =
-    "GAME TOUCH: TILT: the left, middle or right third of the game gives the left, upper or right tilt. "
-    "FLIPPERS: its halves play the flippers.\n\n"
-    "MOTION TILT: tap a side of the phone, even lightly, to tilt that way; shake it up and down for the "
-    "upper tilt.\n\n"
-    "CHANGE GAME: the games added; + ADD GAMES for ROMs, patches or zips of them, + ADD FOLDER for a folder of them.\n\n"
-    "Tap for more.";
-static const char *MENU_CREDITS = "Made by Reinhard Sharapov 2026. Controls after a design by Gianchy3000. Pokémon Pinball "
-    "Generations by RainbowDevs (formerly TPPDevs).";
+/* The pages ABOUT: a subject a line, its name before a '|', then what it is (3.1). */
+static const char *const ABOUT_SCREEN =
+    "VIEW|WHOLE TABLE: all the table at once. FULL WIDTH: as wide as the screen, scrolling with the ball. Each game keeps its "
+    "own. Grey: the whole table already fits.\n"
+    "SIDES|What is beside a table narrower than the screen. BLUR: a blurred copy of it. FRAME: a frame in its colours. "
+    "WALLS: its walls continued, for the games whose walls allow it. BLANK: black.\n"
+    "SCREEN FILTER|DOT and LCD: the look of older screens.\n"
+    "COLOURS|The game's own, black and white, or the green of the first Game Boy.\n"
+    "CHANGE GAME|The games added. + ADD GAMES takes ROMs, patches or zips of them; + ADD FOLDER a folder of them.";
+static const char *const ABOUT_CONTROLS =
+    "THE FLIPPERS|Tap the bottom left and right of the screen, in every game.\n"
+    "CONTROLS|HIDDEN: MENU and START only, and the screen under the game plays the flippers. FLIPPAD: for an 8BitDo FlipPad on "
+    "the bottom of the screen; the game stays above it.\n"
+    "GAME TOUCH|A finger on the table. TILT: its left, middle or right third tilts that way. FLIPPERS: its halves play the "
+    "flippers.\n"
+    "MOTION TILT|Tap a side of the phone to tilt that way; shake it up and down for the upper tilt.";
+static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sharapov 2026. Controls after a design by Gianchy3000. "
+    "Pokémon Pinball Generations by RainbowDevs (formerly TPPDevs).\n";
 /* the copyright lines of the game's own copyright screen and the trademarks
  * ("Copyright" in words: the font of the menus has no room for a readable sign) */
 #define RIGHTS_GB \
@@ -232,26 +270,202 @@ static const char *MENU_CREDITS = "Made by Reinhard Sharapov 2026. Controls afte
     "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge: Copyright 1993 Tengen, Inc. Mega Drive " \
     "and Genesis are trademarks of Sega. The Mega Drive is Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, " \
     "2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team (its licence: not for sale)."
-static const char *MENU_RIGHTS = RIGHTS_GB, *MENU_RIGHTS_MD = RIGHTS_MD;
+
+/* ---- the menu's box and rows (3.1): the size of the screen's, not of the game's picture */
+typedef struct { UiRect box; float px, tpx, head, row, gap; int entry[NMENU], n; } MenuBox;
+
+/* the panel's sides: as wide as the picker's buttons, at most as wide as its text needs on a tablet */
+static float panel_w(const Ui *ui, float px)
+{
+    float w = ui->W * 0.88f, most = px * 230;
+    float l = (float)ui->inset_l, r = (float)ui->inset_r;
+    if (w > ui->W - 2 * fmaxf(l, r) - px * 4) w = ui->W - 2 * fmaxf(l, r) - px * 4;
+    return floorf(w > most ? most : w);
+}
+
+/* the size of a letter's pixel in the menu, its pages and the messages: whole screen pixels, about 30 letters across a phone */
+static float ui_px(const Ui *ui)
+{
+    float side = fminf((float)ui->W, ui->H * 0.56f);
+    return pxsize(side / 190.0f);
+}
+
+/* the bottom of the part of the screen the menu may take: above an 8BitDo FlipPad (its buttons play the menu) */
+static float free_bottom(const Ui *ui) { return ui->flippad && !ui->picker ? ui->H * UI_FLIPPAD_TOP : (float)(ui->H - ui->inset_b) - ui->H * 0.02f; }
+
+static float title_px(float w, float px)
+{
+    float t = pxsize((w - px * 40) / text_w("Retro Console Pinball Lounge", 1.0f));
+    return t > px * 2 ? px * 2 : t;
+}
+
+static void menu_layout(const Ui *ui, MenuBox *m)
+{
+    memset(m, 0, sizeof *m);
+    m->n = menu_rows(ui, m->entry);
+    float px = ui_px(ui), top = ui->inset_t + ui->H * (ui->flippad ? 0.005f : 0.02f), room = free_bottom(ui) - top;
+    int groups = 0;
+    for (int i = 1; i < m->n; i++) groups += menu_group(m->entry[i]) != menu_group(m->entry[i - 1]);
+    for (;; px -= 1) {
+        m->px = px;
+        m->head = px * 26;
+        m->gap = px * 7;
+        m->row = floorf((room - m->head - groups * m->gap - px * 8) / m->n);
+        if (m->row > px * 19) m->row = px * 19;          /* a finger's height */
+        if (m->row >= px * 11 || px <= 1) break;
+    }
+    float w = panel_w(ui, px), h = m->head + m->n * m->row + groups * m->gap + px * 8;
+    m->tpx = title_px(w, px);
+    m->box = (UiRect){ floorf((ui->W - w) / 2), floorf(top + (room - h) / 2), w, h };
+}
+
+static UiRect menu_row_rect(const MenuBox *m, int i)
+{
+    float y = m->box.y + m->head + m->px * 4 + i * m->row;
+    for (int k = 1; k <= i; k++) if (menu_group(m->entry[k]) != menu_group(m->entry[k - 1])) y += m->gap;
+    return (UiRect){ m->box.x + m->px * 4, y, m->box.w - m->px * 8, m->row };
+}
 
 UiRect ui_menu_item(const Ui *ui, int i)
 {
-    /* the entry in screen pixels (centre of the row) */
-    UiRect none = { 0, 0, 0, 0 };
-    if (ui->nd.scale <= 0) return none;
-    NdState st;
-    ui_nd_state(ui, &st);
-    st.menu_open = true;
-    for (float y = 0; y < ui->H; y += ui->nd.scale * 0.5f) {
-        bool in;
-        if (nd_menu_hit(&ui->nd, &st, ui->W / 2.0f, y, &in) == i) {
-            float y1 = y;
-            while (y1 < ui->H && nd_menu_hit(&ui->nd, &st, ui->W / 2.0f, y1, &in) == i) y1 += 1;
-            UiRect r = { ui->W * 0.1f, y, ui->W * 0.8f, y1 - y };
-            return r;
-        }
+    MenuBox m;
+    menu_layout(ui, &m);
+    if (i < 0 || i >= m.n) return (UiRect){ 0, 0, 0, 0 };
+    return menu_row_rect(&m, i);
+}
+
+/* the row under a finger (-1: none), and whether it is in the box */
+static int menu_hit(const Ui *ui, float x, float y, bool *in)
+{
+    MenuBox m;
+    menu_layout(ui, &m);
+    *in = x >= m.box.x && x < m.box.x + m.box.w && y >= m.box.y && y < m.box.y + m.box.h;
+    for (int i = 0; i < m.n; i++) {
+        UiRect r = menu_row_rect(&m, i);
+        if (x >= m.box.x && x < m.box.x + m.box.w && y >= r.y && y < r.y + r.h) return i;
     }
-    return none;
+    return -1;
+}
+
+/* everything behind it darkened, its box and its title bar */
+static void push_panel(const Ui *ui, UiList *l, UiRect b, float px, float head, float tpx, const char *title)
+{
+    push_box(l, (UiRect){ 0, 0, (float)ui->W, (float)ui->H }, 0, 0xB4000000u, 0, 0);
+    push_box(l, b, px * 5, COL_PANEL, COL_EDGE, px);
+    push_text_c(l, b.x + b.w / 2, b.y + head / 2, tpx, COL_ACCENT, title);
+    float d = px * 9, tw = text_w(title, tpx);
+    push_ball(l, b.x + b.w / 2 - tw / 2 - d * 1.1f, b.y + head / 2, d);
+    push_ball(l, b.x + b.w / 2 + tw / 2 + d * 1.1f, b.y + head / 2, d);
+    push_box(l, (UiRect){ b.x + px * 6, b.y + head - px, b.w - px * 12, px }, 0, COL_LINE, 0, 0);
+}
+
+static void draw_menu(const Ui *ui, UiList *l)
+{
+    MenuBox m;
+    menu_layout(ui, &m);
+    float px = m.px;
+    push_panel(ui, l, m.box, px, m.head, m.tpx, "Retro Console Pinball Lounge");
+    int hot = ui->menu_hot >= 0 ? ui->menu_hot : ui->menu_sel;
+    for (int i = 0; i < m.n; i++) {
+        UiRect r = menu_row_rect(&m, i);
+        const char *value, *name = menu_label(ui, m.entry[i], &value);
+        bool off = menu_off(ui, m.entry[i]);
+        if (i > 0 && menu_group(m.entry[i]) != menu_group(m.entry[i - 1]))
+            push_box(l, (UiRect){ r.x + px * 2, r.y - m.gap / 2 - px / 2, r.w - px * 4, px }, 0, COL_LINE, 0, 0);
+        if (i == hot) push_box(l, r, px * 3, COL_HOT, 0, 0);
+        float cy = r.y + r.h / 2;
+        push_text(l, r.x + px * 6, floorf(cy - FONT_H * px / 2 + 0.5f), px, off ? COL_OFF : COL_TEXT, name);
+        if (value) push_text(l, r.x + r.w - px * 6 - text_w(value, px), floorf(cy - FONT_H * px / 2 + 0.5f), px, off ? COL_OFF : COL_ACCENT, value);
+    }
+}
+
+/* ---- the pages ABOUT */
+static int about_pages(const Ui *ui) { return ui->info[0] ? UI_ABOUT_PAGES : UI_ABOUT_PAGES - 1; }
+
+static const char *about_page_text(const Ui *ui, int page, const char **title)
+{
+    static char buf[2048];
+    switch (page) {
+    case 0: *title = "THE SCREEN"; return ABOUT_SCREEN;
+    case 1: *title = "THE CONTROLS"; return ui->about_hint ? ui->about_hint : ABOUT_CONTROLS;
+    case 2: *title = "CREDITS"; snprintf(buf, sizeof buf, "%s%s", MENU_CREDITS, RIGHTS_GB); return buf;
+    case 3: *title = "CREDITS"; return RIGHTS_MD;
+    default: *title = "THIS PHONE"; return ui->info;
+    }
+}
+
+/* its subjects: the name in gold, the text under it; l NULL: measured only */
+static float about_text(UiList *l, float x, float y, float w, float px, const char *s)
+{
+    float y0 = y;
+    static char part[1024];
+    while (*s) {
+        const char *e = strchr(s, '\n'), *bar;
+        size_t n = e ? (size_t)(e - s) : strlen(s);
+        if (n >= sizeof part) n = sizeof part - 1;
+        memcpy(part, s, n);
+        part[n] = 0;
+        bar = strchr(part, '|');
+        if (bar) {
+            char name[64];
+            snprintf(name, sizeof name, "%.*s", (int)(bar - part) < 63 ? (int)(bar - part) : 63, part);
+            y += push_para_at(l, x, y, w, px, COL_ACCENT, name, true) + px;
+        }
+        y += push_para_at(l, x, y, w, px, COL_TEXT, bar ? bar + 1 : part, true) + (bar ? px * 7 : 0);
+        s += n;
+        if (*s == '\n') s++;
+    }
+    return y - y0;
+}
+
+static void draw_about(const Ui *ui, UiList *l)
+{
+    int pages = about_pages(ui), page = ui->about_page < pages ? ui->about_page : pages - 1;
+    const char *title, *s = about_page_text(ui, page, &title);
+    char head[48];
+    snprintf(head, sizeof head, "%s  %d/%d", title, page + 1, pages);
+    float px = ui_px(ui), top = ui->inset_t + ui->H * (ui->flippad ? 0.005f : 0.02f), room = free_bottom(ui) - top;
+    float w = panel_w(ui, px), h = 0, headh, foot;
+    bool body = false;
+    for (;; px -= 1) {                                  /* the text as large as fits, one size for all the pages */
+        headh = px * 26;
+        foot = px * 22;
+        h = 0;
+        body = true;
+        for (int p = 0; p < pages; p++) {
+            const char *t, *q = about_page_text(ui, p, &t);
+            float th = about_text(NULL, 0, 0, w - px * 20, px, q);
+            if (th > h) h = th;
+        }
+        if (headh + px * 6 + h + foot <= room || px <= 1) break;
+    }
+    (void)body;
+    s = about_page_text(ui, page, &title);              /* (the pages share a buffer) */
+    h += headh + px * 6 + foot;
+    UiRect b = { floorf((ui->W - w) / 2), floorf(top + (room - h) / 2), w, h };
+    push_panel(ui, l, b, px, headh, px * 1.0f, head);
+    about_text(l, b.x + px * 10, b.y + headh + px * 6, w - px * 20, px, s);
+    push_text_c(l, b.x + b.w / 2, b.y + b.h - foot / 2, px, COL_DIM, page + 1 < pages ? "TAP FOR MORE" : "TAP TO GO BACK");
+}
+
+static void about_next(Ui *ui)
+{
+    if (ui->about_page < about_pages(ui) - 1) ui->about_page++;
+    else { ui->about_open = false; ui->about_page = 0; }
+}
+
+/* ---- a message: at the top, clear of the flippers, over any screen (the picker's too) */
+static void draw_toast(const Ui *ui, UiList *l)
+{
+    if (!ui->toast[0] || ui->now >= ui->toast_until) return;
+    float px = ui_px(ui), most = panel_w(ui, px) - px * 20;
+    float w = text_w(ui->toast, px);
+    if (w > most) w = most;
+    float h = push_para(NULL, 0, 0, w + px * 2, px, 0, ui->toast);
+    UiRect b = { floorf((ui->W - w) / 2 - px * 9), ui->inset_t + ui->H * 0.015f, w + px * 18, h + px * 10 };
+    if (ui->picker) b.y = ui->H - ui->inset_b - ui->H * 0.02f - b.h;            /* under the games there: its title is at the top */
+    push_box(l, b, px * 5, 0xF8141922u, COL_ACCENT, px);
+    push_para(l, ui->W / 2.0f, b.y + px * 6, w + px * 2, px, COL_TEXT, ui->toast);
 }
 
 void ui_open_menu(Ui *ui, bool open)
@@ -371,22 +585,12 @@ static void recompute(Ui *ui)
     ui->touch_buttons = m;
 }
 
-static int menu_hit(Ui *ui, float x, float y, bool *in)
-{
-    NdState st;
-    ui_nd_state(ui, &st);
-    st.menu_open = true;
-    return nd_menu_hit(&ui->nd, &st, x, y, in);
-}
-
 /* ------------------------------------------------------------------ the game picker */
 
-static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKéMON PINBALL", "POKéMON PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
-                                                       "LITTLE MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
-                                                       "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
-static const char *const PICK_NAME_SHORT[UI_PICK_GAMES] = { "POKéMON PINBALL", "PKMN PINBALL GENERATIONS", "SUPER ROBOT PINBALL",
-                                                             "MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
-                                                             "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
+/* short enough for one size of letters on every button (3.1) */
+static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKÉMON PINBALL", "POKÉMON GENERATIONS", "SUPER ROBOT PINBALL",
+                                                      "LITTLE MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
+                                                      "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
 
 /* the button of game i: x, y, w, h (the same for the drawing and the touches) */
 static UiRect pick_rect(const Ui *ui, int i)
@@ -395,12 +599,12 @@ static UiRect pick_rect(const Ui *ui, int i)
     if (ui->inset_l > m) m = (float)ui->inset_l;
     if (ui->inset_r > m) m = (float)ui->inset_r;
     /* the games and ADD A GAME between the title and the help under them, at most as tall as for six games */
-    float px = floorf(ui->W / 190.0f);
-    if (px < 2) px = 2;
-    float top = (float)ui->inset_t + ui->H * 0.07f + FONT_H * px * 8.2f;      /* under CHOOSE A GAME (draw_picker) */
-    float bottom = ui->H - ui->inset_b - ui->H * 0.11f;
-    float row = fminf(ui->H * 0.089f, (bottom - top) / (UI_PICK_GAMES + 1));
-    float w = ui->W - 2 * m, h = row * 0.84f, gap = row - h;
+    float px = ui_px(ui);
+    if (ui->W - 2 * m > px * 230) m = floorf((ui->W - px * 230) / 2);           /* a tablet: no wider than the menu's box */
+    float top = (float)ui->inset_t + ui->H * 0.04f + px * 46;                   /* under CHOOSE A GAME (draw_picker) */
+    float bottom = ui->H - ui->inset_b - ui->H * 0.02f - px * 52;               /* over the help */
+    float row = fminf(px * 38, (bottom - top) / (UI_PICK_GAMES + 1));
+    float w = ui->W - 2 * m, h = floorf(row * 0.84f), gap = row - h;
     UiRect r = { m, top + i * (h + gap), w, h };
     return r;
 }
@@ -431,57 +635,39 @@ static int pick_hit(const Ui *ui, float x, float y)
     return -1;
 }
 
-static void push_box(UiList *l, UiRect r, float radius, uint32_t fill, uint32_t border, float bw)
-{
-    if (l->n >= UI_MAX_ITEMS) return;
-    UiItem *it = &l->item[l->n++];
-    memset(it, 0, sizeof *it);
-    it->kind = UI_SHAPE;
-    it->x = r.x; it->y = r.y; it->w = r.w; it->h = r.h;
-    it->radius = radius;
-    it->color = fill;
-    it->border = border;
-    it->border_w = bw;
-}
-
 static void draw_picker(const Ui *ui, UiList *l)
 {
-    float px = floorf(ui->W / 190.0f);
-    if (px < 2) px = 2;
-    float cx = ui->W / 2.0f, y = (float)ui->inset_t + ui->H * 0.07f;
-    float ts = fminf(px * 4, floorf(ui->W * 0.92f / text_w("Retro Console Pinball Lounge", 1.0f)));      /* as large as fits */
-    push_text_c(l, cx, y + FONT_H * px * 2, ts, COL_ACCENT, "Retro Console Pinball Lounge");
-    push_text_c(l, cx, y + FONT_H * px * 6.4f, px * 1.5f, COL_DIM, "CHOOSE A GAME");
+    float px = ui_px(ui), cx = ui->W / 2.0f, y = (float)ui->inset_t + ui->H * 0.04f;
+    UiRect r0 = pick_rect(ui, 0);
+    float ts = title_px(r0.w + px * 20, px), d = px * 9, tw = text_w("Retro Console Pinball Lounge", ts);
+    push_text_c(l, cx, y + px * 9, ts, COL_ACCENT, "Retro Console Pinball Lounge");
+    push_ball(l, cx - tw / 2 - d * 1.1f, y + px * 9, d);
+    push_ball(l, cx + tw / 2 + d * 1.1f, y + px * 9, d);
+    push_text_c(l, cx, y + px * 32, px, COL_DIM, "CHOOSE A GAME");
+    /* one size for every name: whole pixels, the largest the longest one fits in */
+    float inner = r0.w - 2 * px * 6, big = px * 2;
+    for (int i = 0; i < UI_PICK_GAMES; i++) while (big > px && text_w(PICK_NAME[i], big) > inner) big -= 1;
+    if (r0.h < (FONT_H * big + FONT_H * px + px * 9)) big = px;                 /* a short screen: a name and its line under it */
     for (int i = 0; i < UI_PICK_GAMES; i++) {
         UiRect r = pick_rect(ui, i);
-        bool on = ui->picker_installed[i], hot = ui->picker_hot == i;
-        uint32_t fill = !on ? 0xFF141922u : hot ? 0xFF3A4350u : 0xFF222A35u;
-        uint32_t border = !on ? 0xFF2A3340u : i == ui->picker_current ? COL_ACCENT : 0xFF566274u;
-        push_box(l, r, r.h * 0.22f, fill, border, px * 1.5f);
-        float tpx = px * 1.5f;
-        const char *name = PICK_NAME[i];
-        if (text_w(name, tpx) > r.w - 2 * px * 6) name = PICK_NAME_SHORT[i];
-        while (tpx > px && text_w(name, tpx) > r.w - 2 * px * 6) tpx -= 0.5f;
-        bool sub = !on || i == ui->picker_current;
-        push_text_c(l, r.x + r.w / 2, r.y + r.h * (sub ? 0.34f : 0.5f), tpx, on ? COL_TEXT : COL_DIM, name);
-        if (!on) push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.74f, px * 0.9f, COL_DIM, "NOT INSTALLED");
-        else if (i == ui->picker_current)
-            push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.74f, px * 0.9f, COL_ACCENT, "LAST PLAYED");
+        bool on = ui->picker_installed[i], hot = ui->picker_hot == i, last = on && i == ui->picker_current;
+        push_box(l, r, px * 5, !on ? COL_PANEL : hot ? COL_HOT : COL_ROW, !on ? COL_LINE : last ? COL_ACCENT : COL_EDGE, px);
+        const char *sub = !on ? "NOT ADDED" : last ? "LAST PLAYED" : NULL;
+        float block = FONT_H * big + (sub ? px * 4 + FONT_H * px : 0), ty = r.y + (r.h - block) / 2;
+        push_text_c(l, r.x + r.w / 2, ty + FONT_H * big / 2, big, on ? COL_TEXT : COL_OFF, PICK_NAME[i]);
+        if (sub) push_text_c(l, r.x + r.w / 2, ty + FONT_H * big + px * 4 + FONT_H * px / 2, px, on ? COL_ACCENT : COL_OFF, sub);
     }
     UiRect ar = add_rect(ui, 0);
     for (int k = 0; k < (ui->can_folder ? 2 : 1); k++) {
         UiRect r = add_rect(ui, k);
         const char *label = !ui->can_folder ? "+ ADD A GAME" : k ? "+ ADD FOLDER" : "+ ADD GAMES";
-        float tp = px * 1.5f;
-        while (tp > px && text_w(label, tp) > r.w - 2 * px * 3) tp -= 0.5f;
-        push_box(l, r, r.h * 0.3f, ui->picker_hot == UI_PICK_GAMES + k ? 0xFF3A4350u : 0xFF1B2330u, COL_ACCENT, px * 1.5f);
-        push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.5f, tp, COL_ACCENT, label);
+        push_box(l, r, px * 5, ui->picker_hot == UI_PICK_GAMES + k ? COL_HOT : COL_PANEL, COL_ACCENT, px);
+        push_text_c(l, r.x + r.w / 2, r.y + r.h * 0.5f, px, COL_ACCENT, label);
     }
-    float yy = ar.y + ar.h + ui->H * 0.025f;
-    yy += push_para(l, cx, yy, ui->W * 0.84f, px, COL_DIM, ui->can_folder ?
-                    "Choose ROM files or zips, or a folder: all its games are added, and new ones each time the app starts. "
-                    "Patches (.ips, .bps) are applied." :
-                    "Choose a game's ROM file (.gbc, .gb, .md, .bin or a .zip of it). A colour patch (.ips or .bps) is kept and applied to its game. It all stays inside this app.");
+    push_para(l, cx, ar.y + ar.h + px * 9, r0.w, px, COL_DIM, ui->can_folder ?
+              "Choose ROM files or zips, or a folder: all its games are added, and new ones each time the app starts. "
+              "Patches (.ips, .bps) are applied." :
+              "Choose a game's ROM file (.gbc, .gb, .md, .bin or a .zip). A patch (.ips, .bps) is applied to its game.");
 }
 
 void ui_touch(Ui *ui, int action, int id, float x, float y)
@@ -510,8 +696,7 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
     nd_update(ui, ui->nd_fw, ui->nd_fh);
     if (ui->menu_open && ui->about_open) {
         if (action == UI_UP) {                          /* its next page, then back to the menu */
-            if (ui->about_page < UI_ABOUT_PAGES - 1) ui->about_page++;
-            else { ui->about_open = false; ui->about_page = 0; }
+            about_next(ui);
             haptic(ui, UI_HAPTIC_TICK);
         }
         return;
@@ -603,8 +788,8 @@ void ui_set_external_buttons(Ui *ui, uint8_t b)
     if (!ui->menu_open && ui->field && (pressed & flip)) haptic(ui, UI_HAPTIC_CLICK);
     if (!ui->menu_open || !pressed) return;
     if (ui->about_open) {                               /* A, START: its next page, then the menu; B: the menu */
-        if ((pressed & (GBC_A | GBC_START)) && ui->about_page < UI_ABOUT_PAGES - 1) ui->about_page++;
-        else if (pressed & (GBC_A | GBC_B | GBC_START)) { ui->about_open = false; ui->about_page = 0; }
+        if (pressed & (GBC_A | GBC_START)) about_next(ui);
+        else if (pressed & GBC_B) { ui->about_open = false; ui->about_page = 0; }
         return;
     }
     /* the menu with a gamepad or a keyboard */
@@ -643,41 +828,6 @@ void ui_nd_state(const Ui *ui, NdState *st)
     float target[ND_NBTN];
     nd_targets((uint8_t)(ui->touch_buttons | ui->ext_buttons), ui->field, ui->tee, ui->menu_open, target, &st->pad_dirs);
     for (int i = 0; i < ND_NBTN; i++) st->press[i] = ui->press[i];
-    st->menu_open = ui->menu_open;
-    if (ui->about_open) {
-        /* the page ABOUT: no entries, the texts */
-        st->menu_n = 0;
-        st->menu_hot = -1;
-        static const char *const titles[UI_ABOUT_PAGES] = { "ABOUT 1/5", "ABOUT 2/5", "ABOUT 3/5", "ABOUT 4/5", "ABOUT 5/5" };
-        int page = ui->about_page < UI_ABOUT_PAGES ? ui->about_page : 0;
-        st->menu_title = titles[page];
-        if (page == 0) st->menu_hint = ui->about_hint ? ui->about_hint : MENU_HINT;
-        else if (page == 1) st->menu_hint = MENU_HINT2;  /* the rest of the settings */
-        else if (page == 2) {                            /* the app, the Game Boy games */
-            st->menu_hint = MENU_CREDITS;
-            st->menu_credits = MENU_RIGHTS;
-            st->menu_rights = "Tap for more.";
-        } else if (page == 3) {                          /* the Mega Drive games, its emulator */
-            st->menu_hint = MENU_RIGHTS_MD;
-            st->menu_credits = "Tap for more.";
-        } else {
-            st->menu_hint = ui->info[0] ? ui->info : "Nothing measured yet.";
-            st->menu_credits = "Tap to go back.";
-        }
-    } else {
-        int entry[NMENU];
-        st->menu_n = menu_rows(ui, entry);
-        if (st->menu_n > ND_MENU_MAX) st->menu_n = ND_MENU_MAX;      /* never a row without its label */
-        st->menu_hot = ui->menu_hot >= 0 ? ui->menu_hot : ui->menu_sel;
-        st->menu_title = "Retro Console Pinball Lounge";
-        for (int i = 0; i < st->menu_n && i < ND_MENU_MAX; i++) {
-            st->menu_label[i] = menu_label(ui, entry[i]);
-            st->menu_group[i] = (unsigned char)menu_group(entry[i]);
-            if (entry[i] == UI_ENTRY_VIEW && !ui->view_ok) st->menu_off |= 1u << i;
-            if (entry[i] == UI_ENTRY_SIDES && !ui_has_sides(ui)) st->menu_off |= 1u << i;
-        }
-    }
-    if (ui->toast[0] && ui->now < ui->toast_until) st->toast = ui->toast;
 }
 
 /* ------------------------------------------------------------------ no ROM yet */
@@ -701,7 +851,7 @@ static const char *no_rom_msg(const Ui *ui)
     return buf;
 }
 
-#define NO_ROM_SUB "Super Robot Pinball, the whole table"
+#define NO_ROM_SUB "Console pinball, the whole table"
 
 /* the width the text may take: the screen less its side margins (the cut-out, the rounded
  * corners, and a little room) */
@@ -763,6 +913,7 @@ void ui_build(Ui *ui, UiList *l, int fw, int fh)
         it->color = COL_BG;
         if (ui->picker) draw_picker(ui, l);
         else draw_no_rom(ui, l);
+        draw_toast(ui, l);
         return;
     }
     /* one picture: the canvas made by the app (app_frame) */
@@ -776,11 +927,31 @@ void ui_build(Ui *ui, UiList *l, int fw, int fh)
     it->kind = UI_GAME;
     it->w = ui->nd.cw * ui->nd.scale;
     it->h = ui->nd.ch * ui->nd.scale;
-    /* the filter and the colours: the whole picture alike, the controls and the menu as the game */
+    it->sx1 = (float)ui->nd.cw;                         /* the controls' pictures are under the canvas in the image */
+    it->sy1 = (float)ui->nd.ch;
     it->filter = ui->filter;
     it->colors = ui->colors;
     it->fx0 = 0;
     it->fy0 = 0;
     it->fx1 = (float)ui->nd.cw;
     it->fy1 = (float)ui->nd.ch;
+    /* the controls over it, in their own pixels */
+    if (fw > 0 && fh > 0)
+        for (int i = 0; i < ND_NBTN && l->n < UI_MAX_ITEMS; i++) {
+            NdRect src;
+            float x, y, w, h;
+            if (!nd_sprite(&ui->nd, i, &src, &x, &y, &w, &h)) continue;
+            it = &l->item[l->n++];
+            memset(it, 0, sizeof *it);
+            it->kind = UI_GAME;
+            it->keyed = true;
+            it->x = x; it->y = y; it->w = w; it->h = h;
+            it->sx0 = (float)src.x; it->sx1 = (float)(src.x + src.w);
+            it->sy0 = (float)src.y; it->sy1 = (float)(src.y + src.h);
+            it->colors = ui->colors;
+            it->fx1 = it->fy1 = 1024;
+        }
+    if (ui->menu_open && ui->about_open) draw_about(ui, l);
+    else if (ui->menu_open) draw_menu(ui, l);
+    draw_toast(ui, l);
 }

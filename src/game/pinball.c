@@ -1482,7 +1482,7 @@ int pb_focus_y(Pinball *pb)
     return W(W_BallYPos + 1) + (is_top(pb, st) ? 0 : 0x88);
 }
 
-void pb_set_full_width(Pinball *pb, bool on) { if (pb->md) mdt_set_wide(pb->md, on); }
+void pb_set_full_width(Pinball *pb, bool on) { pb->wide_field = on; if (pb->md) mdt_set_wide(pb->md, on); }
 
 uint8_t *pb_table_memo(Pinball *pb, size_t *size, bool always) { return pb->md ? mdt_memo_save(pb->md, size, always) : NULL; }
 void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size) { if (pb->md) mdt_memo_load(pb->md, d, size); }
@@ -1500,7 +1500,15 @@ bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right
         if (!pb->md->table) return false;
         return mdt_edges(pb->md, y0, y1, left, right);
     }
-    if (!pb->srp) return false;
+    if (!pb->srp) {                                    /* Pokemon: its whole field, the status bar under it (3.1) */
+        if (!pb->wide_field || !pb_in_game(pb) || !is_field(pb, W(W_CurrentStage))) return false;
+        int w, h, stride;
+        pb_frame((Pinball *)pb, &w, &h, &stride);
+        if (h != PB_FIELD_H) return false;
+        *y1 = PB_FIELD_H - PB_HUD_ROWS;
+        *left = *right = false;                        /* no walls that tile */
+        return true;
+    }
     if (pb->srp->kirby) {
         if (!pb->srp->kirby->table) return false;
         *y1 = pb->srp->kirby->p->play;                 /* the status bar under it left out */
@@ -1520,7 +1528,10 @@ void pb_layout_size(const Pinball *pb, int *w, int *h)
 {
     *w = *h = 0;
     if (pb->md) { mdt_layout_size(pb->md, w, h); return; }
-    if (!pb->srp) return;
+    if (!pb->srp) {
+        if (pb->wide_field) { *w = PB_FIELD_W_NARROW; *h = PB_FIELD_H; }
+        return;
+    }
     if (pb->srp->kirby) { *w = KB_W; *h = pb->srp->kirby->h; }
     else if (pb->srp->mer) { *w = MER_W; *h = MER_H; }
     else if (!pb->srp->plain) { *w = SRP_PIC_W; *h = SRP_PIC_H; }

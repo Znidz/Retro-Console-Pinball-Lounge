@@ -257,7 +257,7 @@ static bool start_game(MobileApp *a, bool resume)
     a->ui.full_width = (a->wide >> a->game) & 1;  /* VIEW: this game's */
     a->ui.wcam = -1;
     pb_set_full_width(pb, a->ui.full_width || a->ui.flippad);   /* FLIPPAD: always (3.0) */
-    nd_set_flipper(pb_flipper_tiles(pb));       /* the game's flipper in the flipper keys */
+    nd_set_flipper(NULL);                       /* the flipper keys: the same flipper in every game (3.1) */
     pb_set_narrow(pb, true);                    /* the table at its original width, always */
     pb_set_antilag(pb, true);                   /* no frame skipped by the game (see pinball.h) */
     pb_set_double_speed(pb, true);              /* the double speed of Generations, original ROM too */

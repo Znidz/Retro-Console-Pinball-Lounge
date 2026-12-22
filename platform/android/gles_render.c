@@ -75,6 +75,7 @@ static const char *FS_GAME =
     "uniform float u_filter;\n"
     "uniform float u_colors;\n"
     "uniform vec4 u_frect;\n"
+    "uniform float u_keyed;\n"      /* a control: seen through where the picture's top byte is 0 */
     "uniform vec2 u_fsize;\n"      /* the picture in the texture (texels) */
     "vec3 tone(vec3 c) {\n"
     "  if (u_colors < 0.5) return c;\n"
@@ -123,7 +124,7 @@ static const char *FS_GAME =
     /* the transition of the last row and column stays in the picture: past it, the texture keeps
      * an older, larger picture (2.9: a line of the old screen at the bottom and the right edge) */
     "  vec4 p = texture2D(u_tex, clamp(t + f, vec2(0.5), u_fsize - 0.5) / u_texsize);\n"
-    "  gl_FragColor = vec4(tone(p.bgr), 1.0);\n"
+    "  gl_FragColor = u_keyed > 0.5 ? vec4(tone(p.bgr / max(p.a, 0.004)) * p.a, p.a) : vec4(tone(p.bgr), 1.0);\n"
     "}\n";
 
 #define ATLAS_COLS 16
@@ -194,6 +195,7 @@ bool gr_init(GlRenderer *r)
     r->u_game_frect = glGetUniformLocation(r->prog_game, "u_frect");
     r->u_game_colors = glGetUniformLocation(r->prog_game, "u_colors");
     r->u_game_fsize = glGetUniformLocation(r->prog_game, "u_fsize");
+    r->u_game_keyed = glGetUniformLocation(r->prog_game, "u_keyed");
 
     /* font atlas: glyph i in cell (i % 16, i / 16), 8 x 8 pixels per cell */
     font_init();
@@ -201,7 +203,7 @@ bool gr_init(GlRenderer *r)
     memset(atlas, 0, sizeof atlas);
     for (int i = 0; i < FONT_NGLYPHS && i < ATLAS_COLS * (ATLAS_H / 8); i++) {
         int cx = (i % ATLAS_COLS) * 8, cy = (i / ATLAS_COLS) * 8;
-        for (int y = 0; y < FONT_H; y++)
+        for (int y = 0; y < FONT_ROWS; y++)
             for (int x = 0; x < FONT_W; x++)
                 if (font_glyphs[i].rows[y] & (0x10 >> x)) atlas[(cy + y) * ATLAS_W + cx + x] = 255;
     }
@@ -284,8 +286,8 @@ void gr_draw(GlRenderer *r, const UiList *l, int w, int h, int fw, int fh)
             while (*s && n < 128) {
                 int gi = (int)(font_glyph(utf8_next(&s)) - font_glyphs);
                 float u0 = (float)((gi % ATLAS_COLS) * 8) / ATLAS_W, v0 = (float)((gi / ATLAS_COLS) * 8) / ATLAS_H;
-                float u1 = u0 + (float)FONT_W / ATLAS_W, v1 = v0 + (float)FONT_H / ATLAS_H;
-                float gx1 = x + FONT_W * px, gy1 = y + FONT_H * px;
+                float u1 = u0 + (float)FONT_W / ATLAS_W, v1 = v0 + (float)FONT_ROWS / ATLAS_H;
+                float gx1 = x + FONT_W * px, gy1 = y + FONT_ROWS * px;
                 float g[24] = { x, y, u0, v0,  gx1, y, u1, v0,  x, gy1, u0, v1,
                                 gx1, y, u1, v0,  gx1, gy1, u1, v1,  x, gy1, u0, v1 };
                 memcpy(verts + n * 24, g, sizeof g);
@@ -309,6 +311,7 @@ void gr_draw(GlRenderer *r, const UiList *l, int w, int h, int fw, int fh)
             glUniform1f(r->u_game_filter, (float)it->filter);
             glUniform4f(r->u_game_frect, it->fx0, it->fy0, it->fx1, it->fy1);
             glUniform1f(r->u_game_colors, (float)it->colors);
+            glUniform1f(r->u_game_keyed, it->keyed ? 1.0f : 0.0f);
             glUniform2f(r->u_game_fsize, (float)fw, (float)fh);
             float x0 = it->x, y0 = it->y, x1 = it->x + it->w, y1 = it->y + it->h;
             float q[16] = { x0, y0, u0, v0,  x1, y0, u1, v0,  x0, y1, u0, v1,  x1, y1, u1, v1 };

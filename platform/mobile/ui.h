@@ -1,9 +1,9 @@
 /*
  * ui.h - touch interface of the mobile version (platform independent).
  *
- * The screen is one picture in the pixels of the game (platform/mobile/design.h), sent to the
- * platform as a display list (the game image item; rounded rectangles and text only for the
- * explanation shown before a ROM is installed). Touches are given to ui_touch(); the resulting
+ * The screen is sent to the platform as a display list: one picture in the pixels of the game, the controls over it in
+ * their own (platform/mobile/design.h), then the menu, its pages and the messages, in rounded rectangles and text, as the
+ * game picker (3.1: one look, one size, whatever game is under them). Touches are given to ui_touch(); the resulting
  * Game Boy buttons are read with ui_buttons(), menu choices with ui_take_action().
  */
 #ifndef PB_UI_H
@@ -28,6 +28,7 @@ typedef struct {
     float fx0, fy0, fx1, fy1;
     float sx0, sy0, sx1, sy1;  /* UI_GAME: the part of the image drawn (its pixels); sx1 == 0: all of it */
     int colors;            /* the game image: UI_COLORS_* (all of it) */
+    bool keyed;            /* the game image: a control, nothing drawn where the image's top byte is 0 (3.1) */
 } UiItem;
 
 #define UI_MAX_ITEMS 320
@@ -53,7 +54,6 @@ enum {
 #define UI_PICK_GAMES 9
 
 #define UI_MENU_ITEMS 16
-_Static_assert(UI_MENU_ITEMS <= ND_MENU_MAX, "every menu row needs its label");
 #define UI_ABOUT_PAGES 5
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
@@ -105,8 +105,7 @@ typedef struct {
     int haptic;                     /* feedback requested (UI_HAPTIC_*), strongest first */
     /* menu */
     bool menu_open;
-    int about_page;                 /* its page shown: 0 the controls, 1 the author and the rights, 2 the
-                                     * measures (2.8: two pages; in one, it went past the bottom of the screen) */
+    int about_page;                 /* its page shown (ui.c: about_page_text; the last one, the measures, only once there are) */
     bool about_open;                /* the menu shows its page ABOUT (the explanations, the author, the
                                      * rights, what the platform measured): a tap goes back */
     int menu_hot;                   /* item under the finger, -1 none */
@@ -118,7 +117,6 @@ typedef struct {
     int touch_mode;                 /* UI_TOUCH_*: what a finger on the game does */
     bool hide_controls;             /* CONTROLS: HIDDEN (2.9): during a game, MENU and START only (design.h) */
     int focus_y;                    /* the row of the game's picture to follow (the ball), -1: none (pb_focus_y) */
-    float cam;                      /* FLIPPAD: the row the zoomed view is centred on, following focus_y smoothly */
     bool full_width;                /* VIEW: FULL WIDTH (this game's choice): a tall table as wide as the screen, scrolled to
                                        follow the ball (screen.c), else WHOLE TABLE */
     bool view_ok;                   /* VIEW does something for this game (a table taller than the screen's shape) */

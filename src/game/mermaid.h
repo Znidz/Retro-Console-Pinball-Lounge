@@ -30,9 +30,13 @@ typedef struct {
     int settle;                 /* frames on the table since it came */
     int last_x, last_y;         /* the scroll of the frame before */
     int steady;                 /* frames in a row with a small move of the scroll */
+    int up, down;               /* frames left without the rows at the top, the bottom of the view (it moved that way) */
     uint32_t bg[MER_TABLE_H][MER_W];   /* the table's background as last seen */
     uint32_t spr[MER_TABLE_H][MER_W];  /* the sprites as last seen (MER_NONE: none) */
     uint8_t known[MER_TABLE_H][MER_W]; /* seen at least once */
+    /* 3.1: the parts not seen yet fetched at once (sweep): the camera asked for, in place of the game's */
+    bool swept, forced, no_spr, hold;
+    int force_x, force_y;
 } Mermaid;
 
 #define MER_NONE 0x01000000u    /* no sprite there (a colour the screen never has: its top byte) */

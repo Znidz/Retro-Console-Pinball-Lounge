@@ -57,7 +57,9 @@ enum { ND_SCENE_SCREEN = 0, ND_SCENE_RED, ND_SCENE_BLUE, ND_SCENE_STAGE };
 #define ND_DIR_UP    0x04
 #define ND_DIR_DOWN  0x08
 
-#define ND_MENU_MAX  16                /* at least UI_MENU_ITEMS (15 since VIEW) */
+/* the controls' pictures, under the canvas in the image given to the renderer (nd_render_controls): their rows, after one
+ * that repeats the canvas's last (its smoothed edge) */
+#define ND_STRIP_H   70
 
 /* Game Boy buttons, as the joypad bits of the emulator (GBC_*) */
 #define ND_GB_A      0x01
@@ -74,8 +76,11 @@ typedef struct { int x, y, w, h; } NdRect;
 typedef struct {
     int sw, sh;                        /* screen (pixels) */
     float scale;                       /* screen pixels per canvas pixel */
-    int cz;                            /* the controls (and the menu) drawn z times bigger than their design: about the
-                                        * Game Boy's size on the screen with the wider canvases (3.0); 1 otherwise */
+    /* the controls (3.1): laid out and drawn in pixels of their own, cs screen pixels each whatever the game's are: the
+     * same size, at the same place, in every game and on all its screens; dw x db: the screen in those pixels (db: down to
+     * a bottom cut-out) */
+    float cs;
+    int dw, db;
     int cw, ch;                        /* canvas (game pixels), covering the screen */
     int vh;                            /* its whole rows on screen (the last one can be cut) */
     int bottom;                        /* the controls end there (above a bottom cut-out) */
@@ -85,9 +90,9 @@ typedef struct {
     int play_h;                        /* the game is touched from the top down to there; the controls below */
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
-    bool split;                        /* FLIPPAD: the picture at the right, a zoomed view on its left (nd_layout) */
     int sides;                         /* beside a picture narrower than the screen (3.0): ND_SIDES_*, as this game has it */
-    NdRect btn[ND_NBTN];               /* controls (canvas pixels); the pad: the box of its cross */
+    NdRect btn[ND_NBTN];               /* controls (their own pixels: cs), from the top left of the screen; the pad: the box
+                                        * of its cross */
 } NdLayout;
 
 typedef struct {
@@ -96,18 +101,6 @@ typedef struct {
                                         * game's menus, its score count), not the flippers and TILT */
     float press[ND_NBTN];              /* 0 released .. 1 pressed (animated by the caller) */
     uint8_t pad_dirs;                  /* directions of the pad pressed (ND_DIR_*) */
-    /* the menu of the app, drawn on the canvas */
-    bool menu_open;
-    int menu_n, menu_hot;              /* entries, highlighted entry (-1 none) */
-    const char *menu_title;
-    const char *menu_label[ND_MENU_MAX];
-    unsigned char menu_group[ND_MENU_MAX]; /* the group of each row: a gap between two groups (3.0) */
-    unsigned menu_off;                 /* rows that do nothing for this game: greyed (bit per row) */
-    const char *menu_hint;
-    const char *menu_credits;          /* under the hint: the author */
-    const char *menu_rights;           /* then the rights on the game */
-    const char *menu_info;             /* then what the platform measured (the pace of the game, its sound) */
-    const char *toast;                 /* a short message over the bottom of the game */
 } NdState;
 
 /* Layout for a screen of sw x sh pixels (inset_t / inset_b: covered by a camera cut-out;
@@ -118,11 +111,9 @@ typedef struct {
  * one scale for all its screens, that fits the table and the controls, and the controls always at the same place (over the
  * playfield where a picture is taller); 0 x 0: the picture's own size */
 /* FULL WIDTH: the rows of a picture lw wide that fit the screen with the controls under it, at the screen's width */
-int nd_full_width_rows(int sw, int sh, int inset_b, int lw, bool hidden);
-/* split (FLIPPAD): the picture small at the right (the whole table, at most 40% of the width), the room on its left for a
- * zoomed view that follows the ball (ui.c) */
+int nd_full_width_rows(int sw, int sh, int inset_t, int inset_b, int lw, bool hidden);
 void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden,
-               int lw, int lh, bool split);
+               int lw, int lh);
 /* the game's own flipper in the flipper keys: its tiles in the ROM played (18 tiles of 16 bytes,
  * pb_flipper_tiles), NULL: a flipper drawn by this program (the icon) */
 void nd_set_flipper(const uint8_t *tiles);
@@ -136,10 +127,14 @@ int  nd_set_of_table(int table);
  * (bg): the game and what continues it around it. pb gives what the game showed (pb_view: screen,
  * stage) and its video memory for the extended stages. fade: how far the picture is faded to white
  * and to black (measured on it): the drawn parts follow it.
- * nd_render_controls: the canvas shown, bg with the controls, the message and the menu (out: a
- * buffer of its own, bg is kept for the next ones). */
+ * nd_render_controls: the image given to the renderer (out: L->cw x (L->ch + ND_STRIP_H)): bg, and under it the controls,
+ * each in its own pixels, the top byte 255 where it is drawn and 0 around it. nd_sprite says where each goes. */
 void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, int game_stride, uint32_t *bg, int fade[2]);
-void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg, const int fade[2], uint32_t *out);
+void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg, uint32_t *out);
+/* control i (ND_*): its picture in that image (src) and its place on the screen, in screen pixels; false: not shown */
+bool nd_sprite(const NdLayout *L, int i, NdRect *src, float *x, float *y, float *w, float *h);
+/* the top of the controls, in screen pixels */
+float nd_controls_top(const NdLayout *L);
 
 /* the control under a screen point (-1: none), below the game only, on what is drawn of it (2.9: the
  * octagon of a flipper key, the arm of the pad, the rounded box of a pill); the controls hidden, MENU and
@@ -147,8 +142,6 @@ void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg
 int  nd_hit(const NdLayout *L, float sx, float sy, uint8_t *dirs);
 /* the same with the corners of the screen as large flipper areas (zones: on the table) */
 int  nd_hit_zones(const NdLayout *L, float sx, float sy, uint8_t *dirs, bool zones);
-/* menu entry under a screen point (-1: none), and whether the point is inside the menu box */
-int  nd_menu_hit(const NdLayout *L, const NdState *st, float sx, float sy, bool *inside);
 /* the game image in screen pixels */
 void nd_game_rect(const NdLayout *L, float *x, float *y, float *w, float *h);
 /* where a finger plays on the game (GAME TOUCH), in screen pixels: as wide as the game, from the top

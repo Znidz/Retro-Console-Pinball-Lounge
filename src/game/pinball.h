@@ -101,6 +101,7 @@ typedef struct {
     bool md_owner;                       /* this one opened the Mega Drive (and closes it) */
     /* 3.0: the flippers out of the console's view, as last seen up and down (pinball.c, flip_keep); not in snapshots */
     struct FlipKeep *fk;
+    bool wide_field;                     /* pb_set_full_width: Pokemon's field scrolled too (3.1) */
     /* tools only: called for each byte of game state merged from the other half's run */
     void (*merge_fn)(void *pb, uint16_t addr, uint8_t before, uint8_t after, int kind);
 } Pinball;

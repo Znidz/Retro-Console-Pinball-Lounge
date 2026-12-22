@@ -1,0 +1,90 @@
+# Architecture
+
+## The idea
+
+A console pinball game keeps a table two to five screens tall and shows a window of it that follows the ball. The app runs the real game in an emulator and draws the table itself, whole, from the console's memory at each frame. The game does not know.
+
+There are three difficulties, and every module is an answer to them:
+
+1. **Finding the table.** Is the screen a table now? Where is the camera on it?
+2. **What the console does not have.** Some tables are never whole in video memory: their parts are loaded as the camera comes.
+3. **What the game does not draw.** Sprites out of the camera's view (flippers, targets, monsters) are not drawn at all.
+
+## A frame
+
+```
+platform (Android...)                          60 times a second
+  └ app_run_frame            platform/mobile/app.c
+      └ pb_run_frame(buttons)        src/game/pinball.c
+          ├ Game Boy: gbc_run_frame, then srp / kirby / mermaid draws the table
+          └ Mega Drive: md_run_frame, then mdt_frame draws the table
+      └ screen_new_picture           platform/mobile/screen.c
+          (30 Hz flicker mixed; FULL WIDTH: the part shown; what surrounds the game)
+  └ app_build    -> display list (UiList)       ui.c
+  └ app_frame    -> one picture, 0x00RRGGBB     screen.c, design.c
+  └ the platform's renderer draws the list      gles_render.c, metal_render.c, softui.h
+```
+
+Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEFT`: left flipper, `GBC_A`: right flipper, `GBC_DOWN` / `GBC_B` / `GBC_SELECT`: tilts, `GBC_START`), and `pinball.c` translates them for the Mega Drive games (`md_buttons`).
+
+## The interface of the games: `pb_*`
+
+| Call | Meaning |
+|---|---|
+| `pb_init(pb, rom, size, rate)` | recognises the game from its header |
+| `pb_run_frame(pb, buttons)` | one frame |
+| `pb_frame(pb, &w, &h, &stride)` | the picture: the whole table, or the console's own screen elsewhere |
+| `pb_layout_size` | the size the layout is made for: the same in a game's menus and tables, so that nothing jumps |
+| `pb_table_edges(pb, &y0, &y1, &l, &r)` | the rows that scroll: above `y0` and from `y1` on are fixed displays (score, status bar) |
+| `pb_focus_y` | the row to follow: the ball, or the middle of the game's own view |
+| `pb_set_full_width` | the table alone, without a panel beside it |
+| `pb_snapshot_*`, `pb_sram`, `pb_table_memo` | saves; the recorded parts of a streamed table |
+
+`Pinball` holds one of three engines: `pb->md` (Mega Drive), `pb->srp` (Game Boy games but Pokémon's), or neither (Pokémon Pinball, the original of the project).
+
+## How each kind of table is drawn
+
+| Kind | Games | How |
+|---|---|---|
+| Two halves loaded separately | Pokémon Pinball, Generations | Both halves run every frame, each in its own page of video memory, through hooks on the game's routines (`pinball.c`) |
+| Whole map in work RAM | Super Robot Pinball | Drawn from the map; the game's visibility test is hooked so that it draws every object (`srp.c`) |
+| Floors in a ring, camera in steps | Kirby, Revenge of the 'Gator | Each floor captured; at the start a copy of the machine is run with the ball pushed through all floors, then thrown away (`kirby.c`) |
+| Whole map in video memory | Devil Crash | Drawn from the planes at each frame (`draw_plane` in `mdtall.c`) |
+| Streamed as the camera moves | Psycho Pinball, Dragon's Revenge, Little Mermaid II | Each line recorded at its place as the camera shows it; the parts never seen are fetched by a *sweep* |
+
+**Sweep.** The machine is saved, the camera's words in memory are moved over the whole table while the frames are recorded, and the machine is put back. The player sees and hears nothing. It takes some tens of milliseconds, once a table, while the ball waits. What was recorded is saved with the game (`table.map`), so it is needed once.
+
+**Recorded pixels are palette indexes** on the Mega Drive (bit 7 priority, bits 0-5 colour), so that fades and colour cycles still apply. Little Mermaid II records RGB.
+
+## Sprites out of view
+
+- Devil Crash: its flippers' tiles are always loaded, so they are drawn as sprites at their known places, like the pair in view (`draw_flippers`).
+- Psycho Pinball, Dragon's Revenge, Little Mermaid II: each flipper's box is recorded while in view, key held and key let go, and the look its key asks for is drawn when it is out of view (`flip_keep` in `pinball.c`).
+- Everything else keeps its last look.
+
+## Coordinates
+
+| Name | Origin and unit |
+|---|---|
+| table | the game's own world pixels (`wy0`..`wy1` in a Mega Drive profile) |
+| picture | what `pb_frame` gives: fixed rows at the top, then the table |
+| view | FULL WIDTH: the part of the picture shown (`full_width_view`) |
+| canvas | the phone's screen in game pixels (`NdLayout`: `cw` x `ch`, `scale` screen pixels each) |
+| controls | their own pixels (`NdLayout.cs` screen pixels each), the same in every game |
+| screen | the phone's pixels: touches, insets, the display list |
+
+On the Mega Drive: picture row = `hud_rows(t)` + camera + screen line - `wy0`.
+
+## Layout modes
+
+- **WHOLE TABLE**: scaled to fit above the controls. The sides are filled as SIDES says (blank, walls continued, frame, blur).
+- **FULL WIDTH**: the table as wide as the screen, scrolled with the ball; the fixed displays stay.
+- **FLIPPAD**: FULL WIDTH in the part of the screen above an 8BitDo FlipPad. `ui_pad_top` computes that part from real sizes: the pad's edge is 57 mm above the phone's bottom edge, plus a 2 mm margin; the phone gives its pixels a millimetre and its bezel (`query_size` in `main_android.c` has a table of measured phones; others use the density they report). PAD EDGE moves it by up to 6 mm.
+
+## Renderers
+
+`ui.c` makes a display list: shapes, text, and pieces of one picture (`UiItem`). Three renderers draw it the same way: `gles_render.c` (Android), `metal_render.c` (iPhone), `softui.h` (tools, desktop). The controls are under the canvas in the same picture, their top byte saying what is transparent (`UiItem.keyed`). **A change in one renderer goes in all three.**
+
+## Threads (Android)
+
+The game thread runs the game, builds the display list and draws. The audio callback pulls from a ring (`app_audio_pull`). A writer thread writes the files. Java calls (`MainActivity`) arrive on the interface thread and take the `g_game` lock.

@@ -4,7 +4,7 @@
 #   make android    PinballNS.apk        (needs clang + lld, Android headers, aapt, zipalign,
 #                                         apksigner: see platform/android/build_apk.sh)
 #   make tools      test tools for Linux (pbrun, pbdebug, uisim, audiotest, androidmock, pacetest, motiontest, ndicon,
-#                   testrom)
+#                   testrom, mdprobe; docs/TESTING.md)
 #   make test ROM=path/to/rom.gbc        runs the automatic tests (the ROM is not included)
 #
 # On Windows without mingw-w64 / make: tools\build_msvc.bat (Visual Studio C compiler) builds
@@ -41,7 +41,7 @@ HDRS   = $(wildcard src/core/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
 
 all: tools windows
 
-tools: build/pbrun build/pbdebug build/uisim build/audiotest build/androidmock build/pacetest build/motiontest build/ndicon build/testrom
+tools: build/pbrun build/pbdebug build/uisim build/audiotest build/androidmock build/pacetest build/motiontest build/ndicon build/testrom build/mdprobe
 
 build:
 	mkdir -p build
@@ -75,6 +75,9 @@ build/motiontest: tools/motiontest.c platform/mobile/motion.h | build
 
 build/ndicon: tools/ndicon.c platform/mobile/design.c $(GAME) $(CORE) $(HDRS) | build
 	$(CC) $(CFLAGS) -o $@ tools/ndicon.c platform/mobile/design.c $(GAME) $(CORE) -lm
+
+build/mdprobe: tools/mdprobe.c build/md.a | build
+	$(CC) $(CFLAGS) -o $@ tools/mdprobe.c build/md.a -lm
 
 build/testrom: tools/testrom.c $(CORE) | build
 	$(CC) $(CFLAGS) -o $@ tools/testrom.c $(CORE) -lm

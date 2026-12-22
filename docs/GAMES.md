@@ -1,0 +1,71 @@
+# What is known about each game
+
+Found by watching the games run; all of it is used in the code named. Addresses are the console's. A ROM of another region or version can differ: each module checks what it can and falls back to the game's own screen.
+
+## How a game is recognised
+
+| Game | Header | App slot (`APP_GAME_*`), file prefix |
+|---|---|---|
+| Pokémon Pinball (US) | checksums and routines: `pinball_rom.h` | 0, none |
+| Pokémon Pinball Generations 1.6 | the same | 1, `gen_` |
+| Super Robot Pinball (English patch) | title `S.PINBALL`, code `BSUJ` | 2, `srp_` |
+| Little Mermaid II Pinball Frenzy | title `PNBALFRENZY` | 3, `mer_` |
+| Kirby's Pinball Land (also DX) | title `KIRBY'S PINBALL` | 4, `kir_` |
+| Revenge of the 'Gator (also Gold) | title `PINBALL` or `GATOR GOLD` | 5, `gat_` |
+| Psycho Pinball (Europe) | name `PSYCHO PINBALL` | 6, `psy_` |
+| Devil Crash MD (Japan) | name `DEVIL CRASH MD` | 7, `dev_` |
+| Dragon's Revenge (USA, Europe) | name `DRAGON'S REVENGE` | 8, `drg_` |
+
+## Pokémon Pinball, Generations
+
+The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h`. The picture is 192 x 290: a top half of 136 rows, a bottom half of 144, a status bar of 10.
+
+## Super Robot Pinball (`srp.c`)
+
+- The table: tile numbers in work RAM bank 2, attributes in bank 3, 32 tiles a row, 26 x 50 used (208 x 400).
+- Camera `$C50F` / `$C511` (16 bits, table pixels), its limits `$C51F` / `$C521`. `$CBAD`: 0 on the table, `$FF` on the corridor bonus stage, which uses the same map buffer.
+- Hooks: `$2332` is the visibility test (made to accept the whole table), `$2226` the sprite writer (its sprites are taken in table coordinates).
+- The game's sprite list reaches the screen one frame late. Lines drawn with scroll changes in mid-screen (the slot) are copied from the real screen.
+- It loads graphics by HDMA, which Pokémon Pinball never does.
+
+## Kirby's Pinball Land, Revenge of the 'Gator (`kirby.c`, two profiles)
+
+- The same engine by HAL. The camera has stops every 72 rows: `$FFCD` (Kirby, 2 to 6), `$FFCE` (Gator, 0 to 6). The screen is off while it moves.
+- Tables: Kirby's world rows 144 to 567 (three floors), Gator's 0 to 567 (four). The last 8 rows of the view are the score bar.
+- The ball: Kirby `$C47B` x, `$C47D` y, `$C480` speed; both work on `$FF8A` and after. Kirby's screen number: `$DE11`. Gator: `$FFD7` is 0 on a table.
+- The balls left are written into the corner of the background: that corner is taken from another view.
+
+## Little Mermaid II Pinball Frenzy (`mermaid.c`)
+
+- Table 176 x 312, shown through 160 x 136, scrolled both ways (SCX 8 to 23, SCY 0 to 176); status bar in the window at line 136.
+- The camera routine is at `00:1A32` (DE: x, HL: y, in tiles and 256ths). The sweep hooks it.
+- A row at the moving edge is not recorded: its tiles are not loaded yet.
+
+## The Mega Drive tables (`PROFILES` in `mdtall.c`)
+
+A profile says which video registers mean "this is a table", which planes the table is in, where the fixed displays are, and the table's lines.
+
+### Psycho Pinball
+
+- Four tables; `$FF0509` names it: 0 Wild West, 1 The Abyss (taller: lines 144 to 1119), 2 Psycho, 3 Trick or Treat (lines 24 to 783). Planes A and B, 64 x 32 cells, patterns streamed.
+- The dot-matrix display is the window: 48 lines in a game, 24 in the demo (register 18).
+- No sweep: each game opens by scrolling over its whole table. The camera word `$FFE180` moves the scroll without drawing the rows, so it cannot be used.
+- Keys: LEFT, C; DOWN pulls the plunger; the tilts are LEFT, RIGHT or UP with B held.
+
+### Devil Crash MD
+
+- The whole table is always in planes A and B (32 x 128 cells, lines 24 to 695). Registers 16, 17, 18 = `$30`, `$90`, `$03`.
+- Score bar: the window's first 24 lines. Panel: the window's columns 32 to 39. In FULL WIDTH the panel is drawn as one row under the score (`panel_row`), from these cells: `B.P` label row 4, number row 5; `B.T` 7 and 8; `B.M` 10 and 11; the six bonus stages, rows 16 to 26, every other one, their number in cell 5.
+- **Flippers**: three pairs, sprites of palette 2 whose tiles are always loaded. A flipper is 4 x 3 cells and 1 x 3 beside it, 15 tiles: `$080` at rest, `$08F`, `$09E`, `$0AD` up; the right one is turned over. Left ends at x 80, 64, 64, right ones from x 152, 128, 128, at rest at y 212, 432, 664, and 8 lines higher otherwise.
+- Keys: LEFT, B (also the plunger); A tilts.
+
+### Dragon's Revenge
+
+- The table is plane B, streamed; plane A holds the balls and score. `$FF1A79` is `$55` on a table. Camera 0 to 464, table lines 0 to 687.
+- The sweep moves `$FFE608` and `$FFE5C8`: the game itself then draws the rows it comes to.
+- Before a game the camera jumps, and what was at the top was another picture: such a jump undoes the last recording (`undo_fresh`).
+- Keys: LEFT, B (also the plunger); A, C, or both nudge.
+
+### Flippers of the streamed tables
+
+Their boxes, in picture coordinates, are the table `FK_DEFS` in `pinball.c`, found with `uisim flipheat:`.

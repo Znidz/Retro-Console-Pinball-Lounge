@@ -68,9 +68,8 @@ Works and tested on a PC with scripted play:
 
 Not tested, or not done:
 
-- the file chooser crashed the app on a phone until 3100f8c (Java could not reach the C code); fixed, to be confirmed on a phone;
-- the Mega Drive games have only been played in the simulator (scripted play): not on a phone yet;
-- Mermaid II's table is recorded as the game shows it: parts not yet seen in a game are black until the ball goes there; Kirby's boss floors, its bonus games and Gator's bonus games are the game's own screen;
+- FLIPPAD's place on the screen comes from the sizes of the pad and of the phone: only the Pixel 7a's were measured, and not with a pad on it;
+- Kirby's boss floors, its bonus games and Gator's bonus games are the game's own screen;
 - the cartridge save (SRAM), the key mapping screen, and the boss and bonus details beyond what random play reached;
 - the optimised assembly interpreter with this game (the plain C core is what was tested);
 - a build for handhelds (PortMaster, 640 × 480): planned, notes are in [`platform/portmaster/NOTES.md`](platform/portmaster/NOTES.md).
@@ -92,12 +91,22 @@ The games to add next. Each console needs its emulator built into the app first;
 
 **Also**: a PortMaster build for 640 × 480 handhelds (R36S, knulli) once the Android app is complete. The Game Boy Advance Pokémon pinball games are left out on purpose (another project covers them).
 
-## How it works
+## Forking it, or working on it with an AI assistant
 
-- `src/game/srp.c` and `srp.h`: the Super Robot Pinball support. The table is a tile map in the game's work RAM; the screen position on it is found from the game's camera and the rows of the video map; objects are taken in table coordinates from the two hooked routines; lines the game draws over the table with scroll changes (the slot) are copied in.
-- `src/core/gbc.c`: the emulator core, with the video-memory DMA (HDMA) that this game uses to load its graphics, which Pokémon Pinball does not.
-- `src/game/pinball.c`: Pinball NS's interface, which now picks the Super Robot Pinball support from the ROM's header.
-- Test tools (`tools/srpplay.c`, `srpscan.c`, `srptall.c`) run the game without a screen and compare the tall picture with the real one.
+Start with [AGENTS.md](AGENTS.md). It leads to:
+
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how a frame goes from the ROM to the screen;
+- [docs/GAMES.md](docs/GAMES.md): what was found out about each game (addresses, tables, flippers);
+- [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md): adding a table, step by step;
+- [docs/TESTING.md](docs/TESTING.md): the simulated phone and its commands;
+- [docs/DECISIONS.md](docs/DECISIONS.md): what the app must feel like, and what was tried and dropped;
+- [docs/AI-PROMPTS.md](docs/AI-PROMPTS.md): prompts ready to paste, one of them to write the project again from nothing.
+
+If you publish a fork:
+
+- **Licences.** Genesis Plus GX is under its own licence, which does not allow selling it or using it commercially, and asks that a modified version comes with its complete source (`src/md/gpgx/LICENSE.txt`). Neither Pinball NS nor this fork has a licence file for the rest of the code: ask their authors before using it beyond what GitHub's terms allow.
+- **Your own identity.** Change the package name (`com.znidz.srpns`, in `platform/android/AndroidManifest.xml`, the folder and first line of `MainActivity.java`, `main_android.c` and `build_apk.sh`) so that both apps can be installed together, and use your own signing key: a base64 keystore in the secret `ANDROID_KEYSTORE_B64`, its password in `ANDROID_KEYSTORE_PASS`. Without them each build gets a throwaway key and does not install over the one before.
+- **No ROMs**, in the repository or in its releases.
 
 ## Building
 

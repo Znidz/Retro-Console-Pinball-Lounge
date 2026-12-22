@@ -1,0 +1,40 @@
+# Decisions
+
+What the app must feel like, and why it is as it is. A change that goes against one of these should be asked for, not slipped in.
+
+## What it must feel like
+
+- **The table is the point.** As much of it as the phone can show, sharp, with nothing over it.
+- **Flippers answer at once**, everywhere, and all of them move, wherever the ball is.
+- **Nothing jumps.** The controls have one size and one place in every game and on every screen. No panel slides in, no picture pops.
+- **Nothing blinks or glitches**: a part of the table not yet known is filled before it is seen.
+- **60 frames a second.**
+- **Every game behaves the same**: the same menu, words, controls and options.
+
+## Choices
+
+| Choice | Why |
+|---|---|
+| Whole table by default; FULL WIDTH for Psycho Pinball, Devil Crash and Dragon's Revenge | Those are too small on a phone when shown whole |
+| VIEW is remembered for each game | The right one depends on the table |
+| The bottom corners of the screen are the flippers, in every game | Large targets for the thumbs |
+| MENU and START on either side of a centred pad | The owner's design |
+| SIDES: BLANK, WALLS, FRAME, BLUR | WALLS only where a table's walls can be repeated; the others get FRAME in its place |
+| Menus and bonus screens are the game's own, centred | They fit already |
+| Missing parts fetched by a sweep | Better than bundled pictures of tables: nothing of a game is in the repository, and lights and colours stay live |
+| A folder of ROMs can be watched | Adding nine games one at a time is tedious |
+| ROMs and patches recognised from their contents | File names are unreliable |
+
+## Tried and dropped
+
+- **A small overview of the table beside a zoomed one** (FlipPad): distracting. Now the table fills the width and scrolls.
+- **Devil Crash's panel sliding over the table when its numbers changed**: annoying in play. Now a row under the score.
+- **Assuming a FlipPad covers half of the screen**: it covers 37% of a Pixel 7a. The size is now computed in millimetres.
+- **Table walls stretched to the edges in every game**: ugly where the walls do not tile.
+- **Controls drawn in the game's pixels**: their size changed from game to game.
+- **Keeping sprites out of view as last seen, flippers included**: smeared flippers.
+
+## Out of scope
+
+- The Game Boy Advance Pokémon pinball games: another project covers them.
+- Changing the games: no cheats, no new physics.

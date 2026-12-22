@@ -1,6 +1,15 @@
 # never commit the ROM nor generated files
 *.gbc
 *.gb
+*.gen
+*.smd
+*.bps
+# Mega Drive ROMs are often named .md, like these documents: only these are text
+/*.md
+!/README.md
+!/README-Pinball-NS.md
+!/AGENTS.md
+!/CLAUDE.md
 *.sav
 *.state
 build/
@@ -19,9 +28,7 @@ build/
 *.png
 *.bmp
 Buglist*.txt
-CLAUDE.md
 conversation.md
-docs/
 # the files of Pokemon Pinball Generations (its ROM, its patch, its disassembly): not ours to publish
 Pok*mon Pinball Generations/
 *.ips

@@ -71,8 +71,8 @@ typedef struct {
     Mermaid *mer;                /* plain: The Little Mermaid II, its whole table (mermaid.h, 3.0) */
 } Srp;
 
-void srp_init_plain(Srp *srp, GBC *g);
-void srp_free(Srp *srp);         /* another game, shown as the game's own screen (no hooks) */
+void srp_init_plain(Srp *srp, GBC *g);         /* another game: its own screen, or Kirby's, Gator's, Mermaid's modules */
+void srp_free(Srp *srp);
 void srp_init(Srp *srp, GBC *g);               /* installs the hooks (once per machine) */
 void srp_run_frame(Srp *srp);                  /* gbc_run_frame, then what the frame drew */
 void srp_board_size(const GBC *g, int *w, int *h);   /* the part of the map the board uses (<= SRP_TABLE_W x SRP_TABLE_H) */

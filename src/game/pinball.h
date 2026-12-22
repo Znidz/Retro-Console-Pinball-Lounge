@@ -1,6 +1,11 @@
 /*
- * pinball.h - "Pokemon Pinball : table complete" runtime.
+ * pinball.h - the games behind one interface (pb_*), and the runtime of Pokemon Pinball.
  *
+ * Every front-end and tool plays every game through pb_init, pb_run_frame, pb_frame, pb_audio... pb_init tells the game from
+ * its header and pb->srp (Game Boy games but Pokemon's: srp.h, kirby.h, mermaid.h) or pb->md (Mega Drive: mdtall.h) then
+ * does the work; with neither, the rest of this file: Pokemon Pinball. docs/ARCHITECTURE.md has the whole.
+ *
+ * "Pokemon Pinball : table complete":
  * Runs the US Pokemon Pinball ROM (or Pokemon Pinball Generations, made from it) on the C core and
  * replaces the game's stage management with a single, unified field: the top and bottom halves of
  * each table are loaded together, updated together every frame and displayed together on one tall
@@ -110,12 +115,12 @@ typedef struct {
  * picture is the whole table (208 x 416 with the game's status bar under it), or the game's 160 x 144
  * screen in the menus. See srp.h. */
 bool pb_is_srp(const Pinball *pb);
-bool pb_is_kirby(const Pinball *pb);
+bool pb_is_kirby(const Pinball *pb);            /* Kirby's Pinball Land (its whole table: kirby.h) */
 /* a Mega Drive game (Psycho Pinball, Devil Crash MD, Dragon's Revenge: its whole table too, mdtall.h): MDT_*, else 0 */
 int  pb_md_game(const Pinball *pb);
 /* a Mega Drive ROM this app plays: its MDT_*, else 0 (the ROM is not run) */
 int  pb_md_rom(const uint8_t *rom, size_t size);
-bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its whole table too: kirby.h) */            /* Kirby's Pinball Land (its whole table: kirby.h) */
+bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its whole table too: kirby.h) */
 /* the size the phone's layout is made for, whatever the picture of the moment (a game with a tall table: its menus and
  * screens get the same scale, the controls stay where they are); 0 x 0: the picture's own */
 void pb_layout_size(const Pinball *pb, int *w, int *h);

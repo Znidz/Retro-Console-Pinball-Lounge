@@ -2,14 +2,15 @@
  * app.c - logic of the mobile version (see app.h).
  *
  * Files kept in the private storage of the app:
- *   rom.gbc        the ROM the player imported (checked: US Pokemon Pinball)
+ *   (each game has its own set, with a prefix but Pokemon Pinball's: game_path)
+ *   rom.gbc        the ROM the player imported
  *   pinball.sav    the cartridge save (high scores, Pokedex, saved game)
  *   suspend.state  the whole machine when the app went to the background
  *   quick.state    the quick save of the menu
  *   table.map      a streamed Mega Drive table as last seen (3.0: Psycho Pinball, Dragon's Revenge)
- *   gen_*          the same for Pokemon Pinball Generations (2.8), when its ROM was imported
  *   settings.txt   vibration / sound / motion tilt / game touch / screen filter / colours / the
- *                  game played / the last table played (keys of its bonus stages)
+ *                  game played / the last table played (keys of its bonus stages) / controls / PAD EDGE /
+ *                  SIDES / VIEW by game (wide, wideset: a bit a game)
  */
 #define _POSIX_C_SOURCE 200809L
 #include "app.h"
@@ -27,7 +28,6 @@ static void path_of(const MobileApp *a, const char *name, char *out, size_t n)
     snprintf(out, n, "%s/%s", a->dir, name);
 }
 
-/* the files of a game: those of Generations begin with "gen_" */
 /* the files of each game: the original's have no prefix (its saves stay where they were) */
 static void game_path(const MobileApp *a, int game, const char *name, char *out, size_t n)
 {

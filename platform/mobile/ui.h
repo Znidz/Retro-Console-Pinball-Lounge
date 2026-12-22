@@ -181,9 +181,9 @@ void ui_build(Ui *ui, UiList *list, int frame_w, int frame_h);
 void ui_nd_state(const Ui *ui, NdState *st);
 void ui_nd_prepare(Ui *ui, int frame_w, int frame_h, int scene, bool tee);   /* lays the screen out for this image */
 void ui_set_insets(Ui *ui, int top, int bottom, int left, int right, int corner);
-UiRect ui_menu_item(const Ui *ui, int i);
+UiRect ui_menu_item(const Ui *ui, int i);                /* row i of the menu as shown */
 int ui_pad_top(const Ui *ui);                            /* FLIPPAD: the screen's rows above the pad */
-bool ui_has_sides(const Ui *ui);                        /* room beside the picture: SIDES applies */                 /* menu entry i (0..UI_MENU_ITEMS-1) */
+bool ui_has_sides(const Ui *ui);                        /* room beside the picture: SIDES applies */
 
 /* the game buttons of a tilt (ND_DIR_LEFT, _UP, _RIGHT) on a table: the pad of the table and the motion tilt */
 uint8_t ui_tilt_buttons(const Ui *ui, uint8_t dirs);

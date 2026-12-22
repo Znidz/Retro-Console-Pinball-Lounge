@@ -1,7 +1,7 @@
 /*
- * main_android.c - Android front-end of "Pokemon Pinball : table complete", in C only.
+ * main_android.c - Android front-end of "Pokemon Pinball : table complete", in C.
  *
- * The app is a NativeActivity (no Java code at all): this file receives the activity
+ * The app is a NativeActivity (its one Java class, MainActivity, only opens the system's file and folder pickers): this file receives the activity
  * callbacks, runs the game on its own thread, draws with OpenGL ES 2 (the table with a
  * "sharp bilinear" filter, and the touch controls), plays the sound with AAudio, reads
  * the accelerometer (the option MOTION TILT) and uses JNI for the few Java services it

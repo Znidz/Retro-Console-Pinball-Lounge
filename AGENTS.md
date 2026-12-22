@@ -1,0 +1,68 @@
+# For AI coding agents (and people new to the code)
+
+Retro Console Pinball Lounge plays console pinball games from the player's own ROMs and shows the **whole table on one tall phone screen**, where the console showed a small window scrolling after the ball. It is C, with emulators inside. It is a fork of Pinball NS.
+
+Read this page first, then the one you need:
+
+| Document | For |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How a frame goes from the ROM to the screen, the modules, the coordinate systems |
+| [docs/GAMES.md](docs/GAMES.md) | What was found out about each game: memory addresses, table sizes, flippers |
+| [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md) | Adding a table, step by step, and how to find what it needs |
+| [docs/TESTING.md](docs/TESTING.md) | The simulator, its commands, what to check before a commit |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | What the app must feel like, and what was tried and dropped |
+| [docs/AI-PROMPTS.md](docs/AI-PROMPTS.md) | Prompts ready to paste: understand, extend, fix, re-implement |
+
+## Rules
+
+1. **No ROM, patch, save or picture of a game in the repository**, its history, its issues or its releases. Mega Drive ROMs are often named `.md`: look at `git status` before each commit.
+2. **No signing key or password** in the repository or in a log. The Android key is in the repository's secrets.
+3. **The ROM is never modified and the game's rules never change.** Physics, scoring and timing are the original's: only what is shown changes. Hooks and copies of the machine's state are fine; writing to the game's memory is only for a run that is thrown away afterwards (a *sweep*).
+4. **Every game goes through the same `pb_*` calls** (`src/game/pinball.h`). Front-ends know nothing of a game.
+5. **Look at the result.** Most bugs here are wrong pictures that no assertion sees. Make a picture with `build/uisim`, open it, and look at several moments of play, not one.
+6. Do not reformat `src/md/gpgx` (Genesis Plus GX) or the generated `src/core/cpu_*.asm/.S`.
+
+## Commands
+
+```sh
+make tools                                    # everything for testing on Linux; needs gcc, a JDK (jni.h), make
+make test ROM=/path/pokemon_pinball_us.gbc    # the automatic tests
+make build/uisim_gl                           # the simulator with Android's own renderer (needs Mesa's EGL/GLES)
+
+# play a ROM in the simulated phone, and save pictures (out_a.png)
+build/uisim -size 1080x2400 -insets 80,60,0,0,60 -dir /tmp/app -shot out import:/path/rom.md go:4000:s w:200 p:a:90 bot:600:1 s:a
+```
+
+The APK is built by GitHub at each push to `main` (`.github/workflows/android.yml`) and published as the release `latest`.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `src/core/` | Game Boy / Game Boy Color emulator |
+| `src/md/md.c`, `md.h` | the Mega Drive (Genesis Plus GX, in `src/md/gpgx/`) behind a few calls |
+| `src/md/mdtall.c` | Mega Drive tables as one tall picture |
+| `src/game/pinball.c` | the `pb_*` interface, Pokémon Pinball, the flippers out of view (`flip_keep`) |
+| `src/game/srp.c`, `kirby.c`, `mermaid.c` | Super Robot Pinball; Kirby and Revenge of the 'Gator; Little Mermaid II |
+| `platform/mobile/app.c` | the app: ROMs, patches, saves, settings, menu actions |
+| `platform/mobile/screen.c` | the picture of the whole screen; FULL WIDTH scrolling |
+| `platform/mobile/design.c` | layout and drawing of the game, its surroundings and the controls |
+| `platform/mobile/ui.c` | touches, menu, game picker; makes the display list |
+| `platform/android/`, `ios/`, `linux/`, `macos/`, `windows/` | each system's own part |
+| `tools/uisim.c` | the simulated phone; `tools/mdprobe.c`: looking inside a Mega Drive game |
+
+## Habits of the code
+
+- C11, 4 spaces, lines up to about 130 columns, `static` helpers above their use, no dependencies beyond the C library.
+- Comments say **why**, and what was found out about the game (addresses in hexadecimal with `$`). "(3.0)", "(3.2)" in a comment is the version of the app the change came with.
+- Pictures are `uint32_t` `0x00RRGGBB`, with a stride in pixels.
+- Nothing slow on the game's thread: files are written by a writer thread, and a frame must stay well under 16 ms on a phone.
+
+## Mistakes already made here (do not make them again)
+
+- **Out of the camera's view the game draws no sprites.** Keeping each line's last look smears whatever was moving when the camera left: flippers must be drawn from their tiles, or from whole looks recorded, in step with their keys.
+- **The layout must be computed before the display list** (`lay_out` in `screen.c`); after it, a stray piece shows for one frame.
+- **Colours change with the palette, not only with the pixels.** Anything stored as RGB stays lit when the game fades to black. Store palette indexes, or compare with the light around.
+- **The software renderer and the GLES one can differ.** A change in drawing is checked with `build/uisim_gl` too.
+- **`GBC`'s layout in memory is used by the assembly interpreter**: new fields go at its end.
+- **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

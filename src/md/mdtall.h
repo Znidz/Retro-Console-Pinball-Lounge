@@ -7,16 +7,13 @@
  *  - a table kept whole in the background plane (Devil Crash MD: its plane is 1024 lines tall) is drawn
  *    straight from it;
  *  - a table streamed into a plane of 256 lines as the camera moves (Psycho Pinball, Dragon's Revenge) is
- *    kept as a map of its cells: every line the camera shows is recorded at its place on the table, and the
- *    map is drawn with the patterns and colours of the moment (a light changed out of the camera's sight
- *    shows its change when the camera comes back to it);
- *  - a table streamed into a plane of 256 lines as the camera moves (Psycho Pinball, Dragon's Revenge: its
- *    patterns are streamed too, the video memory cannot hold them all) is kept as a picture of its planes'
- *    pixels: every line the camera shows is recorded at its place on the table (each pixel's colour number
+ *    kept as a picture of its planes' pixels (its patterns are streamed too, the video memory cannot hold them all):
+ *    every line the camera shows is recorded at its place on the table (each pixel's colour number
  *    and priority), and drawn with the colours of the moment. A light changed out of the camera's sight
  *    shows its change when the camera comes back to it;
  *  - the sprites are placed on the table where the game put them on the screen; out of the camera's sight (where the
- *    game draws none) they stay as last seen there: the flippers stay at the bottom while the ball is high up;
+ *    game draws none) they stay as last seen there, but the flippers, which must move with their
+ *    keys everywhere: Devil Crash's drawn from their tiles (draw_flippers), the others' from looks recorded (pinball.c, flip_keep);
  *  - the game's fixed displays (score, balls, panels) are copied from the screen around the table.
  *
  * Outside a table (menus, bonus screens the game shows whole) the picture is the console's screen.

@@ -340,7 +340,9 @@ void ANativeActivity_setWindowFlags(ANativeActivity *na, uint32_t a, uint32_t r)
 /* ------------------------------------------------------------------ JNI: a tiny fake Java world */
 
 enum { K_CLASS = 1, K_ACTIVITY, K_INTENT, K_URI, K_RESOLVER, K_STREAM, K_STRING, K_BYTES, K_WINDOW, K_VIEW, K_VIBRATOR,
-       K_EFFECT, K_PARAMS, K_INSETS, K_CUTOUT, K_CORNER, K_VIBMANAGER, K_ATTRIBUTES };
+       K_EFFECT, K_PARAMS, K_INSETS, K_CUTOUT, K_CORNER, K_VIBMANAGER, K_ATTRIBUTES, K_RESOURCES, K_METRICS };
+static const char *mock_model = "Pixel 7a";                 /* Build.MODEL */
+static float mock_ydpi = 400;                              /* DisplayMetrics.ydpi */
 static int cutout_mode_set, effects_made, insets_asked, vib_manager_asked, attributes_made;
 static const int mock_insets[4] = { 96, 0, 0, 0 };          /* a camera hole at the top */
 typedef struct FakeObj {
@@ -393,6 +395,8 @@ static jobject JNICALL j_CallObjectMethod(JNIEnv *env, jobject obj, jmethodID mi
         if (name && !strcmp(name->str, "vibrator_manager")) { vib_manager_asked++; r = (jobject)obj_new(K_VIBMANAGER); }
         else r = (jobject)obj_new(K_VIBRATOR);
     } else if (o->kind == K_VIBMANAGER && !strcmp(m, "getDefaultVibrator")) r = (jobject)obj_new(K_VIBRATOR);
+    else if (o->kind == K_ACTIVITY && !strcmp(m, "getResources")) r = (jobject)obj_new(K_RESOURCES);
+    else if (o->kind == K_RESOURCES && !strcmp(m, "getDisplayMetrics")) r = (jobject)obj_new(K_METRICS);
     else if (o->kind == K_ACTIVITY && !strcmp(m, "getWindow")) r = (jobject)obj_new(K_WINDOW);
     else if (o->kind == K_WINDOW && !strcmp(m, "getDecorView")) r = (jobject)obj_new(K_VIEW);
     else if (o->kind == K_WINDOW && !strcmp(m, "getAttributes")) r = (jobject)obj_new(K_PARAMS);
@@ -467,6 +471,10 @@ static jboolean JNICALL j_CallBooleanMethod(JNIEnv *env, jobject obj, jmethodID 
     return JNI_FALSE;
 }
 static jfieldID JNICALL j_GetFieldID(JNIEnv *env, jclass c, const char *name, const char *sig) { return (jfieldID)j_GetMethodID(env, c, name, sig); }
+static jobject JNICALL j_GetStaticObjectField(JNIEnv *env, jclass c, jfieldID f) { (void)c; (void)f; return (jobject)j_NewStringUTF(env, mock_model); }
+static const char *JNICALL j_GetStringUTFChars(JNIEnv *env, jstring s, jboolean *copy) { (void)env; if (copy) *copy = JNI_FALSE; return ((FakeObj *)s)->str; }
+static void JNICALL j_ReleaseStringUTFChars(JNIEnv *env, jstring s, const char *c) { (void)env; (void)s; (void)c; }
+static jfloat JNICALL j_GetFloatField(JNIEnv *env, jobject o, jfieldID f) { (void)env; (void)o; (void)f; return mock_ydpi; }
 static void JNICALL j_SetIntField(JNIEnv *env, jobject o, jfieldID f, jint v)
 {
     (void)env;
@@ -511,6 +519,11 @@ static void jni_setup(void)
     jni_fns.CallStaticObjectMethod = j_CallStaticObjectMethod;
     jni_fns.GetFieldID = j_GetFieldID;
     jni_fns.SetIntField = j_SetIntField;
+    jni_fns.GetStaticFieldID = j_GetFieldID;
+    jni_fns.GetStaticObjectField = j_GetStaticObjectField;
+    jni_fns.GetStringUTFChars = j_GetStringUTFChars;
+    jni_fns.ReleaseStringUTFChars = j_ReleaseStringUTFChars;
+    jni_fns.GetFloatField = j_GetFloatField;
     vm_fns.AttachCurrentThread = vm_Attach;
     vm_fns.DetachCurrentThread = vm_Detach;
 }
@@ -625,15 +638,18 @@ int main(int argc, char **argv)
     CHECK(effects_made == 4, "haptic effects made, and the rumble's (%d)", effects_made);
     CHECK(vib_manager_asked > 0 && attributes_made == 2, "the vibrator manager's vibrator, the attributes of the vibrations (%d, %d)",
           vib_manager_asked, attributes_made);
+    CHECK(ui_pad_top(&app->ui) >= 1470 && ui_pad_top(&app->ui) <= 1500, "a Pixel 7a: %d of its %d rows above a FlipPad", ui_pad_top(&app->ui), H);
 
     printf("2. the player opens the ROM with the app: a second activity\n");
     act_hide(&a1);
     Act a2;
+    mock_model = "Another phone";
     act_create(&a2, internal, external, rom);
     act_show(&a2);
     msleep(1500);
     struct stat st;
     CHECK(app_has_game(app), "the ROM was imported and the game started");
+    CHECK(app->ui.px_mm > 15.7f && app->ui.px_mm < 15.8f, "another phone: the density of its screen (%.2f pixels a mm)", app->ui.px_mm);
     CHECK(stat(rom_file, &st) == 0 && st.st_size == rom_bytes, "the ROM stored in the app's storage (%s)", rom_file + strlen(MOCK_DIR) + 1);
 
     printf("3. touches: start a game (A: the right key of the menus), then the flippers\n");
@@ -706,7 +722,7 @@ int main(int argc, char **argv)
     msleep(40);
     key(a1.q, AKEYCODE_DPAD_UP, AKEY_EVENT_ACTION_UP);
     msleep(40);
-    CHECK(app->ui.menu_sel == UI_MENU_ITEMS - 1, "the last row chosen (QUIT, row %d)", app->ui.menu_sel);
+    CHECK(app->ui.menu_sel == UI_MENU_ITEMS - 2, /* no PAD EDGE */ "the last row chosen (QUIT, row %d)", app->ui.menu_sel);
     key(a1.q, AKEYCODE_BUTTON_A, AKEY_EVENT_ACTION_DOWN);
     msleep(60);
     key(a1.q, AKEYCODE_BUTTON_A, AKEY_EVENT_ACTION_UP);

@@ -662,6 +662,52 @@ static bool query_insets(JNIEnv *env, jobject act, int sdk, int *t, int *b, int 
     return known;
 }
 
+/* Game thread: the screen's pixels a mm and the edge of the phone under it, for FLIPPAD (ui_pad_top). Measured for the phones
+ * known; else the density the phone gives for its screen, if it is one a phone can have, and the usual edge (0: not known) */
+static void query_size(JNIEnv *env, jobject act, int w, int h, float *px_mm, float *bezel_mm)
+{
+    static const struct { const char *model; float wide_mm, bezel_mm; } PHONE[] = {
+        { "Pixel 7a", 63.9f, 4.9f },                    /* 1080 x 2400, 429 an inch, in a body of 72.9 x 152 mm */
+    };
+    *px_mm = *bezel_mm = 0;
+    if (!env || w <= 0 || h <= 0) return;
+    int wide = w > h ? h : w;
+    jclass bcls = (*env)->FindClass(env, "android/os/Build");
+    if (jni_check(env)) bcls = NULL;
+    if (bcls) {
+        jfieldID fm = (*env)->GetStaticFieldID(env, bcls, "MODEL", "Ljava/lang/String;");
+        jstring js = !jni_check(env) && fm ? (jstring)(*env)->GetStaticObjectField(env, bcls, fm) : NULL;
+        const char *m = js ? (*env)->GetStringUTFChars(env, js, NULL) : NULL;
+        for (size_t i = 0; m && i < sizeof PHONE / sizeof *PHONE; i++)
+            if (!strcmp(m, PHONE[i].model)) { *px_mm = wide / PHONE[i].wide_mm; *bezel_mm = PHONE[i].bezel_mm; }
+        if (m) (*env)->ReleaseStringUTFChars(env, js, m);
+        if (js) (*env)->DeleteLocalRef(env, js);
+        (*env)->DeleteLocalRef(env, bcls);
+    }
+    if (*px_mm > 0) return;
+    jclass acls = (*env)->GetObjectClass(env, act);
+    jmethodID get_res = (*env)->GetMethodID(env, acls, "getResources", "()Landroid/content/res/Resources;");
+    jobject res = !jni_check(env) && get_res ? (*env)->CallObjectMethod(env, act, get_res) : NULL;
+    if (jni_check(env)) res = NULL;
+    if (res) {
+        jclass rcls = (*env)->GetObjectClass(env, res);
+        jmethodID get_dm = (*env)->GetMethodID(env, rcls, "getDisplayMetrics", "()Landroid/util/DisplayMetrics;");
+        jobject dm = !jni_check(env) && get_dm ? (*env)->CallObjectMethod(env, res, get_dm) : NULL;
+        if (jni_check(env)) dm = NULL;
+        if (dm) {
+            jclass dcls = (*env)->GetObjectClass(env, dm);
+            jfieldID fy = (*env)->GetFieldID(env, dcls, "ydpi", "F");
+            float d = !jni_check(env) && fy ? (*env)->GetFloatField(env, dm, fy) / 25.4f : 0;
+            if (d > 0 && wide / d >= 55 && wide / d <= 80) *px_mm = d;
+            (*env)->DeleteLocalRef(env, dcls);
+            (*env)->DeleteLocalRef(env, dm);
+        }
+        (*env)->DeleteLocalRef(env, rcls);
+        (*env)->DeleteLocalRef(env, res);
+    }
+    (*env)->DeleteLocalRef(env, acls);
+}
+
 /* UI thread: full screen, navigation bar hidden until the player swipes */
 static void set_immersive(ANativeActivity *na)
 {
@@ -1554,6 +1600,7 @@ static void frame_step(Activity *a, double vsync)
         a->w = w;
         a->h = h;
         a->insets_known = false;
+        query_size(a->env, a->na->clazz, w, h, &g_app.ui.px_mm, &g_app.ui.bezel_mm);
         app_layout(&g_app, w, h);
     }
     if (!a->insets_known && t - a->insets_tried > 0.5 && a->w > 0) {

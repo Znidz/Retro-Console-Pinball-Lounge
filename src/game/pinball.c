@@ -1487,11 +1487,6 @@ void pb_set_full_width(Pinball *pb, bool on) { pb->wide_field = on; if (pb->md) 
 uint8_t *pb_table_memo(Pinball *pb, size_t *size, bool always) { return pb->md ? mdt_memo_save(pb->md, size, always) : NULL; }
 void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size) { if (pb->md) mdt_memo_load(pb->md, d, size); }
 
-bool pb_popup(const Pinball *pb, const uint32_t **px, int *stride, int *x, int *y, int *w, int *h, float *in)
-{
-    return pb->md && mdt_panel(pb->md, px, stride, x, y, w, h, in);
-}
-
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right)
 {
     *y0 = *y1 = 0;
@@ -1829,7 +1824,8 @@ const PbView *pb_view(const Pinball *pb) { return &pb->view; }
  * follow its key, cut where the camera's edge crossed it. Here each flipper's box (found by pressing the keys: uisim
  * flipheat) is recorded while the camera shows it all: its look with its key held, and let go (the most frequent colour of
  * each pixel over several moments: the ball passing over it does not count); out of sight, the look its key asks for now.
- * The games whose flippers are always drawn (Pokemon Pinball, Super Robot Pinball, Kirby, Gator, Devil Crash) need none. */
+ * The games whose flippers are always drawn (Pokemon Pinball, Super Robot Pinball, Kirby, Gator) need none; Devil Crash's are sprites
+ * with their tiles always loaded, drawn as such (mdtall.c, draw_flippers). */
 #define FK_MERMAID 100
 #define FK_SAMPLES 8
 typedef struct { int game, table, side, x0, y0, x1, y1; } FkDef;  /* side 0: the left flipper's key, 1: the right one's */
@@ -1868,6 +1864,14 @@ static void fk_rect(const FkDef *d, int w, int h, int *x0, int *y0, int *x1, int
     *y0 = d->y0 - FK_PAD < 0 ? 0 : d->y0 - FK_PAD;
     *x1 = d->x1 + FK_PAD > w ? w : d->x1 + FK_PAD;
     *y1 = d->y1 + FK_PAD > h ? h : d->y1 + FK_PAD;
+}
+
+/* the light of a box: the sum of its greens, the channel the eye weighs most */
+static long fk_light(const uint32_t *p, int stride, int bw, int bh)
+{
+    long s = 0;
+    for (int y = 0; y < bh; y++) for (int x = 0; x < bw; x++) s += (p[(size_t)y * stride + x] >> 8) & 0xFF;
+    return s;
 }
 
 static void fk_sample(FkBox *b, int st, const uint32_t *pic, int stride, int x0, int y0, int bw, int bh)
@@ -1937,6 +1941,8 @@ static void flip_keep(Pinball *pb, uint8_t buttons)
         int st = k->held[d->side] >= 1 ? 1 : 0;
         if (b->n[st] < 3) continue;                                     /* not seen enough yet: as it was */
         const uint32_t *img = b->img[st];
+        /* the table dark there (a fade, 3.2): left as the table has it, not lit on black */
+        if (fk_light(pic + (size_t)y0 * stride + x0, stride, bw, bh) * 2 < fk_light(img, bw, bw, bh)) continue;
         for (int y = y0; y < y1; y++) {
             bool row_live = y >= ly0 && y < ly1;
             uint32_t *o = pic + (size_t)y * stride;
@@ -1963,6 +1969,8 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
     if (pb->md) {
         md_set_pad(md_buttons(pb, buttons));
         md_run_frame();
+        pb->md->key[0] = (buttons & GBC_LEFT) != 0;
+        pb->md->key[1] = (buttons & GBC_A) != 0;
         mdt_frame(pb->md);
         flip_keep(pb, buttons);
         pb->st.frame++;

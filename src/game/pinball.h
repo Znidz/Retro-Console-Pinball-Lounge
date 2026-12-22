@@ -125,9 +125,6 @@ void pb_set_full_width(Pinball *pb, bool on);
  * (malloc'd; NULL: none, or nothing new since the last call unless `always`), and back as the game starts */
 uint8_t *pb_table_memo(Pinball *pb, size_t *size, bool always);
 void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size);
-/* FULL WIDTH: a fixed display shown a moment over the table's edge (Devil Crash's panel when its numbers change, 3.0):
- * the picture it is taken from, its part (x, y, w, h), how far it is in (0..1) */
-bool pb_popup(const Pinball *pb, const uint32_t **px, int *stride, int *x, int *y, int *w, int *h, float *in);
 /* the rows of the picture that are table (its fixed displays left out), and whether its left and right edges are the
  * table's walls (the screen beside them can continue them); false when the picture is not a whole table */
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right);

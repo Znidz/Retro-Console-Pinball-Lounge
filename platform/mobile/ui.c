@@ -149,6 +149,16 @@ void ui_layout(Ui *ui, int W, int H)
     ui->nd_fw = ui->nd_fh = 0;                          /* the layout follows the image */
 }
 
+/* FLIPPAD: the rows of the screen above the pad: its top edge is UI_FLIPPAD_MM above the phone's bottom edge, the screen starts
+ * bezel_mm above that. 41 to 80 % of the screen, whatever the phone says of itself */
+int ui_pad_top(const Ui *ui)
+{
+    float mm = ui->px_mm > 0 ? ui->px_mm : ui->W / 65.0f, bezel = ui->bezel_mm > 0 ? ui->bezel_mm : 3.5f;
+    float top = ui->H - (UI_FLIPPAD_MM + UI_FLIPPAD_MARGIN_MM + ui->pad_adj - bezel) * mm;
+    float lo = ui->H * 0.41f, hi = ui->H * 0.80f;
+    return (int)(top < lo ? lo : top > hi ? hi : top);
+}
+
 /* the screen is laid out for the image being shown (table or Game Boy screen) and what
  * continues it (the TILT pad sits under the funnel of the tables) */
 static void nd_update(Ui *ui, int fw, int fh)
@@ -158,7 +168,7 @@ static void nd_update(Ui *ui, int fw, int fh)
     /* FLIPPAD: an 8BitDo FlipPad covers the bottom of the screen: the game and MENU / START in the part above it, no touch
      * controls (the pad has the buttons) */
     bool hidden = (ui->hide_controls && ui->tee) || ui->flippad;
-    int H = ui->flippad ? (int)(ui->H * UI_FLIPPAD_TOP) : ui->H, ib = ui->flippad ? 0 : ui->inset_b;
+    int H = ui->flippad ? ui_pad_top(ui) : ui->H, ib = ui->flippad ? 0 : ui->inset_b;
     int lw = ui->lay_w, lh = ui->lay_h;
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
         ui->nd.hidden == hidden) return;
@@ -193,6 +203,11 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
         return "SIDES";
     }
     case UI_ENTRY_CONTROLS: *value = ui->flippad ? "FLIPPAD" : ui->hide_controls ? "HIDDEN" : "SHOWN"; return "CONTROLS";
+    case UI_ENTRY_PAD_EDGE: {
+        static const char *const MM[] = { "-6 MM", "-4 MM", "-2 MM", "AUTO", "+2 MM", "+4 MM", "+6 MM" };
+        *value = MM[(ui->pad_adj + UI_PAD_ADJ_MAX) / 2];
+        return "PAD EDGE";
+    }
     case UI_ENTRY_TOUCH: *value = ui->touch_mode == UI_TOUCH_FLIPPERS ? "FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "OFF" : "TILT"; return "GAME TOUCH";
     case UI_ENTRY_MOTION: *value = ui->motion ? "ON" : "OFF"; return "MOTION TILT";
     case UI_ENTRY_VIBRATION: *value = ui->vibration ? "ON" : "OFF"; return "VIBRATION";
@@ -220,7 +235,7 @@ static int menu_group(int i)
 static int menu_rows(const Ui *ui, int *entry)
 {
     int n = 0;
-    for (int i = 0; i < NMENU; i++) if (!(ui->menu_hide & (1u << i))) entry[n++] = i;
+    for (int i = 0; i < NMENU; i++) if (!(ui->menu_hide & (1u << i)) && (i != UI_ENTRY_PAD_EDGE || ui->flippad)) entry[n++] = i;
     return n;
 }
 
@@ -232,7 +247,7 @@ bool ui_has_sides(const Ui *ui) { return ui->nd.scale > 0 && ui->nd.gw < ui->nd.
 static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
     [UI_ENTRY_RESUME] = UI_ACT_RESUME, [UI_ENTRY_RESTART] = UI_ACT_RESET, [UI_ENTRY_GAME] = UI_ACT_NEXT_GAME,
     [UI_ENTRY_QUICKSAVE] = UI_ACT_QUICKSAVE, [UI_ENTRY_QUICKLOAD] = UI_ACT_QUICKLOAD,
-    [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_SIDES] = UI_ACT_TOGGLE_SIDES, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
+    [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_SIDES] = UI_ACT_TOGGLE_SIDES, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_PAD_EDGE] = UI_ACT_NEXT_PAD_EDGE, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
     [UI_ENTRY_MOTION] = UI_ACT_TOGGLE_MOTION, [UI_ENTRY_VIBRATION] = UI_ACT_TOGGLE_VIBRATION, [UI_ENTRY_SOUND] = UI_ACT_TOGGLE_SOUND,
     [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER, [UI_ENTRY_COLORS] = UI_ACT_NEXT_COLORS,
     [UI_ENTRY_ABOUT] = UI_ACT_ABOUT, [UI_ENTRY_QUIT] = UI_ACT_QUIT
@@ -250,7 +265,8 @@ static const char *const ABOUT_SCREEN =
 static const char *const ABOUT_CONTROLS =
     "THE FLIPPERS|Tap the bottom left and right of the screen, in every game.\n"
     "CONTROLS|HIDDEN: MENU and START only, and the screen under the game plays the flippers. FLIPPAD: for an 8BitDo FlipPad on "
-    "the bottom of the screen; the game stays above it.\n"
+    "the bottom of the phone; the game stays above it.\n"
+    "PAD EDGE|With FLIPPAD: AUTO puts the game just above the pad. + if the pad still covers some of it, - if there is a gap.\n"
     "GAME TOUCH|A finger on the table. TILT: its left, middle or right third tilts that way. FLIPPERS: its halves play the "
     "flippers.\n"
     "MOTION TILT|Tap a side of the phone to tilt that way; shake it up and down for the upper tilt.";
@@ -291,7 +307,7 @@ static float ui_px(const Ui *ui)
 }
 
 /* the bottom of the part of the screen the menu may take: above an 8BitDo FlipPad (its buttons play the menu) */
-static float free_bottom(const Ui *ui) { return ui->flippad && !ui->picker ? ui->H * UI_FLIPPAD_TOP : (float)(ui->H - ui->inset_b) - ui->H * 0.02f; }
+static float free_bottom(const Ui *ui) { return ui->flippad && !ui->picker ? (float)ui_pad_top(ui) : (float)(ui->H - ui->inset_b) - ui->H * 0.02f; }
 
 static float title_px(float w, float px)
 {

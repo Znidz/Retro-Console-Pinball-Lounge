@@ -360,6 +360,11 @@ static inline uint8_t plane_px(const Vdp *v, uint32_t base, int hs, int vs, int 
     return (uint8_t)((name & 0x8000 ? 0x80 : 0) | ((name >> 13) & 3) << 4 | ci);
 }
 
+/* the fixed rows above the table: the game's own, and (3.2) under them Devil Crash's panel as one row, its table alone */
+#define PANEL_ROW 12
+static bool panel_below(const MdTall *t) { return t->wide && t->p->tx1 < 320; }
+static int hud_rows(const MdTall *t) { return t->p->hud_h + (panel_below(t) ? PANEL_ROW : 0); }
+
 /* streamed tables: the lines the screen shows now, recorded at their lines of the table */
 static void record(MdTall *t, const Vdp *v)
 {
@@ -393,7 +398,7 @@ static void draw_cached(MdTall *t, const Vdp *v, int plane, bool high)
     for (int wl = 0; wl < cache_lines(t); wl++) {
         if (!t->known[wl]) continue;
         const uint8_t *s = m + (size_t)wl * 320;
-        uint32_t *o = t->pic + (size_t)(p->hud_h + wl) * t->w;
+        uint32_t *o = t->pic + (size_t)(hud_rows(t) + wl) * t->w;
         for (int x = p->tx0; x < p->tx1; x++)
             if (s[x] && (s[x] & 0x80) == want) o[x] = v->pal[s[x] & 0x3F];
     }
@@ -406,9 +411,9 @@ static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
     int hs = plane ? v->hs_b : v->hs_a;
     uint32_t base = plane ? v->base_b : v->base_a;
     int pwpx = v->pw * 8;
-    int y0 = p->hud_h, y1 = t->h;
+    int y0 = hud_rows(t), y1 = t->h;
     for (int r = t->wy0 / 8; r * 8 < t->wy1; r++) {
-        int y = p->hud_h + r * 8 - t->wy0;
+        int y = hud_rows(t) + r * 8 - t->wy0;
         if (y + 8 <= y0 || y >= y1) continue;
         int pr = r % v->ph;
         /* screen x shows the plane's pixel (x - hs) */
@@ -471,6 +476,53 @@ static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
     }
 }
 
+/* 3.2: Devil Crash's flippers, three pairs up its table. The game draws them as sprites, only the ones in the camera's sight:
+ * out of it the lines kept what they showed last, a flipper that moved as the camera left it cut into smeared lines, and before
+ * the ball had been there none at all. Their tiles are always in the video memory: each look (0 at rest to 3 up) 4 x 3 cells
+ * and beside them 1 x 3, 15 tiles; the right flipper the same, turned over; a flipper off its rest is 8 lines higher. Drawn
+ * into the lines kept, over whatever was there (the ball passing too), each frame: as the pair in sight is now, or with none in
+ * sight as the keys are */
+#define FLIP_TILE 0x80
+static const struct { int16_t xl, xr, y; } FLIPS[3] = { { 80, 152, 212 }, { 64, 128, 432 }, { 64, 128, 664 } };
+static void draw_flippers(MdTall *t, const Vdp *v)
+{
+    int seen[2] = { -1, -1 };
+    for (int k = 0, n = 0, max = v->h40 ? 80 : 64; k < max; k++) {              /* the game's own in the sprite list */
+        uint32_t a = v->sat + (uint32_t)n * 8;
+        int y = (md_vram16(a) & 0x1FF) - 128 + v->vs_a, x = (md_vram16(a + 6) & 0x1FF) - 128, tile = md_vram16(a + 4) & 0x7FF;
+        if (md_vram8(a + 2) == 0x0E && tile >= FLIP_TILE && tile < FLIP_TILE + 60 && (tile - FLIP_TILE) % 15 == 0)
+            for (int i = 0; i < 3; i++)
+                if (y == FLIPS[i].y - (tile == FLIP_TILE ? 0 : 8)) {
+                    if (x == FLIPS[i].xl) seen[0] = (tile - FLIP_TILE) / 15;
+                    if (x == FLIPS[i].xr + 8) seen[1] = (tile - FLIP_TILE) / 15;
+                }
+        n = md_vram8(a + 3) & 0x7F;
+        if (!n || n >= max) break;
+    }
+    for (int s = 0; s < 2; s++) {
+        if (seen[s] >= 0) t->flip[s] = seen[s];
+        else if (t->key[s]) { if (t->flip[s] < 3) t->flip[s]++; }
+        else if (t->flip[s] > 0) t->flip[s]--;
+        int look = t->flip[s];
+        for (int i = 0; i < 3; i++) {
+            int x0 = s ? FLIPS[i].xr : FLIPS[i].xl, y0 = FLIPS[i].y - 8 - t->wy0;
+            for (int r = 0; r < 32; r++) {                  /* the lines of the flipper, at rest and up: nothing else kept there */
+                uint8_t *o = t->spr_map + (size_t)(y0 + r) * 320;
+                if (!t->spr_known[y0 + r]) { memset(o, 0, 320); t->spr_known[y0 + r] = 1; }
+                memset(o + x0, 0, 40);
+                int py = look ? r : r - 8;
+                if (py < 0 || py >= 24) continue;
+                for (int c = 0; c < 5; c++) {
+                    uint8_t px[8];
+                    pattern_row((uint32_t)(FLIP_TILE + look * 15 + c * 3 + py / 8), py & 7, s, px);
+                    uint8_t *q = o + x0 + (s ? 4 - c : c) * 8;
+                    for (int b = 0; b < 8; b++) if (px[b]) q[b] = (uint8_t)(0x20 | px[b]);   /* palette 2 */
+                }
+            }
+        }
+    }
+}
+
 /* the sprites of one priority on the table: in the camera's sight those of the screen, elsewhere those last seen */
 static void draw_sprites(MdTall *t, const Vdp *v, bool high)
 {
@@ -479,7 +531,7 @@ static void draw_sprites(MdTall *t, const Vdp *v, bool high)
     int top = table_top(p);
     uint8_t want = high ? 0x80 : 0;
     for (int wl = 0; wl < t->wy1 - t->wy0; wl++) {
-        int y = p->hud_h + wl;
+        int y = hud_rows(t) + wl;
         if (y >= t->h) break;
         int s = wl + t->wy0 - cam;
         const uint8_t *src;
@@ -548,40 +600,34 @@ static void hud_narrow(MdTall *t)
     copy_screen(t, 228, 0, 80, p->hud_h, 166, 0);            /* BALL and its number */
 }
 
+/* Devil Crash's panel in one row under the score bar (3.2; it stood beside the table, then slid over it as it changed): B.P,
+ * B.T, B.M with their numbers, then STAGE and the numbers of the six bonus stages, lit once entered. Its own cells of the
+ * window's map (the panel is its columns 32-39), without the sprites that pass over it */
+static void panel_row(MdTall *t, const Vdp *v)
+{
+    int y0 = t->p->hud_h, y = y0 + 2;
+    uint32_t *o = t->pic + (size_t)y0 * t->w;
+    for (int i = 0; i < PANEL_ROW * t->w; i++) o[i] = 0;
+    uint32_t base = (uint32_t)(md_vdp_reg(3) & 0x3C) << 10;
+#define CELL(cx, cy) md_vram16(base + (uint32_t)((cy) * 64 + 32 + (cx)) * 2)
+    static const struct { uint8_t row; int16_t name, end; } VAL[3] = { { 4, 5, 63 }, { 7, 73, 122 }, { 10, 132, 170 } };
+    for (int k = 0; k < 3; k++) {
+        for (int c = 0; c < 3; c++) draw_cell(t, v, CELL(1 + c, VAL[k].row), VAL[k].name + c * 8, y, 0, t->w, y, y + 8);
+        for (int c = 0; c < 5; c++)                         /* its number, set right: the clear cells before it show nothing */
+            draw_cell(t, v, CELL(1 + c, VAL[k].row + 1), VAL[k].end - 40 + c * 8, y, VAL[k].name + 24, VAL[k].end, y, y + 8);
+    }
+    for (int c = 0; c < 4; c++) draw_cell(t, v, CELL(2 + c, 15), 176 + c * 8, y, 0, 208, y, y + 8);      /* STAGE */
+    for (int n = 0; n < 6; n++) draw_cell(t, v, CELL(5, 16 + 2 * n), 208 + n * 7, y, 208, t->w, y, y + 8);
+#undef CELL
+    o += (size_t)(PANEL_ROW - 1) * t->w;                    /* the bar's own line under it */
+    uint32_t line = v->pal[0];
+    int sw, sh, stride;
+    const uint32_t *s = md_screen(&sw, &sh, &stride);
+    if (s && sh > y0) line = s[(size_t)(y0 - 2) * stride + 60] & 0xFFFFFFu;
+    for (int x = 0; x < t->w; x++) o[x] = line;
+}
+
 void mdt_set_wide(MdTall *t, bool on) { t->wide = on; }
-
-#define PANEL_SHOW 150                                     /* frames: 2.5 seconds */
-#define PANEL_SLIDE 10
-
-/* the panel's tiles in the window's map (H40: 64 cells a row): its numbers and lamps, not the sprites over it */
-static uint32_t panel_sum(const MdtProfile *p)
-{
-    uint8_t r3 = md_vdp_reg(3);
-    uint32_t base = (uint32_t)(r3 & 0x3C) << 10;
-    int top = table_top(p) / 8;
-    uint32_t h = 2166136261u;
-    for (int cy = top; cy < 28; cy++)
-        for (int cx = p->tx1 / 8; cx < 40; cx++) {
-            h ^= md_vram16(base + (uint32_t)(cy * 64 + cx) * 2);
-            h *= 16777619u;
-        }
-    return h;
-}
-
-bool mdt_panel(const MdTall *t, const uint32_t **screen, int *stride, int *x, int *y, int *w, int *h, float *in)
-{
-    if (!t->p || !t->table || !t->wide || t->p->tx1 >= 320 || t->panel_frames <= 0) return false;
-    int sw, sh;
-    *screen = md_screen(&sw, &sh, stride);
-    if (!*screen || sw < 320) return false;
-    *x = t->p->tx1;
-    *y = table_top(t->p);
-    *w = 320 - t->p->tx1;
-    *h = 224 - *y;
-    int f = t->panel_frames;
-    *in = f > PANEL_SHOW - PANEL_SLIDE ? (float)(PANEL_SHOW - f) / PANEL_SLIDE : f < PANEL_SLIDE ? (float)f / PANEL_SLIDE : 1.0f;
-    return true;
-}
 
 /* 3.0: the table's lines never seen yet, fetched: the machine saved, the camera moved up the whole table a few lines a frame
  * (the game draws the rows it comes to, each line recorded last at the screen's trailing edge, long drawn by then), the machine put
@@ -628,8 +674,6 @@ void mdt_frame(MdTall *t)
     const MdtProfile *p = t->p;
     if (!t->pic) return;
     if (!p || !on_table(p)) {
-        t->panel_seen = false;
-        t->panel_frames = 0;
         t->table = false;
         t->settle = 0;
         screen_picture(t);
@@ -657,43 +701,36 @@ void mdt_frame(MdTall *t)
     bool rec = t->settle > p->settle && t->steady >= 4;
     if (p->streamed && rec) record(t, &v);
     bool alone = t->wide && p->tx1 < 320;                   /* the table without its panel */
-    if (alone) {                                            /* its numbers changed: shown a moment (mdt_panel) */
-        uint32_t s = panel_sum(p);
-        if (!t->panel_seen) { t->panel_seen = true; t->panel_sum = s; }
-        else if (s != t->panel_sum) {
-            t->panel_sum = s;
-            t->panel_frames = t->panel_frames > PANEL_SHOW - PANEL_SLIDE ? t->panel_frames : t->panel_frames > PANEL_SLIDE ? PANEL_SHOW - PANEL_SLIDE : PANEL_SHOW;
-        } else if (t->panel_frames > 0) t->panel_frames--;
-    } else { t->panel_seen = false; t->panel_frames = 0; }
     t->w = alone ? p->tx1 : 320;
-    t->h = p->hud_h + t->wy1 - t->wy0;
+    t->h = hud_rows(t) + t->wy1 - t->wy0;
     uint32_t *o = t->pic;
     for (size_t i = 0, n = (size_t)t->w * t->h; i < n; i++) o[i] = v.backdrop;
     void (*plane)(MdTall *, const Vdp *, int, bool) = p->streamed ? draw_cached : draw_plane;
     if (p->plane_b) plane(t, &v, 1, false);
     if (p->plane_a) plane(t, &v, 0, false);
     sprite_layer(t, &v, rec);
+    if (p->id == MDT_DEVIL) draw_flippers(t, &v);
     draw_sprites(t, &v, false);
     if (p->plane_b) plane(t, &v, 1, true);
     if (p->plane_a) plane(t, &v, 0, true);
     draw_sprites(t, &v, true);
     /* the fixed displays, as the screen shows them: the rows above the table, the panel beside it */
     if (p->hud_from_a) hud_plane_a(t, &v);
-    else if (alone) hud_narrow(t);
+    else if (alone) { hud_narrow(t); panel_row(t, &v); }
     else {                                                 /* the window's lines; under a smaller one: black */
-        int top = table_top(p) < p->hud_h ? table_top(p) : p->hud_h;
+        int top = table_top(p) < hud_rows(t) ? table_top(p) : hud_rows(t);
         copy_screen(t, 0, 0, 320, top, 0, 0);
-        for (int y = top; y < p->hud_h; y++) memset(o + (size_t)y * t->w, 0, (size_t)t->w * sizeof(uint32_t));
+        for (int y = top; y < hud_rows(t); y++) memset(o + (size_t)y * t->w, 0, (size_t)t->w * sizeof(uint32_t));
     }
     if (p->tx1 < 320 && !alone) {
         int top = table_top(p);
-        copy_screen(t, p->tx1, top, 320 - p->tx1, 224 - top, p->tx1, p->hud_h);
-        for (int y = p->hud_h + 224 - top; y < t->h; y++)
+        copy_screen(t, p->tx1, top, 320 - p->tx1, 224 - top, p->tx1, hud_rows(t));
+        for (int y = hud_rows(t) + 224 - top; y < t->h; y++)
             for (int x = p->tx1; x < 320; x++) o[(size_t)y * t->w + x] = 0;
     }
     if (p->tx0 > 0) {
         int top = table_top(p);
-        copy_screen(t, 0, top, p->tx0, 224 - top, 0, p->hud_h);
+        copy_screen(t, 0, top, p->tx0, 224 - top, 0, hud_rows(t));
     }
     if (p->streamed && rec && sweep_due(t)) sweep(t);
 }
@@ -703,13 +740,13 @@ void mdt_layout_size(const MdTall *t, int *w, int *h)
     *w = *h = 0;
     if (!t->p) return;
     *w = t->wide && t->p->tx1 < 320 ? t->p->tx1 : 320;
-    *h = t->p->hud_h + t->wy1 - t->wy0;
+    *h = hud_rows(t) + t->wy1 - t->wy0;
 }
 
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right)
 {
     if (!t->p || !t->table) return false;
-    *y0 = t->p->hud_h;
+    *y0 = hud_rows(t);
     *y1 = t->h;
     *left = t->p->tx0 == 0;
     *right = t->p->tx1 == 320;                         /* Devil Crash: its panel on the right */
@@ -722,8 +759,8 @@ bool mdt_live_rect(const MdTall *t, int *x0, int *y0, int *x1, int *y1, int *tab
     const MdtProfile *p = t->p;
     *x0 = 0;
     *x1 = t->w;
-    *y0 = p->hud_h + t->cam + table_top(p) - t->wy0;
-    *y1 = p->hud_h + t->cam + 224 - t->wy0;
+    *y0 = hud_rows(t) + t->cam + table_top(p) - t->wy0;
+    *y1 = hud_rows(t) + t->cam + 224 - t->wy0;
     *table = t->slot;
     return true;
 }
@@ -732,8 +769,8 @@ int mdt_focus_y(const MdTall *t)
 {
     if (!t->p || !t->table) return -1;
     int top = table_top(t->p);
-    int y = t->p->hud_h + t->cam + (top + 224) / 2 - t->wy0;
-    int h = t->p->hud_h + t->wy1 - t->wy0;
+    int y = hud_rows(t) + t->cam + (top + 224) / 2 - t->wy0;
+    int h = hud_rows(t) + t->wy1 - t->wy0;
     return y < 0 ? 0 : y >= h ? h - 1 : y;
 }
 

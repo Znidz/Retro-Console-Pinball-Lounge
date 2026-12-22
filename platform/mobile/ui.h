@@ -45,15 +45,20 @@ enum {
     UI_ACT_NONE = 0, UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION,
     UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
     UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW,
+    UI_ACT_NEXT_PAD_EDGE,
     UI_ACT_TOGGLE_SIDES, /* SIDES: BLANK, WALLS or FRAME, BLUR (3.0) */
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
     UI_ACT_ADD_FOLDER,   /* the picker's ADD A FOLDER (Ui.can_folder) */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
 };
-#define UI_FLIPPAD_TOP 0.47f          /* the part of the screen above an 8BitDo FlipPad */
+/* an 8BitDo FlipPad on the phone's USB port (3.2): its top edge above the phone's bottom edge, measured on 8BitDo's drawing of
+ * it (70 x 66.5 mm); a little more is kept free, as the pad stands over the glass and is seen from above it (mm) */
+#define UI_FLIPPAD_MM 57.0f
+#define UI_FLIPPAD_MARGIN_MM 2.0f
+#define UI_PAD_ADJ_MAX 6              /* PAD EDGE: -6 to +6 mm, in steps of 2 */
 #define UI_PICK_GAMES 9
 
-#define UI_MENU_ITEMS 16
+#define UI_MENU_ITEMS 17
 #define UI_ABOUT_PAGES 5
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
@@ -125,8 +130,11 @@ typedef struct {
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
     int wcam_row;                   /* FULL WIDTH: the row shown (moves once wcam is a whole row away: no 1-row wobble) */
     int wfocus, wcand, wcand_n;     /* FULL WIDTH: the ball's row followed; a jump is followed once it lasts 2 frames */
-    bool flippad;                   /* CONTROLS: FLIPPAD: an 8BitDo FlipPad covers the screen under UI_FLIPPAD_TOP of its height: the game
+    bool flippad;                   /* CONTROLS: FLIPPAD: an 8BitDo FlipPad covers the bottom of the screen, under ui_pad_top(): the game
                                      * fits above it, MENU and START only (the pad's buttons play) */
+    int pad_adj;                    /* PAD EDGE: the pad's top edge that many mm higher (+) or lower (-) than computed (a case) */
+    float px_mm;                    /* the platform: the screen's pixels a mm (0: not known, a phone of the usual width) */
+    float bezel_mm;                 /* the platform: from the screen's bottom to the phone's (0: not known) */
     /* set by the platform: the entries of the menu it has not (bit i: entry i; the desktop versions:
      * no MOTION TILT), the first page ABOUT in its words (NULL: the phone's) */
     uint32_t menu_hide;
@@ -162,7 +170,7 @@ int  ui_take_action(Ui *ui);
 /* the entries of the menu, by their UI_ACT_* (the platform's menus) */
 /* the menu's entries, in its order (3.0: the game's actions, then the settings, then ABOUT and QUIT) */
 enum { UI_ENTRY_RESUME = 0, UI_ENTRY_RESTART, UI_ENTRY_GAME, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD,
-       UI_ENTRY_VIEW, UI_ENTRY_SIDES, UI_ENTRY_CONTROLS, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
+       UI_ENTRY_VIEW, UI_ENTRY_SIDES, UI_ENTRY_CONTROLS, UI_ENTRY_PAD_EDGE /* with FLIPPAD only */, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
        UI_ENTRY_FILTER, UI_ENTRY_COLORS,
        UI_ENTRY_ABOUT, UI_ENTRY_QUIT };
 void ui_open_menu(Ui *ui, bool open);
@@ -174,6 +182,7 @@ void ui_nd_state(const Ui *ui, NdState *st);
 void ui_nd_prepare(Ui *ui, int frame_w, int frame_h, int scene, bool tee);   /* lays the screen out for this image */
 void ui_set_insets(Ui *ui, int top, int bottom, int left, int right, int corner);
 UiRect ui_menu_item(const Ui *ui, int i);
+int ui_pad_top(const Ui *ui);                            /* FLIPPAD: the screen's rows above the pad */
 bool ui_has_sides(const Ui *ui);                        /* room beside the picture: SIDES applies */                 /* menu entry i (0..UI_MENU_ITEMS-1) */
 
 /* the game buttons of a tilt (ND_DIR_LEFT, _UP, _RIGHT) on a table: the pad of the table and the motion tilt */

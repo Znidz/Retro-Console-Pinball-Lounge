@@ -788,19 +788,6 @@ int main(int argc, char **argv)
                    app_prof[0] / (n ? n : 1), app_prof[1] / (n ? n : 1), app_prof[2] / (n ? n : 1));
 #endif
         }
-        else if (sscanf(a, "popups:%d", &n) == 1) {
-            /* popups:N: the bot plays N frames; how often a fixed display pops up (pb_popup) */
-            int shown = 0, starts = 0; bool was = false;
-            for (int k = 0; k < n; k++) {
-                if (k % 6 == 0) { app_touch(&app, UI_CANCEL, 0, 0, 0); if (rand() % 100 < 45) flip_touch(1, ND_LFLIP); if (rand() % 100 < 45) flip_touch(2, ND_RFLIP); }
-                frame();
-                const uint32_t *pp; int ps, x, y, w, h; float in;
-                bool on = app.pb && pb_popup(app.pb, &pp, &ps, &x, &y, &w, &h, &in);
-                shown += on; starts += on && !was; was = on;
-            }
-            app_touch(&app, UI_CANCEL, 0, 0, 0);
-            printf("popups: shown in %d of %d frames, %d times\n", shown, n, starts);
-        }
         else if (!strcmp(a, "fit")) {
             /* how the game's picture sits on the screen: its size on screen, the share of the width and of the
              * room above the controls it covers */

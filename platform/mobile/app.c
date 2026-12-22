@@ -132,6 +132,9 @@ static void settings_load(MobileApp *a)
     { const char *sd = strstr(buf, "sides="); if (sd && sd[6] >= '0' && sd[6] < '0' + ND_SIDES_N) a->ui.sides = sd[6] - '0'; }   /* 3.0 */
     if (strstr(buf, "controls=1")) a->ui.hide_controls = true;
     if (strstr(buf, "controls=2")) a->ui.flippad = true;
+    { const char *pe = strstr(buf, "padedge=");                 /* 3.2 */
+      int v = pe ? atoi(pe + 8) : 0;
+      if (v >= -UI_PAD_ADJ_MAX && v <= UI_PAD_ADJ_MAX && v % 2 == 0) a->ui.pad_adj = v; }
     const char *f = strstr(buf, "filter=");
     if (f && f[7] >= '0' && f[7] < '0' + UI_FILTERS) a->ui.filter = f[7] - '0';
     f = strstr(buf, "colors=");
@@ -145,19 +148,19 @@ static void settings_load(MobileApp *a)
     /* 3.0: Psycho Pinball starts in FULL WIDTH, once also where VIEW was set for it before (the player asked for it) */
     bool d4 = strstr(buf, "defaults=4") != NULL, d3 = d4 || strstr(buf, "defaults=3") != NULL;
     if (!d3) set &= ~(1u << APP_GAME_PSYCHO);
-    if (!d4) set &= ~(1u << APP_GAME_DEVIL);           /* 3.0: Devil Crash back in FULL WIDTH (its panel pops up there) */
+    if (!d4) set &= ~(1u << APP_GAME_DEVIL);           /* 3.0: Devil Crash back in FULL WIDTH (its panel in a row there) */
     a->wide_set = set;
     a->wide = (wide & set) | (APP_WIDE_DEFAULT & ~set);  /* the games not chosen: the default */
 }
 
 static void settings_save(MobileApp *a)
 {
-    char p[600], buf[256];
+    char p[600], buf[320];
     path_of(a, "settings.txt", p, sizeof p);
-    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=4\nsides=%d\n",
+    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=4\nsides=%d\npadedge=%d\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
                      a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
-                     (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides);
+                     (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides, a->ui.pad_adj);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
         write_later(a, 1, p, buf, (size_t)n);
@@ -1238,6 +1241,11 @@ void app_update(MobileApp *a, double now)
         else a->ui.hide_controls = true;
         a->ui.wcam = -1;
         if (a->pb) pb_set_full_width(a->pb, a->ui.full_width || a->ui.flippad);
+        settings_save(a);
+        break;
+    case UI_ACT_NEXT_PAD_EDGE:                         /* AUTO, +2 .. +6 MM, -6 .. -2 MM, AUTO */
+        a->ui.pad_adj = a->ui.pad_adj >= UI_PAD_ADJ_MAX ? -UI_PAD_ADJ_MAX : a->ui.pad_adj + 2;
+        a->ui.wcam = -1;
         settings_save(a);
         break;
     case UI_ACT_NEXT_GAME:

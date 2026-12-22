@@ -35,7 +35,7 @@ void screen_reset(NdScreen *s, int table)
 /* FULL WIDTH: the rows of a picture w wide shown at the screen's width. FLIPPAD (3.0): in the part above the pad, always */
 static int fw_rows(const Ui *ui, int w)
 {
-    if (ui->flippad) return nd_full_width_rows(ui->W, (int)(ui->H * UI_FLIPPAD_TOP), ui->inset_t, 0, w, true);
+    if (ui->flippad) return nd_full_width_rows(ui->W, ui_pad_top(ui), ui->inset_t, 0, w, true);
     return nd_full_width_rows(ui->W, ui->H, ui->inset_t, ui->inset_b, w, ui->hide_controls && ui->tee);
 }
 
@@ -111,20 +111,6 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     }
     *h = rows;
     *stride = *w;
-    /* a fixed display shown a moment (Devil Crash's panel: its numbers changed), slid in at the right under the
-     * fixed rows above (3.0) */
-    const uint32_t *pp;
-    int ps, px0, py0, pw, ph;
-    float in;
-    if (pb_popup(pb, &pp, &ps, &px0, &py0, &pw, &ph, &in) && in > 0) {
-        int sx = *w - (int)lroundf(pw * in), top = y0 + 2;
-        for (int y = 0; y < ph && top + y < rows; y++) {
-            uint32_t *o = view + (size_t)(top + y) * *w;
-            const uint32_t *s = pp + (size_t)(py0 + y) * ps + px0;
-            for (int x = 0; x < pw; x++) if (sx + x >= 0 && sx + x < *w) o[sx + x] = s[x];
-            if (sx - 1 >= 0) o[sx - 1] = 0;                  /* a dark edge on its left */
-        }
-    }
     return view;
 }
 

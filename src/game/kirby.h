@@ -20,7 +20,12 @@
  * put back as it was (nothing of that is seen or heard). The flippers move on every floor (all floors' flippers are
  * the same buttons): those out of the view are drawn from their tiles, as the pair in the view is (draw_flippers). The
  * other objects out of the view stay as last seen there, each whole (3.3), but the ball and what shows for a moment (the
- * points won).
+ * points won); that is now for a floor not visited yet:
+ *
+ * 3.4: the floors out of the view go on. The game only moves the enemies and the lights of the view, so each other floor has
+ * a machine of its own ("echo"): the game's state as the ball was last there, run a frame for each of the game's with the same
+ * flipper buttons, its ball put back where it was each time. Only its background and its sprites are used:
+ * nothing it does (points, sounds) reaches the game played. An echo that leaves its floor stops; the floor is still then.
  */
 #ifndef KIRBY_H
 #define KIRBY_H
@@ -52,6 +57,9 @@ typedef struct {
 #define KB_MAX_OBJ 96
 typedef struct { int16_t x, wy; uint8_t h; uint32_t px[16][8]; } KbObj;
 
+/* 3.4: a floor out of the view, going on by itself */
+typedef struct { GBC *g; bool live; int off, behind, seek, still, wait; uint32_t frames; uint8_t ball[16], ball_w[16], place[16], place_w[16]; bool has_place; } KbEcho;
+
 typedef struct Kirby {
     GBC *g;
     const KbProfile *p;
@@ -67,6 +75,11 @@ typedef struct Kirby {
     uint8_t oam[0xA0];                /* the sprites of the frame before, and for how many frames each has been there */
     uint8_t age[40];
     uint8_t look[2], look_attr[2];    /* the flippers, left and right: 0 at rest, 1, 2 up; their palette */
+    GBCState *kept;                   /* the game a moment ago, at a whole floor's stop (echoes_run) */
+    int kept_age, kept_floor;
+    KbEcho echo[4];                   /* by floor (world rows 144 x floor) */
+    uint32_t corner[8][24];           /* the balls left, as the view's corner has them (Kirby) */
+    bool corner_ok;
     int oam_vt;                       /* the view's top then */
     bool refresh;                     /* the floors kept are shown: taken again once the table is played */
     bool clean[KB_PLAY_MAX];          /* the row was drawn under the top of the view (not under the ball count) */
@@ -81,6 +94,7 @@ typedef struct Kirby {
     uint32_t *tmp_fb;                 /* and the screen's picture (it is not in the state) */
 } Kirby;
 
+void kirby_free(Kirby *k);
 void kirby_init(Kirby *k, GBC *g);
 void kirby_reset(Kirby *k);                    /* the state changed (a snapshot loaded): the table is looked at again */
 void kirby_run_frame(Kirby *k);                /* gbc_run_frame and what the frame showed */

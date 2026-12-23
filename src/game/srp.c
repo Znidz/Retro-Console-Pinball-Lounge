@@ -216,7 +216,7 @@ void srp_init_plain(Srp *srp, GBC *g)
 void srp_free(Srp *srp)
 {
     if (!srp) return;
-    if (srp->kirby) { free(srp->kirby->tmp); free(srp->kirby->tmp_fb); }
+    if (srp->kirby) kirby_free(srp->kirby);
     free(srp->kirby);
     srp->kirby = NULL;
     free(srp->mer);

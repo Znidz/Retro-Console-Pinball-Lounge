@@ -82,7 +82,7 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     /* the ball's row followed (3.0): a jump of more than 32 rows for one frame only (a picture between two screens) is
      * not; one that lasts is, a frame later */
     int f = ui->focus_y;
-    if (ui->wcam < 0) { ui->wfocus = f; ui->wcand_n = 0; }
+    if (ui->wcam < 0) { ui->wfocus = f; ui->wcand_n = 0; ui->wvel = 0; }
     else if (f >= 0) {
         if (ui->wfocus < 0 || abs(f - ui->wfocus) <= 32) { ui->wfocus = f; ui->wcand_n = 0; }
         else if (ui->wcand_n > 0 && abs(f - ui->wcand) <= 32) { ui->wfocus = f; ui->wcand_n = 0; }
@@ -92,7 +92,15 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     if (target < 0) target = 0;
     if (target > maxc) target = (float)maxc;
     if (ui->wcam < 0) { ui->wcam = target; ui->wcam_row = (int)lroundf(target); }
-    else if (fabsf(target - ui->wcam) > 4.0f) ui->wcam += (target - ui->wcam) * 0.18f;   /* small moves: the view stays */
+    else {
+        /* small moves: the view stays; else it glides there, setting off gently (3.4: a camera that goes from stop to stop
+         * leapt a dozen rows on the first frame) */
+        float step = fabsf(target - ui->wcam) > 4.0f ? (target - ui->wcam) * 0.18f : 0;
+        if (step > 0 && step > ui->wvel + 1.0f) step = (ui->wvel > 0 ? ui->wvel : 0) + 1.0f;
+        if (step < 0 && step < ui->wvel - 1.0f) step = (ui->wvel < 0 ? ui->wvel : 0) - 1.0f;
+        ui->wvel = step;
+        ui->wcam += step;
+    }
     /* the row shown moves once the camera is a whole row away from it: never one row down and back */
     if (fabsf(ui->wcam - (float)ui->wcam_row) >= 1.0f) ui->wcam_row = (int)lroundf(ui->wcam);
     int cam = ui->wcam_row;

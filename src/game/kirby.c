@@ -42,6 +42,12 @@ const KbProfile *kb_profile(const uint8_t *rom, size_t size)
     return NULL;
 }
 
+static void echoes_end(Kirby *k)
+{
+    k->kept_age = k->kept_floor = -1;
+    for (int i = 0; i < 4; i++) { KbEcho *e = &k->echo[i]; e->live = e->has_place = false; e->seek = e->wait = 0; }
+}
+
 void kirby_init(Kirby *k, GBC *g)
 {
     memset(k, 0, sizeof *k);
@@ -50,6 +56,19 @@ void kirby_init(Kirby *k, GBC *g)
     if (!k->p) k->p = &PROFILES[KB_KIRBY];
     k->h = k->p->play + KB_BAR;
     k->id = k->canvas_scr = -1;
+    echoes_end(k);
+}
+
+void kirby_free(Kirby *k)
+{
+    free(k->tmp);
+    free(k->tmp_fb);
+    free(k->kept);
+    k->kept = NULL;
+    for (int i = 0; i < 4; i++) free(k->echo[i].g);
+    k->tmp = NULL;
+    k->tmp_fb = NULL;
+    memset(k->echo, 0, sizeof k->echo);
 }
 
 /* the screen shows the table (a stop or between two) */
@@ -78,6 +97,8 @@ void kirby_reset(Kirby *k)
     k->id = -1;
     k->on = 8;                                          /* no wait: the screen may stay on */
     k->nobj = 0;
+    k->corner_ok = false;
+    echoes_end(k);
     memset(k->age, 0, sizeof k->age);
     k->refresh = false;
     k->table = false;
@@ -189,9 +210,8 @@ static void age_objects(Kirby *k, int vt)
 #define KB_CORNER_W 24                                  /* the balls left (see capture) */
 #define KB_CORNER_H 8
 
-static void capture(Kirby *k, int vt)
+static void capture(Kirby *k, GBC *g, int vt)       /* g: the game, or an echo */
 {
-    GBC *g = k->g;
     uint8_t lcdc = g->s.io[0x40];
     g->s.io[0x40] = (uint8_t)(lcdc & ~0x22);           /* no sprites, no window */
     /* The game writes the balls left into the background, in the top left corner of the view: kept there, it would be
@@ -211,6 +231,135 @@ static void capture(Kirby *k, int vt)
     g->s.io[0x40] = lcdc;
     int stop = (vt + 36) / 72;
     if (stop >= 0 && stop < 8) k->have[stop] = true;
+}
+
+/* ---- 3.4: the floors out of the view go on (kirby.h) ---- */
+
+#define W_BALL    0x047A         /* Kirby's ball in work RAM, 16 bytes; $FF8A..: the copy the game works on */
+
+/* the ball of an echo as it was when the echo started (in the open, still: in a wall the game throws it out) */
+static void pin_ball(const Kirby *k, KbEcho *e)
+{
+    memcpy(&e->g->s.hram[0x0A], e->ball, 16);
+    if (k->p->wram_ball) memcpy(&e->g->s.wram[W_BALL], e->ball_w, 16);
+    e->g->s.hram[H_BALL_VY] = e->g->s.hram[H_BALL_VY + 1] = 0;
+    if (k->p->wram_ball) e->g->s.wram[W_BALL_VY] = e->g->s.wram[W_BALL_VY + 1] = 0;
+}
+
+/* the floor's echo from the game as it was at that floor's stop */
+static void echo_start(Kirby *k, int floor, const GBCState *from)
+{
+    KbEcho *e = &k->echo[floor];
+    if (!e->g) {
+        e->g = (GBC *)malloc(sizeof(GBC));
+        if (!e->g) return;
+        if (gbc_init(e->g, k->g->rom, k->g->rom_size, 44100) != 0) { free(e->g); e->g = NULL; return; }
+    }
+    e->g->s = *from;
+    memcpy(e->ball, &from->hram[0x0A], sizeof e->ball);
+    memcpy(e->ball_w, &from->wram[W_BALL], sizeof e->ball_w);
+    e->live = true;
+    e->seek = 0;
+    e->off = 0;
+    e->frames = 0;
+    e->behind = 0;
+}
+
+/* one frame of an echo; it ends if it leaves its floor */
+static void echo_frame(Kirby *k, int f)
+{
+    KbEcho *e = &k->echo[f];
+    GBC *g = e->g;
+    pin_ball(k, e);
+    gbc_set_buttons(g, k->g->s.buttons & (GBC_LEFT | GBC_A));
+    gbc_run_frame(g);
+    e->frames++;
+    g->s.apu.ring_r = g->s.apu.ring_w;                     /* its sound: not heard */
+    if (!(g->s.io[0x40] & 0x80)) { if (++e->off > 8) e->live = false; return; }
+    e->off = 0;
+    int id = k->p->id == KB_KIRBY ? g->s.wram[W_SCREEN] : g->s.hram[0x57];
+    if (g->s.hram[k->p->stop_h] != 2 * f || g->s.io[0x42] != (uint8_t)(144 * f) || id != (k->p->id == KB_KIRBY ? k->id : 0)) {
+        KDBG("echo of floor %d ends after %u frames: stop %d scy %d id %d\n", f, e->frames, g->s.hram[k->p->stop_h], g->s.io[0x42], id);
+        e->live = false;
+        e->wait = 30;
+    }
+}
+
+/* a floor without its echo (never visited, or one that ended): a copy of the game as it is now goes there, its ball put
+ * under or over the view until the camera is at the floor's stop, a few frames at a time, not shown until it is there */
+static void echo_seek(Kirby *k, int f)
+{
+    KbEcho *e = &k->echo[f];
+    if (e->seek == 0) {
+        if (k->settle < 30 || e->wait-- > 0) return;
+        echo_start(k, f, &k->g->s);
+        e->live = false;
+        if (!e->g) return;
+        e->seek = 1;
+        e->still = 0;
+    }
+    GBC *g = e->g;
+    for (int n = 0; n < 6; n++) {
+        int stop = g->s.hram[k->p->stop_h];
+        uint8_t y = stop < 2 * f ? 140 : stop > 2 * f ? 2 : 100, vhi = stop > 2 * f ? 0xFF : 0;
+        g->s.hram[H_BALL_Y] = y;
+        g->s.hram[H_BALL_VY] = 0;
+        g->s.hram[H_BALL_VY + 1] = vhi;
+        if (k->p->wram_ball) { g->s.wram[W_BALL_Y] = y; g->s.wram[W_BALL_VY] = 0; g->s.wram[W_BALL_VY + 1] = vhi; }
+        gbc_set_buttons(g, 0);
+        gbc_run_frame(g);
+        g->s.apu.ring_r = g->s.apu.ring_w;
+        int id = k->p->id == KB_KIRBY ? g->s.wram[W_SCREEN] : g->s.hram[0x57];
+        bool lcd = g->s.io[0x40] & 0x80;
+        if (++e->seek > 400 || stop > k->p->stop_hi || (lcd && id != (k->p->id == KB_KIRBY ? k->id : 0))) { e->seek = 0; e->wait = 120; return; }
+        if (lcd && stop == 2 * f && g->s.hram[k->p->stop_h] == stop && g->s.io[0x42] == (uint8_t)(144 * f)) {
+            if (++e->still < 4) continue;
+            if (e->has_place) { memcpy(&g->s.hram[0x0A], e->place, 16); memcpy(&g->s.wram[W_BALL], e->place_w, 16); }
+            memcpy(e->ball, &g->s.hram[0x0A], sizeof e->ball);
+            memcpy(e->ball_w, &g->s.wram[W_BALL], sizeof e->ball_w);
+            e->seek = 0;
+            e->live = true;
+            KDBG("echo of floor %d there\n", f);
+            return;
+        }
+        e->still = 0;
+    }
+}
+
+/* the game at a whole floor's stop is kept from time to time; the floor's echo starts from what was kept ECHO_BACK frames
+ * before at least (as the ball leaves, the game has already begun to move the view), and catches up when it is first shown */
+#define ECHO_BACK 12
+static int e_y(const GBCState *st) { return st->hram[H_BALL_Y]; }
+
+static void echoes_run(Kirby *k, int vt)
+{
+    int stop = (vt + 36) / 72, here = !(stop & 1) && vt == 72 * stop ? stop / 2 : -1;
+    if (here < 0 || k->settle < 8 || here != k->kept_floor) k->kept_age = -1;
+    if (here >= 0 && k->settle >= 8) {
+        if (!k->kept) k->kept = (GBCState *)malloc(sizeof(GBCState));
+        k->kept_floor = here;
+        if (k->kept && ++k->kept_age >= ECHO_BACK) {
+            echo_start(k, here, k->kept);
+            k->echo[here].behind = k->kept_age;
+            /* where a ball has been in the open on this floor: the place of the next echo that goes there by itself */
+            if (e_y(k->kept) >= 40 && e_y(k->kept) <= 104) {
+                memcpy(k->echo[here].place, k->echo[here].ball, 16);
+                memcpy(k->echo[here].place_w, k->echo[here].ball_w, 16);
+                k->echo[here].has_place = true;
+            }
+            k->kept_age = 0;
+        } else if (k->echo[here].live) k->echo[here].behind++;
+        if (k->kept && k->kept_age == 0) *k->kept = k->g->s;
+    }
+    for (int f = 0; f < 4; f++) {
+        KbEcho *e = &k->echo[f];
+        if (f == here) { e->seek = 0; continue; }
+        if (!e->live) { if (72 * 2 * f >= 72 * k->p->stop_lo) echo_seek(k, f); continue; }
+        for (int n = e->behind > 60 ? 60 : e->behind; n > 0 && e->live; n--) echo_frame(k, f);
+        e->behind = 0;
+        if (e->live) echo_frame(k, f);
+        if (e->live && !e->off) capture(k, e->g, f * 144);
+    }
 }
 
 /* The ride: on a copy of the game, the ball held at the bottom floor, then pushed up through every stop; each one
@@ -244,8 +393,9 @@ static void ride(Kirby *k)
         still = vt >= 0 && vt == prev ? still + 1 : 0;
         prev = vt;
         if (still >= 2 && g->s.hram[p->stop_h] == (vt + 36) / 72 && !k->have[(vt + 36) / 72]) {
-            capture(k, vt);
+            capture(k, g, vt);
             keep_objects(k, vt, 0);
+            if (!(((vt + 36) / 72) & 1) && !k->echo[vt / 144].live) echo_start(k, vt / 144, &g->s);
             if (!k->table && view_rows(vt) == 136) for (int y = 0; y < KB_BAR; y++) memcpy(k->bar[y], g->fb[136 + y], sizeof k->bar[y]);
             if (phase == 0 && g->s.hram[p->stop_h] == p->stop_hi) phase = 1;
         }
@@ -281,7 +431,7 @@ void kirby_run_frame(Kirby *k)
          * after it): flippers and enemies in the wrong places for a frame (up to 3.2). Not shown */
         return;
     }
-    if (k->on > 1000) k->on = 1000;
+    if (k->on > 100000) k->on = 1000;
     bool tab = on_table(k);
     if (!tab && (k->table || k->settle)) leave_table(k);   /* another screen */
     int stop = g->s.hram[k->p->stop_h];                 /* Gator's bonus stages: stops 7 to 15 (8: the first) */
@@ -299,6 +449,8 @@ void kirby_run_frame(Kirby *k)
             memset(k->have, 0, sizeof k->have);
             memset(k->clean, 0, sizeof k->clean);
             k->nobj = 0;
+            k->corner_ok = false;
+            echoes_end(k);
         }
     }
     k->canvas_scr = id;
@@ -318,8 +470,9 @@ void kirby_run_frame(Kirby *k)
         else k->retry = 30;
         KDBG("kirby ride %d: table %d stops %d%d%d%d%d%d%d\n", k->rides, id, k->have[0], k->have[1], k->have[2], k->have[3], k->have[4], k->have[5], k->have[6]);
     }
-    capture(k, vt);
+    capture(k, g, vt);
     keep_objects(k, vt, OBJ_AGE);
+    echoes_run(k, vt);
 }
 
 /* pixels of a sprite at x, y of the picture, but in its rows live0 to live1 (the view: the game's own picture) */
@@ -362,6 +515,21 @@ static void draw_flippers(Kirby *k, uint32_t *dst, int stride, int live0, int li
     }
 }
 
+/* a machine's sprites (its view's top at row top of the picture), but in the rows live0 to live1; its flippers left out
+ * (draw_flippers), and an echo's ball */
+static void draw_objects(const GBC *g, const Kirby *k, uint32_t *dst, int stride, int top, int live0, int live1, bool echo)
+{
+    const uint8_t *oam = g->s.page[0].oam;
+    if (!(g->s.io[0x40] & 0x02)) return;
+    for (int i = 39; i >= 0; i--) {
+        const uint8_t *o = &oam[i * 4];
+        if (!o[0] || o[0] >= 160 || !o[1] || o[1] >= 168 || is_flipper(o) || (echo && passing(k->p, o[2]))) continue;
+        uint32_t px[16][8];
+        int h = sprite_pixels(g, o[2], o[3], px);
+        draw_pixels(dst, stride, k->p->play, o[1] - 8, top + o[0] - 16, h, px, live0, live1);
+    }
+}
+
 void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
 {
     GBC *g = k->g;
@@ -389,18 +557,20 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
     }
     if (rows == 136) for (int r = 0; r < KB_BAR; r++) memcpy(k->bar[r], g->fb[136 + r], sizeof k->bar[r]);
     for (int r = 0; r < KB_BAR; r++) memcpy(&dst[(size_t)(p->play + r) * stride], k->bar[r], sizeof k->bar[r]);
-    for (int i = 0; i < k->nobj; i++)                    /* the objects of the other floors, as last seen there */
-        if (k->obj[i].wy + k->obj[i].h <= vt || k->obj[i].wy >= vt + rows)
-            draw_pixels(dst, stride, p->play, k->obj[i].x, k->obj[i].wy - p->top, k->obj[i].h, k->obj[i].px, live0, live1);
-    draw_flippers(k, dst, stride, live0, live1);
-    /* the sprites now: the part the edge of the view cuts off */
-    const uint8_t *oam = g->s.page[0].oam;
-    if (!(g->s.io[0x40] & 0x02)) return;
-    for (int i = 39; i >= 0; i--) {
-        const uint8_t *o = &oam[i * 4];
-        if (!o[0] || o[0] >= 160 || !o[1] || o[1] >= 168 || is_flipper(o)) continue;
-        uint32_t px[16][8];
-        int h16 = sprite_pixels(g, o[2], o[3], px);
-        draw_pixels(dst, stride, p->play, o[1] - 8, live0 + o[0] - 16, h16, px, live0, live1);
+    if (rows == 136) {                                   /* the balls left: always at the table's top (3.4: they followed the view) */
+        k->corner_ok = p->id == KB_KIRBY;
+        for (int r = 0; r < KB_CORNER_H; r++) memcpy(k->corner[r], g->fb[r], sizeof k->corner[r]);
     }
+    if (k->corner_ok) {
+        for (int r = 0; r < KB_CORNER_H && live0 > 0; r++)
+            for (int x = 0; x < KB_CORNER_W; x++) dst[(size_t)(live0 + r) * stride + x] = g->fb[r][KB_W - 1 - x];
+        for (int r = 0; r < KB_CORNER_H; r++) memcpy(&dst[(size_t)r * stride], k->corner[r], sizeof k->corner[r]);
+    }
+    for (int i = 0; i < k->nobj; i++)                    /* the objects of the other floors, as last seen there */
+        if ((k->obj[i].wy + k->obj[i].h <= vt || k->obj[i].wy >= vt + rows) && !k->echo[k->obj[i].wy / 144 & 3].live)
+            draw_pixels(dst, stride, p->play, k->obj[i].x, k->obj[i].wy - p->top, k->obj[i].h, k->obj[i].px, live0, live1);
+    for (int f = 0; f < 4; f++)                          /* those of the floors that go on, as they are now */
+        if (k->echo[f].live && f * 144 != vt) draw_objects(k->echo[f].g, k, dst, stride, f * 144 - p->top, live0, live1, true);
+    draw_flippers(k, dst, stride, live0, live1);
+    draw_objects(g, k, dst, stride, live0, live0, live1, false);   /* the sprites now: the part the edge of the view cuts off */
 }

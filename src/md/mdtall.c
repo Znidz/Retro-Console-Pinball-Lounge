@@ -331,7 +331,13 @@ void mdt_reset(MdTall *t)
 
 static bool on_table(const MdtProfile *p)
 {
-    for (int i = 0; i < p->nsig; i++) if (md_vdp_reg(p->sig_reg[i]) != p->sig_val[i]) return false;
+    for (int i = 0; i < p->nsig; i++) {
+        uint8_t v = md_vdp_reg(p->sig_reg[i]);
+        /* Devil Crash counts the bonus of a lost ball in more lines of its window, over the table (3.4: it was taken for
+         * another screen, the table gone for four seconds) */
+        if (p->id == MDT_DEVIL && p->sig_reg[i] == 18 && v > p->sig_val[i] && v < 28) continue;
+        if (v != p->sig_val[i]) return false;
+    }
     if (p->ram_addr && md_ram8(p->ram_addr) != p->ram_val) return false;
     return md_vdp_reg(1) & 0x40;                           /* the display on */
 }
@@ -722,6 +728,8 @@ void mdt_frame(MdTall *t)
         copy_screen(t, 0, 0, 320, top, 0, 0);
         for (int y = top; y < hud_rows(t); y++) memset(o + (size_t)y * t->w, 0, (size_t)t->w * sizeof(uint32_t));
     }
+    if (p->id == MDT_DEVIL && md_vdp_reg(18) * 8 > p->rec_top)     /* its bonus count, where the screen has it */
+        copy_screen(t, 0, p->rec_top, p->tx1, md_vdp_reg(18) * 8 - p->rec_top, 0, hud_rows(t) + cam + p->rec_top - t->wy0);
     if (p->tx1 < 320 && !alone) {
         int top = table_top(p);
         copy_screen(t, p->tx1, top, 320 - p->tx1, 224 - top, p->tx1, hud_rows(t));

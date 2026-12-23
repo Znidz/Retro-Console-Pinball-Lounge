@@ -171,7 +171,7 @@ static void nd_update(Ui *ui, int fw, int fh)
     int H = ui->flippad ? ui_pad_top(ui) : ui->H, ib = ui->flippad ? 0 : ui->inset_b;
     int lw = ui->lay_w, lh = ui->lay_h;
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
-        ui->nd.hidden == hidden) return;
+        ui->nd.hidden == hidden && ui->nd.sides == nd_sides_for(ui->sides, ui->walls_ok)) return;   /* sides: 3.4, SIDES showed only later */
     /* 3.0: no small picture beside a zoomed one: the table at the width of the screen, scrolled (FULL WIDTH, screen.c) */
     nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
     ui->nd.sides = nd_sides_for(ui->sides, ui->walls_ok);

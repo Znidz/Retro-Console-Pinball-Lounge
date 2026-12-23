@@ -1464,11 +1464,10 @@ int pb_focus_y(Pinball *pb)
     int w, h, stride;
     pb_frame(pb, &w, &h, &stride);
     if (pb->srp) {
-        if (pb->srp->kirby) {                          /* the ball: its row in the view, the view's world row */
-            Kirby *k = pb->srp->kirby;
-            if (!k->table) return -1;
-            int y = 72 * pb->g.s.hram[k->p->stop_h] + pb->g.s.hram[0x0D] - 8 - k->p->top;
-            return y < 0 ? 0 : y >= k->p->play ? k->p->play - 1 : y;
+        if (pb->srp->kirby) {                          /* the middle of the game's own view (3.4; the ball before: the view
+                                                          went up and down with each bounce). It rests at its stops */
+            const Kirby *k = pb->srp->kirby;
+            return k->table ? k->vt + 72 - k->p->top : -1;
         }
         if (pb->srp->mer) return mer_focus_y(pb->srp->mer);
         if (pb->srp->plain || !pb->srp->table) return -1;

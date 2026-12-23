@@ -128,6 +128,7 @@ typedef struct {
     int sides;                      /* SIDES: ND_SIDES_* beside a picture narrower than the screen (chosen) */
     bool walls_ok;                  /* this game's walls tile (Kirby, Gator): WALLS for it, else FRAME (app.c) */
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
+    float wvel;                     /* FULL WIDTH: how far the view moved in the last frame */
     int wcam_row;                   /* FULL WIDTH: the row shown (moves once wcam is a whole row away: no 1-row wobble) */
     int wfocus, wcand, wcand_n;     /* FULL WIDTH: the ball's row followed; a jump is followed once it lasts 2 frames */
     bool flippad;                   /* CONTROLS: FLIPPAD: an 8BitDo FlipPad covers the bottom of the screen, under ui_pad_top(): the game

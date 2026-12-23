@@ -27,6 +27,9 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 - Hooks: `$2332` is the visibility test (made to accept the whole table), `$2226` the sprite writer (its sprites are taken in table coordinates).
 - The game's sprite list reaches the screen one frame late. Lines drawn with scroll changes in mid-screen (the slot) are copied from the real screen.
 - It loads graphics by HDMA, which Pokémon Pinball never does.
+- Some scenes write sprites with `$2226` but **without** `$2332` (the finishing move of a battle, the slot's symbols, the time left): they stay in the game's own list, and are drawn at the screen's place on the table. The time (tiles `$22` to `$36` at 128, 10 of the screen) and the enemy's bar under it are drawn in the status bar instead, or they would run about with the camera.
+- Enemy's strength in a battle: `$C6C3` (set it to 1 to see the end of one). In a battle the screen shakes up to 8 rows past the table's ends.
+- Between two screens the map and the tiles are changed one after the other: the last picture is kept while the table drawn does not look like the console's screen (`srp_compose`).
 
 ## Kirby's Pinball Land, Revenge of the 'Gator (`kirby.c`, two profiles)
 
@@ -35,6 +38,7 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 - `$DE11` (Kirby) is the music asked for last, not the screen: it keeps the number of the screen before.
 - Tables: Kirby's world rows 144 to 567 (three floors), Gator's 0 to 567 (four). At the even stops the last 8 rows of the view are the score bar; at the odd ones they are table.
 - The ball: Kirby `$C47B` x, `$C47D` y, `$C480` speed; both work on `$FF8A` and after. Its tiles: `00`, `02`, and Kirby's `20`, `22`, `28`.
+- The floors are first seen on a *ride*, a copy of the game whose ball is pushed up through every stop. Gator's view does not follow a ball that waits on the plunger: the ride presses A first.
 - **Flippers**: three sprites each, tiles `04 06 08` at rest, `0A 0C 0E`, `10 12 14` up; the right one turned over, 38 columns after the left one. Left column 49, but 41 on Gator's two lower floors. Rows in the floor: 116 116 120, 116 119 119, 116 113 105.
 - The balls left are written into the corner of the background: that corner is taken from another view.
 

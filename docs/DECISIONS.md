@@ -25,6 +25,11 @@ What the app must feel like, and why it is as it is. A change that goes against 
 | A folder of ROMs can be watched | Adding nine games one at a time is tedious |
 | ROMs and patches recognised from their contents | File names are unreliable |
 
+- **Nothing stops because the ball is elsewhere** (the user's wish, for all games): enemies move, lamps flash and flippers answer on the whole table. Kirby and Gator run each floor in a machine of its own (`KbEcho`).
+- **One colour around a cutscene or a menu**, above and below it, and the picture as wide as the screen whatever its size.
+- **The camera rests**: in FULL WIDTH it goes from stop to stop with a glide, it does not follow the ball row by row.
+- **WALLS** continues each row with bricks from the same height of the table, in its colours.
+
 ## Tried and dropped
 
 - **A small overview of the table beside a zoomed one** (FlipPad): distracting. Now the table fills the width and scrolls.

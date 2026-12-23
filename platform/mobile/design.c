@@ -1211,6 +1211,82 @@ static int wall_row(const uint32_t *game, int stride, int gw, int y0, int y1, in
     return y;
 }
 
+/* SIDES: WALLS (3.4). A wall of bricks is one tile, or a few in turn, in several colours: brown on one floor, green on the
+ * next. The shape of a tile (which of its pixels are its darkest) that comes most often beside itself along the edge is the wall's; each
+ * row of tiles goes on outwards with tiles of that shape from the same height of the table, or the nearest that has one, so
+ * in the colours that are there. (Up to 3.3 one row had to have the same tile three times: Gator's had none for floors on
+ * end, and got a brown from far away beside its green.) False: no such shape; the rows as before. */
+#define WALL_COLS 4                                         /* of the picture, that are looked at */
+#define WALL_BANDS (ND_MAX_H / 8 + 2)
+static uint64_t tile_shape(const uint32_t *game, int stride, int x, int y)
+{
+    int lum[64], lo = 9999;
+    for (int i = 0; i < 64; i++) {
+        uint32_t p = game[(size_t)(y + (i >> 3)) * stride + x + (i & 7)];
+        lum[i] = (int)(2 * (p >> 16 & 255) + 5 * (p >> 8 & 255) + (p & 255));
+        if (lum[i] < lo) lo = lum[i];
+    }
+    uint64_t m = 0;
+    int n = 0;
+    for (int i = 0; i < 64; i++) if (lum[i] == lo) { m |= 1ull << i; n++; }
+    return n < 4 || n > 56 ? 0 : m;                         /* 0: plain */
+}
+
+static bool wall_bricks(Canvas *c, const NdLayout *L, const uint32_t *game, int stride, int y0, int y1, int side)
+{
+    static uint64_t shape[WALL_BANDS][WALL_COLS];
+    int phase = 0, bands = 0, best = 0;
+    for (int ph = 0; ph < 8; ph++) {                        /* where the tiles start: the most neighbours alike */
+        int n = 0, bn = (y1 - y0 - ph) / 8;
+        for (int b = 0; b < bn && b < WALL_BANDS; b += 2) {
+            int x = side ? L->gw - 8 : 0;
+            uint64_t m = tile_shape(game, stride, x, y0 + ph + b * 8);
+            n += m && m == tile_shape(game, stride, side ? x - 8 : 8, y0 + ph + b * 8);
+        }
+        if (n > best) { best = n; phase = ph; }
+    }
+    bands = (y1 - y0 - phase) / 8;
+    if (bands > WALL_BANDS) bands = WALL_BANDS;
+    if (bands < 8) return false;
+    for (int b = 0; b < bands; b++)
+        for (int k = 0; k < WALL_COLS; k++) shape[b][k] = tile_shape(game, stride, side ? L->gw - 8 - 8 * k : 8 * k, y0 + phase + b * 8);
+    uint64_t wall = 0;                                      /* the shape most often beside itself (a rail along the edge is not) */
+    int most = 0;
+    for (int b = 0; b < bands; b++)
+        for (int k = 0; k + 1 < WALL_COLS; k++) {
+            if (!shape[b][k] || shape[b][k] != shape[b][k + 1] || shape[b][k] == wall) continue;
+            int n = 0;
+            for (int d = 0; d < bands; d++) for (int e = 0; e + 1 < WALL_COLS; e++) n += shape[d][e] == shape[b][k] && shape[d][e + 1] == shape[b][k];
+            if (n > most) { most = n; wall = shape[b][k]; }
+        }
+    if (most * 8 < bands) return false;
+    int from = side ? L->gx + L->gw : 0, to = side ? c->w : L->gx, tiles = (to - from + 7) / 8;
+    for (int b = -1; b <= bands; b++) {
+        for (int n = 1; n <= tiles; n++) {
+            /* the tiles to choose from: those of the row, or of the nearest rows that have some */
+            int cy[WALL_COLS * 2], ck[WALL_COLS * 2], cn = 0;
+            for (int d = 0; d <= bands + 1 && !cn; d++)
+                for (int s = 0; s < (d ? 2 : 1); s++) {
+                    int t = s ? b + d : b - d;
+                    if (t < 0 || t >= bands) continue;
+                    for (int k = 0; k < WALL_COLS; k++) if (shape[t][k] == wall) { cy[cn] = t; ck[cn++] = k; }
+                }
+            if (!cn) continue;
+            uint32_t h = (uint32_t)(b + 2) * 2654435761u ^ (uint32_t)n * 40503u;
+            int i = (int)((h >> 13) % (uint32_t)cn);
+            int sx = side ? L->gw - 8 - 8 * ck[i] : 8 * ck[i], sy = y0 + phase + cy[i] * 8;
+            int dx = side ? from + (n - 1) * 8 : to - n * 8, dy = L->gy + y0 + phase + b * 8;
+            for (int y = 0; y < 8; y++) {
+                if (dy + y < L->gy + y0 || dy + y >= L->gy + y1 || dy + y < 0 || dy + y >= c->h) continue;
+                for (int x = 0; x < 8; x++)
+                    if (dx + x >= from && dx + x < to && dx + x >= 0 && dx + x < c->w)
+                        c->p[(size_t)(dy + y) * c->w + dx + x] = game[(size_t)(sy + y) * stride + sx + x] & 0xFFFFFFu;
+            }
+        }
+    }
+    return true;
+}
+
 /* SIDES: BLUR (3.0). Beside a picture narrower than the screen, the picture again, enlarged to cover the screen's width
  * (its middle on the picture's), blurred and dimmed: its averages over 4 x 4 pixels, smoothed twice over 5 of them each
  * way, sampled between them. Only the picture's own rows. */
@@ -1489,6 +1565,7 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
         if (ty1 > L->gh) ty1 = L->gh;
         for (int side = 0; side < 2; side++) {
             if (side == 0 ? !el : !er) continue;
+            if (wall_bricks(&c, L, game, game_stride, ty0, ty1, side)) continue;
             int sx = side == 0 ? 0 : L->gw - 8;                 /* the outermost tile of the row */
             for (int y = ty0; y < ty1; y++) {
                 int Y = L->gy + y;

@@ -387,7 +387,9 @@ static void ride(Kirby *k)
             g->s.wram[W_BALL_VY] = 0;
             g->s.wram[W_BALL_VY + 1] = vhi;
         }
-        gbc_set_buttons(g, 0);
+        /* 3.4: a ball waiting on the plunger does not take the view along: launched first (the table was not shown until the
+         * ball was, and never if that took ten seconds) */
+        gbc_set_buttons(g, f < 60 && f % 20 < 10 ? GBC_A : 0);
         gbc_run_frame(g);
         int vt = view_top(k);
         still = vt >= 0 && vt == prev ? still + 1 : 0;
@@ -464,11 +466,11 @@ void kirby_run_frame(Kirby *k)
         for (int s = k->p->stop_lo; s <= k->p->stop_hi; s++) k->have[s] = true;
     }
     if (k->retry > 0) k->retry--;
-    if (!k->table && k->retry == 0 && k->rides < 20) {  /* the floors not seen yet */
+    if (!k->table && k->retry == 0) {  /* the floors not seen yet */
         ride(k);
         k->rides++;
         if (all_floors(k)) k->table = true;
-        else k->retry = 30;
+        else k->retry = k->rides < 20 ? 30 : 180;
         KDBG("kirby ride %d: table %d stops %d%d%d%d%d%d%d\n", k->rides, id, k->have[0], k->have[1], k->have[2], k->have[3], k->have[4], k->have[5], k->have[6]);
     }
     capture(k, g, vt);

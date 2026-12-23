@@ -501,15 +501,18 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
         return;
     }
     srp->held = 0;
-    for (int y = SRP_HUD_H; y < 144 && !fade; y++) {      /* (in a fade the whole table is one step from the screen: a brighter box) */
-        int row = ty + y;
+    /* (in a fade the whole table is one step from the screen: a brighter box). 3.4: every line from the first to the last of
+     * them: the slot's panel sliding in had holes, its lines that differ little */
+    int l0 = 144, l1 = -1, n = tx + 160 <= tw ? 160 : tw - tx;
+    for (int y = SRP_HUD_H; y < 144 && !fade; y++) {
+        int row = ty + y, diff = 0;
         if (row < 0 || row >= th) continue;
-        uint32_t *t = &pic[(size_t)row * SRP_TABLE_W + tx];
-        int n = tx + 160 <= tw ? 160 : tw - tx, diff = 0;
-        if (n <= 0) continue;
+        const uint32_t *t = &pic[(size_t)row * SRP_TABLE_W + tx];
         for (int x = 0; x < n; x++) diff += (t[x] & 0xFFFFFF) != (g->fb[y][x] & 0xFFFFFF);
-        if (diff > SRP_PATCH_PIXELS) memcpy(t, g->fb[y], (size_t)n * sizeof(uint32_t));
+        if (diff > SRP_PATCH_PIXELS) { if (l0 > y) l0 = y; l1 = y; }
     }
+    for (int y = l0; y <= l1; y++)
+        if (ty + y >= 0 && ty + y < th && n > 0) memcpy(&pic[(size_t)(ty + y) * SRP_TABLE_W + tx], g->fb[y], (size_t)n * sizeof(uint32_t));
     int x0 = (tw - 160) / 2;
     for (int y = 0; y < SRP_HUD_H; y++) {
         uint32_t *row = &pic[(size_t)(th + y) * SRP_TABLE_W];

@@ -145,7 +145,8 @@ static bool on_table(const SntProfile *p, const Ppu *u)
     }
     if (p->id == SNT_BATTLE) {                              /* its boards alone are at these rows (and shake a little) */
         int v = u->bgLayer[0].vScroll & 1023;
-        if (!u->bgLayer[0].tilemapHigher || v < 60 || v > 292) return false;
+        if (!u->bgLayer[0].tilemapHigher || u->bgLayer[2].tilemapAdr != 0x5C00 || v < 60 || v > 292) return false;     /* (its opening flies through
+                                                             * them, with another third background) */
     }
     return true;
 }

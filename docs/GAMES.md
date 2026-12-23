@@ -123,6 +123,7 @@ The same engine. Mode 1; maps `$7000` and `$7800`, tiles `$0000` with `$2000` (D
 ### Battle Pinball
 
 - Four stages: Ultraman, Gundam, Loa, Kamen Rider, and their special boards. Maps `$4000`, `$4800`. A board of one screen is at scroll 288; the upper half of the map then holds pieces of its animations. **Gundam's is two screens**, scroll 64 to 288, all of it in the video memory.
+- Its opening uses the boards' maps too, for 14 frames; only the boards have background 3's map at `$5C00`.
 - BONUS, BALL and the score are background 3 over the last 32 lines: put under Gundam's board.
 - **The ball**: y 8.8 at `$420` and its page at `$402`, x 8.8 at `$422`; speeds `$410`, `$412`. Its sprite's corner is 8 left and 12 above. Tile `$42`.
 - Keys: LEFT, A; B held 80 frames and let go is the plunger, and a flipper in play.

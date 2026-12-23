@@ -27,6 +27,7 @@ What the app must feel like, and why it is as it is. A change that goes against 
 
 - **Nothing stops because the ball is elsewhere** (the user's wish, for all games): enemies move, lamps flash and flippers answer on the whole table. Kirby and Gator run each floor in a machine of its own (`KbEcho`), the games of the Mega Drive and the Super Nintendo each part of the table (`mdecho.c`, `sntall.c`). Little Mermaid II's are the same game with its camera elsewhere (`MerEcho`).
 - **One colour around a cutscene or a menu**, above and below it, and the picture as wide as the screen whatever its size.
+- **A screen on a gradient goes on above and below it** (the user's wish, for Battle Pinball's title): its colours continue as they were going, slower and slower (`gradient` in `design.c`), and a beam of light on black runs the whole height (`beam`). Found from the picture, for any game.
 - **The camera rests**: in FULL WIDTH it goes from stop to stop with a glide, it does not follow the ball row by row.
 - **A table wider than the console's screen never scrolls sideways**: the picture is its whole width.
 - **Pinball Dreams and Fantasies are locked**: whole, at the width of the screen, nothing scrolls (the user's wish). They fit, so WHOLE TABLE and FULL WIDTH are the same there.

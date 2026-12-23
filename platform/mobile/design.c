@@ -1003,6 +1003,89 @@ static bool side_colour(const uint32_t *game, int stride, int gw, int gh, bool r
     return true;
 }
 
+/* ---- 3.7: a screen on a gradient (Battle Pinball's title: from deep blue to light and back, a colour a line) goes on above and
+ * below it, instead of one colour, which made an edge */
+
+/* the background of a line: the same at both ends */
+static bool line_ends(const uint32_t *game, int stride, int gw, int y, uint32_t *col)
+{
+    const uint32_t *r = game + (size_t)y * stride;
+    *col = r[0] & 0xFFFFFFu;
+    return ((r[gw - 1] ^ r[0]) & 0xFFFFFFu) == 0;
+}
+
+static int chan(uint32_t c, int k) { return (int)(c >> (16 - 8 * k)) & 255; }
+
+/* it goes from colour to colour by small steps, all the way down its sides; each line's in rows (at least gh of them) */
+static bool gradient(const uint32_t *game, int stride, int gw, int gh, uint32_t *rows)
+{
+    if (gh < 64 || gh > ND_MAX_H) return false;
+    int odd = 0, lo[3] = { 255, 255, 255 }, hi[3] = { 0, 0, 0 }, range = 0;
+    for (int y = 0; y < gh; y++) {
+        uint32_t c;
+        bool ok = line_ends(game, stride, gw, y, &c);
+        for (int k = 0; ok && y && k < 3; k++) ok = abs(chan(c, k) - chan(rows[y - 1], k)) <= 64;
+        if (!ok) {                                          /* something passes there: the line before's */
+            if (!y || ++odd > gh / 12) return false;
+            c = rows[y - 1];
+        }
+        rows[y] = c;
+        for (int k = 0; k < 3; k++) {
+            if (chan(c, k) < lo[k]) lo[k] = chan(c, k);
+            if (chan(c, k) > hi[k]) hi[k] = chan(c, k);
+        }
+    }
+    for (int k = 0; k < 3; k++) if (hi[k] - lo[k] > range) range = hi[k] - lo[k];
+    return range >= 40;
+}
+
+/* the same standing: a beam of light on black, a colour a column, from the top of the picture to its bottom (Battle Pinball's
+ * opening), whatever flies in it. Each column's colour, the one it has most */
+static bool beam(const uint32_t *game, int stride, int gw, int gh, uint32_t *cols)
+{
+    enum { N = 28 };
+    if (gh < 64 || gw < 64 || gw > ND_MAX_W) return false;
+    int lit = 0, weak = 0, x0 = gw, x1 = 0, lo = 255, hi = 0;
+    for (int x = 0; x < gw; x++) {
+        uint32_t v[N];
+        int best = 0, bn = 0;
+        for (int i = 0; i < N; i++) v[i] = game[(size_t)((gh - 1) * i / (N - 1)) * stride + x] & 0xFFFFFFu;
+        for (int i = 0; i < N && bn <= N / 2; i++) {
+            int n = 0;
+            for (int j = 0; j < N; j++) n += v[j] == v[i];
+            if (n > bn) { bn = n; best = i; }
+        }
+        cols[x] = v[best];
+        if (!cols[x]) { if (bn < N) return false; continue; }           /* beside it: nothing but black */
+        lit++;
+        weak += bn < N / 3;
+        if (x < x0) x0 = x;
+        x1 = x + 1;
+        for (int k = 0; k < 3; k++) { if (chan(cols[x], k) < lo) lo = chan(cols[x], k); if (chan(cols[x], k) > hi) hi = chan(cols[x], k); }
+        if (x > x0) for (int k = 0; k < 3; k++) if (abs(chan(cols[x], k) - chan(cols[x - 1], k)) > 40) { weak++; break; }
+    }
+    return lit >= gw / 4 && lit == x1 - x0 && x0 > 0 && x1 < gw && weak * 8 <= lit && hi - lo >= 40;
+}
+
+/* the colour d lines past the end of the picture: as it was going there, slower and slower */
+static uint32_t gradient_on(const uint32_t *rows, int gh, bool top, int d)
+{
+    enum { N = 32 };
+    const float slow = 90;
+    float x = slow * (1 - expf(-(float)d / slow));
+    uint32_t c = 0;
+    for (int k = 0; k < 3; k++) {
+        int a = 0, b = 0;                                   /* the last 8 lines, and 8 others before them */
+        for (int i = 0; i < 8; i++) {
+            a += chan(rows[top ? i : gh - 1 - i], k);
+            b += chan(rows[top ? N - 1 - i : gh - N + i], k);
+        }
+        float v = chan(rows[top ? 0 : gh - 1], k) + (a - b) / 8.0f / (N - 8) * x;
+        c = c << 8 | (uint32_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5f);
+    }
+    return c;
+}
+
 /* ------------------------------------------------------------------ the controls */
 
 static void draw_pill(Canvas *c, const NdRect *r, float press, const char *label)
@@ -1503,6 +1586,7 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
     const PbView *v = pb ? pb_view(pb) : NULL;
     int y0 = L->gy + L->gh;
     uint32_t fill = C_BLACK;
+    bool graded = false;                                    /* a gradient around it, its sides too */
     if (L->scene == ND_SCENE_RED) panel_red(&c, L, v ? v->table : PB_TABLE_RED);
     else if (L->scene == ND_SCENE_BLUE) panel_blue(&c, L, v ? v->table : PB_TABLE_BLUE);
     else if (L->scene == ND_SCENE_STAGE && v && ext_stage(&c, L, pb, v->stage)) {
@@ -1520,10 +1604,24 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
         /* 3.4: one colour all around a cutscene or a menu (the user's wish: not violet above and black under it): the top's,
          * else the bottom's */
         if (off) above = below = fill = above != C_BLACK ? above : below;
+        uint32_t rows[ND_MAX_H > ND_MAX_W ? ND_MAX_H : ND_MAX_W];
+        if (off && game && gradient(game, game_stride, L->gw, L->gh, rows)) {
+            for (int y = 0; y < c.h; y++) {
+                uint32_t col = y < L->gy ? gradient_on(rows, L->gh, true, L->gy - y) : y < y0 ? rows[y - L->gy] : gradient_on(rows, L->gh, false, y - y0 + 1);
+                for (int x = 0; x < c.w; x++) put_raw(&c, x, y, col);
+            }
+            graded = true;
+        } else if (off && game && beam(game, game_stride, L->gw, L->gh, rows)) {
+            for (int y = 0; y < c.h; y++)
+                for (int x = 0; (y < L->gy || y >= y0) && x < L->gw; x++)
+                    if (L->gx + x >= 0 && L->gx + x < c.w) put_raw(&c, L->gx + x, y, rows[x]);
+            graded = true;
+        } else {
         int xa = all ? 0 : L->gx, xb = all ? c.w : L->gx + L->gw;
         for (int y = 0; y < c.h; y++) {
             if (y == L->gy) { y = y0 - 1; continue; }
             for (int x = xa; x < xb; x++) put_raw(&c, x, y, y < L->gy ? above : below);
+        }
         }
     }
 
@@ -1540,7 +1638,7 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
 
     /* SIDES (3.0), beside a picture narrower than the screen (not in the split layout: its zoomed view is on the left):
      * BLUR, FRAME, BLANK (black); WALLS below */
-    if (game && L->gw >= 32 && L->gw < c.w - 2) {
+    if (game && !graded && L->gw >= 32 && L->gw < c.w - 2) {
         /* off a table, a screen of one colour at its sides (a high score list on white): that colour, all the way up
          * and down, as above and below it (a blur of its rows alone would be a band) */
         int e0, e1;

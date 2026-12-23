@@ -286,7 +286,7 @@ static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sha
     "Left Field Productions, Nintendo."
 #define RIGHTS_MD \
     "Psycho Pinball: Copyright 1994 Codemasters Software Co. Ltd. " \
-    "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge: Copyright 1993 Tengen, Inc. Mega Drive " \
+    "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge: Copyright 1993 Tengen, Inc. Crue Ball: Copyright 1992 NuFX, Electronic Arts. Mega Drive " \
     "and Genesis are trademarks of Sega. The Mega Drive is Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, " \
     "2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team (its licence: not for sale)."
 
@@ -609,7 +609,7 @@ static void recompute(Ui *ui)
 /* short enough for one size of letters on every button (3.1) */
 static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKÉMON PINBALL", "POKÉMON GENERATIONS", "SUPER ROBOT PINBALL",
                                                       "LITTLE MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
-                                                      "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE" };
+                                                      "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE", "CRUE BALL" };
 
 /* the button of game i: x, y, w, h (the same for the drawing and the touches) */
 static UiRect pick_rect(const Ui *ui, int i)
@@ -862,7 +862,7 @@ static const char *no_rom_msg(const Ui *ui)
     snprintf(buf, sizeof buf, "%s%s%s",
              "Retro Console Pinball Lounge plays the ROMs of your own cartridges, which are not included. Game Boy: Super "
              "Robot Pinball (English patch), Pokémon Pinball (US) and Generations 1.6, Kirby's Pinball Land, Revenge of the "
-             "'Gator and Little Mermaid II. Mega Drive: Psycho Pinball, Devil Crash MD and Dragon's Revenge. Colour and "
+             "'Gator and Little Mermaid II. Mega Drive: Psycho Pinball, Devil Crash MD, Dragon's Revenge and Crue Ball. Colour and "
              "Generations patches (.ips, .bps) are applied to their games.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
              "The app keeps its own copy: you only have to do it once.\n\n"

@@ -56,7 +56,7 @@ enum {
 #define UI_FLIPPAD_MM 57.0f
 #define UI_FLIPPAD_MARGIN_MM 2.0f
 #define UI_PAD_ADJ_MAX 6              /* PAD EDGE: -6 to +6 mm, in steps of 2 */
-#define UI_PICK_GAMES 9
+#define UI_PICK_GAMES 10
 
 #define UI_MENU_ITEMS 17
 #define UI_ABOUT_PAGES 5

@@ -15,6 +15,7 @@ Found by watching the games run; all of it is used in the code named. Addresses 
 | Psycho Pinball (Europe) | name `PSYCHO PINBALL` | 6, `psy_` |
 | Devil Crash MD (Japan) | name `DEVIL CRASH MD` | 7, `dev_` |
 | Dragon's Revenge (USA, Europe) | name `DRAGON'S REVENGE` | 8, `drg_` |
+| Crue Ball (USA, Europe) | name `CRUE BALL` | 9, `cru_` |
 
 ## Pokémon Pinball, Generations
 
@@ -69,9 +70,19 @@ A profile says which video registers mean "this is a table", which planes the ta
 ### Dragon's Revenge
 
 - The table is plane B, streamed; plane A holds the balls and score. `$FF1A79` is `$55` on a table. Camera 0 to 464, table lines 0 to 687.
+- **It scrolls sideways too**, by 8 to 112: the table is the plane's columns 8 to 431, 424 pixels. Recorded by screen column, as up to 3.3, its lines were torn. The picture is the whole width, always: `wx0`, `wx1` in the profile.
 - The sweep moves `$FFE608` and `$FFE5C8`: the game itself then draws the rows it comes to.
 - Before a game the camera jumps, and what was at the top was another picture: such a jump undoes the last recording (`undo_fresh`).
+- Seven flippers, sprites of palette 2 whose tiles are always loaded: `$2DD`, `$2E6` at rest, `$2EA`, `$2F0`, `$2F6`, `$2F8` up (`FLIP_SETS`).
 - Keys: LEFT, B (also the plunger); A, C, or both nudge.
+
+### Crue Ball
+
+- Planes A and B, 64 x 32 cells, streamed; registers 17, 18 = `$94`, `$99`. The window's lines 200 to 223 are the dot-matrix display, put under the table.
+- Table 370 x 786. Camera `$FF859C` (0 to 586; the scroll is its low 8 bits), 0 sideways on the table and 50 at the plunger.
+- **The ball**: `$FF9330` x and `$FF9334` y, 16.16 in table pixels, speed `$FF933C` and `$FF9340`. The game draws its rows only as the ball takes the camera along: a camera written to memory shows old rows, so the unseen parts are fetched by lifting the ball (`ball_ride`).
+- Six flippers, palette 3: blades `$446`, `$43A`, `$42A`, tips `$45C`, `$458`, `$452`, from rest to up.
+- Keys: any arrow, C; A held and let go is the plunger, and does nothing in play. START pauses. No nudge.
 
 ### Flippers of the streamed tables
 

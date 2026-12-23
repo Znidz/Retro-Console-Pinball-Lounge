@@ -31,7 +31,7 @@ static void path_of(const MobileApp *a, const char *name, char *out, size_t n)
 /* the files of each game: the original's have no prefix (its saves stay where they were) */
 static void game_path(const MobileApp *a, int game, const char *name, char *out, size_t n)
 {
-    static const char *const prefix[APP_GAMES] = { "", "gen_", "srp_", "mer_", "kir_", "gat_", "psy_", "dev_", "drg_" };
+    static const char *const prefix[APP_GAMES] = { "", "gen_", "srp_", "mer_", "kir_", "gat_", "psy_", "dev_", "drg_", "cru_" };
     snprintf(out, n, "%s/%s%s", a->dir, prefix[game], name);
 }
 
@@ -128,7 +128,7 @@ static void settings_load(MobileApp *a)
     const char *t = strstr(buf, "screen=");
     if (t && t[7] >= '0' && t[7] < '0' + UI_TOUCHES) a->ui.touch_mode = t[7] - '0';
     else if (strstr(buf, "touch=0")) a->ui.touch_mode = UI_TOUCH_OFF;
-    { const char *g = strstr(buf, "game="); if (g && g[5] >= '0' && g[5] < '0' + APP_GAMES) a->game = g[5] - '0'; }
+    { const char *g = strstr(buf, "game="); if (g && g[5] >= '0' && g[5] <= '9' && atoi(g + 5) < APP_GAMES) a->game = atoi(g + 5); }
     { const char *sd = strstr(buf, "sides="); if (sd && sd[6] >= '0' && sd[6] < '0' + ND_SIDES_N) a->ui.sides = sd[6] - '0'; }   /* 3.0 */
     if (strstr(buf, "controls=1")) a->ui.hide_controls = true;
     if (strstr(buf, "controls=2")) a->ui.flippad = true;
@@ -576,7 +576,7 @@ static uint8_t *ips_apply(const uint8_t *rom, size_t rom_size, const uint8_t *ip
 
 static const char *const GAME_NAME[APP_GAMES] = { "Pokémon Pinball", "Pokémon Pinball Generations", "Super Robot Pinball",
                                                    "Little Mermaid II Pinball Frenzy", "Kirby's Pinball Land", "Revenge of the 'Gator",
-                                                   "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge" };
+                                                   "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crüe Ball" };
 
 static uint32_t crc32_of(const uint8_t *d, size_t n)
 {
@@ -776,8 +776,8 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
                  "This file is not a ROM Retro Console Pinball Lounge knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
                  "Pokémon Pinball, US version (USA, Australia), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, "
-                 "Kirby's Pinball Land, Revenge of the 'Gator, or on the Mega Drive Psycho Pinball, Devil Crash MD or "
-                 "Dragon's Revenge.", sha);
+                 "Kirby's Pinball Land, Revenge of the 'Gator, or on the Mega Drive Psycho Pinball, Devil Crash MD, "
+                 "Dragon's Revenge or Crüe Ball.", sha);
         if (a->pb || a->ui.picker) say(a, patched ? "The patched ROM is not a game Retro Console Pinball Lounge supports" : a->ui.picker ? "This file is not a game Retro Console Pinball Lounge supports" : "This file is not the right ROM", 4);
     }
     if (probe) { pb_free(probe); free(probe); }

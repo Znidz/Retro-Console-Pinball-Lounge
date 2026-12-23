@@ -24,10 +24,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define MDT_W_MAX 336
+#define MDT_W_MAX 448
 #define MDT_H_MAX 1100
 
-enum { MDT_NONE = 0, MDT_PSYCHO, MDT_DEVIL, MDT_DRAGON };
+enum { MDT_NONE = 0, MDT_PSYCHO, MDT_DEVIL, MDT_DRAGON, MDT_CRUE };
 #define MDT_SLOTS 4                 /* tables of a game (Psycho Pinball: 4) */
 
 typedef struct MdtProfile MdtProfile;
@@ -50,6 +50,7 @@ typedef struct {
     uint8_t *spr_live, *spr_map, *spr_known;
     int wy0, wy1;                   /* the table's lines now (Psycho Pinball: The Abyss is taller) */
     int cam;                        /* the camera: the table's line at the top of the screen's table rows */
+    int camx;                       /* 3.4: the table's column at the left of the screen (tables wider than it) */
     int steady;                     /* frames the camera has moved smoothly (after a jump, the game draws the new lines
                                        over a few frames: nothing is recorded meanwhile) */
     int w, h;                       /* the picture */

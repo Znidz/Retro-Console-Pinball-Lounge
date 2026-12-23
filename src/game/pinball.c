@@ -1400,19 +1400,20 @@ int pb_md_rom(const uint8_t *rom, size_t size) { return md_is_rom(rom, size) ? m
 /* The app's buttons (the Game Boy's, as its controls make them) on the Mega Drive pad of each game. On the table: the
  * left flipper LEFT, the right one the game's (Psycho Pinball: C, and DOWN, its plunger, held and let go; Devil Crash
  * and Dragon's Revenge: B, also their plunger); the tilts (the app's DOWN, B and SELECT) the game's nudges (Psycho: B
- * held with LEFT, RIGHT or UP; Devil Crash: A; Dragon's Revenge: A, C, both). Elsewhere (menus, the screens of the bonus stages): the arrows, the
+ * held with LEFT, RIGHT or UP; Devil Crash: A; Dragon's Revenge: A, C, both). Crue Ball: C, and A, its plunger (nothing in
+ * play), held and let go; it has no nudge. Elsewhere (menus, the screens of the bonus stages): the arrows, the
  * left flipper key (B there) the left flipper, the right one the right flipper (and A or C, which choose in the menus
  * of Psycho and Devil Crash). START: START. */
 static uint16_t md_buttons(const Pinball *pb, uint8_t b)
 {
     int game = pb_md_game(pb);
-    uint16_t right = game == MDT_PSYCHO ? MD_C : MD_B, m = 0;
+    uint16_t right = game == MDT_PSYCHO ? MD_C : game == MDT_CRUE ? MD_C | MD_A : MD_B, m = 0;
     if (b & GBC_START) m |= MD_START;
     if (pb->md->table) {
         if (b & GBC_LEFT) m |= MD_LEFT;
         if (b & GBC_A) m |= right | (game == MDT_PSYCHO ? MD_DOWN : 0);
         uint8_t tilt = b & (GBC_DOWN | GBC_B | GBC_SELECT);
-        if (tilt) {
+        if (tilt && game != MDT_CRUE) {
             if (game == MDT_DEVIL) m |= MD_A;
             else if (game == MDT_PSYCHO) {                /* its tilts: LEFT or RIGHT with B held (its CONTROL SETUP) */
                 m |= MD_B;
@@ -1440,7 +1441,7 @@ static int md_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sampl
 {
     const MdtProfile *p = mdt_profile(rom, size);
     if (!p) {
-        snprintf(pb->error, sizeof pb->error, "Mega Drive ROM not supported (Psycho Pinball, Devil Crash MD or Dragon's Revenge)");
+        snprintf(pb->error, sizeof pb->error, "Mega Drive ROM not supported (Psycho Pinball, Devil Crash MD, Dragon's Revenge or Crue Ball)");
         return -1;
     }
     pb->md = (MdTall *)calloc(1, sizeof(MdTall));
@@ -1834,10 +1835,6 @@ static const FkDef FK_DEFS[] = {
     { MDT_PSYCHO, 1, 0, 75, 948, 132, 996 }, { MDT_PSYCHO, 1, 1, 164, 948, 221, 996 },
     { MDT_PSYCHO, 2, 0, 75, 740, 132, 788 }, { MDT_PSYCHO, 2, 1, 164, 740, 221, 788 },
     { MDT_PSYCHO, 3, 0, 9, 527, 50, 568 }, { MDT_PSYCHO, 3, 0, 75, 716, 132, 764 }, { MDT_PSYCHO, 3, 1, 164, 716, 221, 764 },
-    /* Dragon's Revenge: four pairs up the table (the third: its right one higher) */
-    { MDT_DRAGON, 0, 0, 123, 254, 161, 286 }, { MDT_DRAGON, 0, 1, 187, 254, 225, 286 }, { MDT_DRAGON, 0, 1, 218, 412, 256, 444 },
-    { MDT_DRAGON, 0, 0, 74, 450, 112, 481 }, { MDT_DRAGON, 0, 1, 144, 450, 182, 482 },
-    { MDT_DRAGON, 0, 0, 86, 666, 124, 697 }, { MDT_DRAGON, 0, 1, 146, 666, 184, 697 },
     /* The Little Mermaid II: the two at the bottom, two on the left higher up */
     { FK_MERMAID, 0, 0, 12, 150, 33, 171 }, { FK_MERMAID, 0, 0, 0, 228, 17, 256 },
     { FK_MERMAID, 0, 0, 60, 292, 81, 310 }, { FK_MERMAID, 0, 1, 93, 292, 114, 310 },

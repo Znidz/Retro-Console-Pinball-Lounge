@@ -17,7 +17,8 @@ Retro Console Pinball Lounge keeps several Game Boy and Mega Drive pinball games
 | Little Mermaid II Pinball Frenzy | Whole table (176 × 320, recorded as the game scrolls over it both ways), the pinball controls (d-pad and A flippers) |
 | Psycho Pinball (Mega Drive) | The whole table on one tall screen (320 × 784, the dot-matrix display above it), at 60 frames a second (the game runs as on an American console). The table fills in as the game pans down it at the start; its top 24 rows when the ball first goes up there. Right flipper key: also the plunger (hold, let go). TILT: the game's tilts (B with left or right) |
 | Devil Crash MD (Mega Drive) | The whole table on one tall screen (320 × 696, the score bar above, the game's panel beside it), at 60 frames a second. Right flipper key: also the plunger. TILT: the game's tilt |
-| Dragon's Revenge (Mega Drive) | The whole table on one tall screen (320 × 712, the balls and score above), at 60 frames a second. Right flipper key: also the plunger. TILT: the game's nudges |
+| Dragon's Revenge (Mega Drive) | The whole table on one tall screen (424 × 712: all of its width, the balls and score above), at 60 frames a second. Right flipper key: also the plunger. TILT: the game's nudges |
+| Crüe Ball (Mega Drive) | The whole table on one tall screen (370 × 810, the display under it), all six flippers live wherever the ball is. Right flipper key: also the plunger, held and let go |
 
 On the tall tables of every game, the walls at the sides of the table are continued to the edges of the screen.
 
@@ -78,7 +79,7 @@ Not tested, or not done:
 
 The games to add next. Each console needs its emulator built into the app first; the ROMs stay the player's own.
 
-**Mega Drive** (Psycho Pinball, Devil Crash MD and Dragon's Revenge: in)
+**Mega Drive** (Psycho Pinball, Devil Crash MD, Dragon's Revenge and Crüe Ball: in)
 
 - Sonic Spinball
 

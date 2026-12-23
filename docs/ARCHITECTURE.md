@@ -75,7 +75,7 @@ The lines near the edges of the console's own view come from an echo too, away f
 
 ## Sprites out of view
 
-- Devil Crash: its flippers' tiles are always loaded, so they are drawn as sprites at their known places, like the pair in view (`draw_flippers`).
+- Devil Crash: all its sprites, flippers included, are drawn from the game's own table of objects (`draw_objects`), with the patterns of their part of the table (`bank_of`).
 - Where echoes run they show everything. The rest of this list is what is left without them (a slow phone, the first seconds of a table).
 - Psycho Pinball, Dragon's Revenge, Little Mermaid II: each flipper's box is recorded while in view, key held and key let go, and the look its key asks for is drawn when it is out of view (`flip_keep` in `pinball.c`).
 - Kirby, Revenge of the 'Gator: flippers drawn from their tiles at the known places of each floor (`draw_flippers` in `kirby.c`); enemies and targets kept as whole sprites, as last seen (`keep_objects`).

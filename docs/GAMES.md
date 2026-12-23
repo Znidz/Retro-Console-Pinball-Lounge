@@ -55,6 +55,8 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 - **Flippers**: three sprites each, tiles `04 06 08` at rest, `0A 0C 0E`, `10 12 14` up; the right one turned over, 38 columns after the left one. Left column 49, but 41 on Gator's two lower floors. Rows in the floor: 116 116 120, 116 119 119, 116 113 105.
 - The balls left are written into the corner of the background: that corner is taken from another view.
 
+- **Kirby's opening and title** are one picture of 160 x 256 in the background map, the name at the top, the meadow under it: SCY 112, then up to 0. `bd_kirby` (`backdrop.c`) shows the rest of it. The stage select keeps the map's last lines, and `$C2ED` is 255 in a pause there too: the name's own tiles are the test.
+
 ## Little Mermaid II Pinball Frenzy (`mermaid.c`)
 
 - Table 176 x 312, shown through 160 x 136, scrolled both ways (SCX 8 to 23, SCY 0 to 176); status bar in the window at line 136.
@@ -82,7 +84,8 @@ A profile says which video registers mean "this is a table", which planes the ta
 
 - The whole table is always in planes A and B (32 x 128 cells, lines 24 to 695). Registers 16, 17, 18 = `$30`, `$90`, `$03`.
 - Score bar: the window's first 24 lines. Panel: the window's columns 32 to 39. In FULL WIDTH the panel is drawn as one row under the score (`panel_row`), from these cells: `B.P` label row 4, number row 5; `B.T` 7 and 8; `B.M` 10 and 11; the six bonus stages, rows 16 to 26, every other one, their number in cell 5.
-- **Flippers**: three pairs, sprites of palette 2 whose tiles are always loaded. A flipper is 4 x 3 cells and 1 x 3 beside it, 15 tiles: `$080` at rest, `$08F`, `$09E`, `$0AD` up; the right one is turned over. Left ends at x 80, 64, 64, right ones from x 152, 128, 128, at rest at y 212, 432, 664, and 8 lines higher otherwise.
+- **Its objects** (creatures, flippers, lamps, the ball first) are a table of `$60` bytes each from `$FFB9A0`, kept up to date wherever the camera is: `+$03` the kind, `+$02` the parts of the table where it moves (bits; `$F`: everywhere), `+$20` y and `+$26` x on the screen (as in the sprite list), `+$22` size, `+$24` tile and colours (0: not shown). They are the sprites of the next frame, to the pixel. The whole table's sprites are drawn from it (`draw_objects`): the skeletons (kinds 7, 8) and the flippers (`$36`, `$37`) are always awake; the crawlers at the bottom (6) wait where they are while the ball is in the upper half.
+- **Its patterns from `$2F0` change with the part of the table where the ball is**, four parts: at camera 190, 365, 25 going up, 230, 405, 55 going down; some move every 8 frames (the skeletons walk by them), some show a state (the gate at the left wears away). Each part's are kept and used for its lines (`bank_of`, `banks_keep`), and saved in `table.map`.
 - **The ball** is kept on the screen, not on the table: `$FFB9B4` x and `$FFB9B6` y, 1/32 of a pixel and 128 more. The camera follows it when it is near the top or the bottom.
 - **The bonus stages have the same registers**, for one screen at the bottom of the planes: told by the planes being empty above.
 - Keys: LEFT, B (also the plunger); A tilts.

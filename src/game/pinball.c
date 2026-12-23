@@ -1512,7 +1512,10 @@ const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ?
 /* the picture behind a title, after a frame of a Game Boy game */
 static void back_now(Pinball *pb)
 {
-    if (pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_KIRBY && !pb->srp->kirby->table) bd_kirby(&pb->back, &pb->g);
+    const Srp *s = pb->srp;
+    if (s->kirby && s->kirby->p->id == KB_KIRBY && !s->kirby->table) bd_kirby(&pb->back, &pb->g);
+    else if (s->mer && !s->mer->table) bd_mermaid(&pb->back, &pb->g);
+    else if (!s->kirby && !s->mer && !s->plain && !s->table) bd_srp(&pb->back, &pb->g);
     else bd_none(pb->back);
 }
 
@@ -1897,7 +1900,7 @@ const PbView *pb_view(const Pinball *pb) { return &pb->view; }
  * flipheat) is recorded while the camera shows it all: its look with its key held, and let go (the most frequent colour of
  * each pixel over several moments: the ball passing over it does not count); out of sight, the look its key asks for now.
  * The games whose flippers are always drawn (Pokemon Pinball, Super Robot Pinball, Kirby, Gator) need none; Devil Crash's are sprites
- * with their tiles always loaded, drawn as such (mdtall.c, draw_flippers). */
+ * kept up to date everywhere by the game (mdtall.c, draw_objects). */
 #define FK_MERMAID 100
 #define FK_SAMPLES 8
 typedef struct { int game, table, side, x0, y0, x1, y1; } FkDef;  /* side 0: the left flipper's key, 1: the right one's */

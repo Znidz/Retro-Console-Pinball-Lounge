@@ -39,7 +39,7 @@ Rules that cost time to learn:
 
 Out of view the game does not draw them. Find them with `build/mdprobe ROM sprites` (tiles that go with a key), then:
 
-- their tiles stay loaded: draw them yourself, as `draw_flippers` does;
+- their tiles stay loaded: draw them yourself, as `draw_flippers` of `kirby.c` does; better still, find the game's table of objects (Devil Crash: `draw_objects`);
 - they are part of a streamed plane, or their tiles are unloaded: `uisim flipheat:N:SEED:NAME` prints the box of each flipper; add them to `FK_DEFS`.
 
 ## 5. Tell the app

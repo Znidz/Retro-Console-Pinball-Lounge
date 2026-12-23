@@ -11,7 +11,10 @@
  *   the opening       plane B the name repeated, every 224 lines too; plane A the blots, over it
  *   HIGH SCORES       plane B, palette 1: the smoke
  *
- * The drawings are 224 lines tall and do not join their top (the lightning, the blots, the smoke): every other copy is
+ * Devil Crash's opening and its title: plane B is a wall of bricks, the same every 32 lines and
+ * 64 columns, with two hands and a head on it; the lines 192 to 223 of the columns 256 to 319 are bricks alone.
+ *
+ * The drawings of Psycho Pinball are 224 lines tall and do not join their top (the lightning, the blots, the smoke): every other copy is
  * upside down, so that each edge meets itself.
  */
 #include "mdwall.h"
@@ -32,7 +35,7 @@ struct MdWall {
     bool some, filled;              /* a part of it is known; its holes are filled */
 };
 
-enum { NOTHING, LANGUAGE, TITLE, SELECT, OPENING, SCORES };
+enum { NOTHING, LANGUAGE, TITLE, SELECT, OPENING, SCORES, BRICKS };
 
 /* a plane as the screen shows it, scrolled as a whole (all these screens are) */
 static void plane(uint8_t m[H][W], bool a)
@@ -68,6 +71,20 @@ static bool line_of(uint8_t m[H][W], int pal)
 {
     for (int y = 1; y < H; y += 7) for (int x = 3; x < W; x += 9) if (m[y][x] >> 4 != pal) return false;
     return true;
+}
+
+/* the left of the lines 128 to 191 (no hand, no head there) is the lines 192 to 223 twice, and it is not one colour */
+static bool bricks(MdWall *w)
+{
+    if (md_vdp_reg(16) != 0x01 || (md_vdp_reg(11) & 7) != 3) return false;
+    plane(w->b, false);
+    int other = 0;
+    for (int y = 128; y < H; y++)
+        for (int x = 0; x < 64; x++) {
+            if (y < 192 && w->b[y][x] != w->b[192 + (y & 31)][x]) return false;
+            other += x && w->b[y][x] != w->b[y][x - 1];
+        }
+    return other > 1000;
 }
 
 static int which(MdWall *w)
@@ -180,10 +197,10 @@ static void fill_holes(MdWall *w)
 
 bool mdw_frame(MdWall **pw, const MdTall *t)
 {
-    if (!t || t->table || mdt_id(t->p) != MDT_PSYCHO) { if (*pw) (*pw)->on = false; return false; }
+    if (!t || t->table || (mdt_id(t->p) != MDT_PSYCHO && mdt_id(t->p) != MDT_DEVIL)) { if (*pw) (*pw)->on = false; return false; }
     if (!*pw && !(*pw = (MdWall *)calloc(1, sizeof **pw))) return false;
     MdWall *w = *pw;
-    int kind = which(w);
+    int kind = mdt_id(t->p) == MDT_PSYCHO ? which(w) : bricks(w) ? BRICKS : NOTHING;
     w->on = kind != NOTHING;
     if (!w->on) return false;
     uint32_t col[64], none = md_cram_rgb(md_vdp_reg(7) & 63);
@@ -194,6 +211,9 @@ bool mdw_frame(MdWall **pw, const MdTall *t)
         learn(w, kind == TITLE ? w->a : w->b, first);
         if (!w->filled) fill_holes(w);
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) w->pic[y][x] = col[first + (w->bolt[y][x] & 3)];
+    } else if (kind == BRICKS) {
+        for (int y = 0; y < 2 * H; y++) for (int x = 0; x < W; x++) w->pic[y][x] = col[w->b[192 + (y & 31)][256 + (x & 63)]];
+        return true;
     } else {
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) w->pic[y][x] = col[w->b[y][x]];
     }

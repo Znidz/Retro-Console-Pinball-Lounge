@@ -5,8 +5,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* a bubble of the Little Mermaid's menus gone out of the console's screen, or on its way to it */
+typedef struct {
+    int x, y, age;                  /* y from the console's first line; age: its swing */
+    uint8_t tile[32];
+} Bubble;
+#define BUBBLES 40
+
 struct Backdrop {
     bool on;
+    Bubble bub[BUBBLES];
+    int nbub, wait, still;
+    uint32_t dice, sea;
+    uint8_t oam[0xA0];              /* the sprites of the frame before */
     /* Kirby's opening: what stood on the picture's lines when they left the console's view (0xFF000000: nothing), the
      * colours it was seen in */
     uint32_t stood[256][BD_W], seen[32];
@@ -110,6 +121,126 @@ bool bd_kirby(Backdrop **pb, const GBC *g)
     for (int row = scy + 144; row < 256; row++)
         for (int x = 0; x < BD_W; x++) if (b->stood[row][x] != NOTHING) b->pic[row - scy][x] = b->stood[row][x];
     b->on = true;
+    return true;
+}
+
+/* one colour from side to side on this line of the console's screen */
+static bool plain(const GBC *g, int y)
+{
+    for (int x = 1; x < BD_W; x++) if (g->fb[y][x] != g->fb[y][0]) return false;
+    return true;
+}
+
+static void flat(Backdrop *b, uint32_t above, uint32_t below)
+{
+    for (int y = 0; y < BD_H; y++) for (int x = 0; x < BD_W; x++) b->pic[y][x] = y < BD_H / 2 ? below : above;
+}
+
+/* Super Robot Pinball's title: white behind the name, black behind the robots; each goes on, up and down */
+bool bd_srp(Backdrop **pb, const GBC *g)
+{
+    uint32_t up = g->fb[0][0], down = g->fb[143][0];
+    bool on = *pb && (*pb)->on;
+    if (down || !plain(g, 0) || !plain(g, 143) || (up != 0xFFFFFF && !(on && up)) || !made(pb)) { bd_none(*pb); return false; }
+    flat(*pb, up, down);
+    return (*pb)->on = true;
+}
+
+static uint32_t roll(Backdrop *b) { return (b->dice = b->dice * 1103515245u + 12345u) >> 16; }
+
+static void bubble(Backdrop *b, const GBC *g, const uint8_t *tile, int x, int y)
+{
+    const uint32_t *rgb = g->palc_rgb[0][1];                /* the sprites' palette 0 */
+    for (int r = 0; r < 16; r++) {
+        if (y + r >= 0 && y + r < 144) continue;            /* the console's own screen */
+        if (y + r < -BD_H / 2 || y + r >= BD_H / 2) continue;
+        uint32_t *o = b->pic[(y + r + BD_H) % BD_H];
+        for (int c = 0; c < 8; c++) {
+            int ci = (tile[r * 2] >> (7 - c) & 1) | (tile[r * 2 + 1] >> (7 - c) & 1) << 1;
+            if (ci && x + c >= 0 && x + c < BD_W) o[x + c] = rgb[ci];
+        }
+    }
+}
+
+/* a sprite of palette 0 at y, two columns away at most (the list is packed anew each time: a bubble has no place of its own) */
+static int near_sprite(const uint8_t *oam, int x, int y)
+{
+    for (int i = 0; i < 40; i++) if (oam[i * 4] == y && !oam[i * 4 + 3] && abs(oam[i * 4 + 1] - x) <= 2) return i;
+    return -1;
+}
+
+/* The Little Mermaid II's language screen, title and menus: blue, with bubbles that rise two lines every other frame (sprites of 8 x 16, palette
+ * 0; the fish that points is palette 1). One that leaves the console's screen at its top goes on up the phone's; others come
+ * from below, and burst before its edge, where the game has its own appear */
+bool bd_mermaid(Backdrop **pb, const GBC *g)
+{
+    const GBCPage *p = &g->s.page[0];
+    if (!made(pb)) return false;
+    Backdrop *b = *pb;
+    int rising = 0;
+    uint8_t was[0xA0];
+    memcpy(was, b->oam, sizeof was);
+    memcpy(b->oam, p->oam, sizeof b->oam);
+    /* the blue: most of the first line (bubbles cross it) */
+    uint32_t sea = g->fb[0][0];
+    int blue = 0;
+    for (int x = 40; x < BD_W && blue < 100; x += 40) {
+        blue = 0;
+        for (int i = 0; i < BD_W; i++) blue += g->fb[0][i] == sea;
+        if (blue < 100) sea = g->fb[0][x];
+    }
+    if (!(g->s.io[0x40] & 0x80)) return b->on;              /* the screen is off: the last picture still shown */
+    if ((g->s.io[0x40] & 6) != 6 || blue < 100) { b->on = false; return false; }
+    for (int i = 0; i < 40; i++) {
+        const uint8_t *o = p->oam + i * 4;
+        if (o[0] && o[0] < 160 && !o[3]) rising += (near_sprite(was, o[1], o[0] + 1) >= 0 || near_sprite(was, o[1], o[0] + 2) >= 0) && near_sprite(was, o[1], o[0]) < 0;
+    }
+    b->still = rising ? 0 : b->still + 1;
+    if (!b->on && (rising < 4 || sea != 0x0084FF)) return false;
+    if (b->on && b->still > 4 && sea != b->sea) { b->on = false; return false; }         /* another screen */
+    int any[40], n = 0;
+    for (int i = 0; i < 40; i++) if (p->oam[i * 4] && p->oam[i * 4] < 160 && !p->oam[i * 4 + 3]) any[n++] = p->oam[i * 4 + 2] & 0xFE;
+    if (!b->on) { b->nbub = 0; b->dice = b->dice * 31 + (uint32_t)g->s.frame_count + 7; b->wait = 0; }
+    if (!b->on && n)                                        /* some there already */
+        for (int k = 0; k < 16; k++) {
+            Bubble *u = &b->bub[b->nbub++];
+            memcpy(u->tile, p->vram[0] + any[roll(b) % (uint32_t)n] * 16, 32);
+            u->x = (int)(roll(b) % 150);
+            u->y = k & 1 ? -20 - (int)(roll(b) % 180) : 150 + (int)(roll(b) % 180);
+            u->age = (int)(roll(b) & 63);
+        }
+    b->on = true;
+    b->sea = sea;
+    flat(b, sea, sea);
+    for (int i = 0; i < 40; i++) {                          /* the game's own, the parts of them out of its screen */
+        const uint8_t *o = p->oam + i * 4, *q = was + i * 4;
+        if (o[0] && o[0] < 176 && !o[3]) bubble(b, g, p->vram[0] + (o[2] & 0xFE) * 16, o[1] - 8, o[0] - 16);
+        bool gone = q[0] && q[0] <= 2 && !q[3];
+        for (int d = 0; gone && d < 3; d++) if (q[0] > d && near_sprite(p->oam, q[1], q[0] - d) >= 0) gone = false;
+        if (gone && b->nbub < BUBBLES) {
+            Bubble *u = &b->bub[b->nbub++];
+            memcpy(u->tile, p->vram[0] + (q[2] & 0xFE) * 16, 32);
+            u->x = q[1] - 8;
+            u->y = q[0] - 16;
+            u->age = 0;
+        }
+    }
+    if (n && --b->wait <= 0 && b->nbub < BUBBLES) {
+        Bubble *u = &b->bub[b->nbub++];
+        memcpy(u->tile, p->vram[0] + any[roll(b) % (uint32_t)n] * 16, 32);
+        u->x = (int)(roll(b) % 150);
+        u->y = 340;
+        u->age = (int)(roll(b) & 63);
+        b->wait = 10 + (int)(roll(b) % 14);
+    }
+    for (int i = 0; i < b->nbub; i++) {
+        Bubble *u = &b->bub[i];
+        static const int8_t SWING[16] = { 0, 1, 2, 3, 3, 3, 2, 1, 0, -1, -2, -3, -3, -3, -2, -1 };
+        u->y--;
+        u->age++;
+        if (u->y < -300 || (u->y >= 0 && u->y < 146)) { *u = b->bub[--b->nbub]; i--; continue; }
+        bubble(b, g, u->tile, u->x + SWING[u->age >> 2 & 15] - SWING[0], u->y);
+    }
     return true;
 }
 

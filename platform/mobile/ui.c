@@ -681,6 +681,7 @@ static void draw_picker(const Ui *ui, UiList *l)
         push_box(l, r, px * 5, !on ? COL_PANEL : hot ? COL_HOT : COL_ROW, !on ? COL_LINE : last ? COL_ACCENT : COL_EDGE, px);
         const char *sub = !on ? "NOT ADDED" : last ? "LAST PLAYED" : NULL;
         if (line) {
+            if (sub && text_w(PICK_NAME[i], px) + text_w(sub, px) + px * 18 > r.w) sub = on ? "LAST" : "";      /* a long name */
             push_text(l, r.x + px * 6, floorf(r.y + (r.h - FONT_H * px) / 2 + 0.5f), px, on ? COL_TEXT : COL_OFF, PICK_NAME[i]);
             if (sub) push_text(l, r.x + r.w - px * 6 - text_w(sub, px), floorf(r.y + (r.h - FONT_H * px) / 2 + 0.5f), px, on ? COL_ACCENT : COL_OFF, sub);
             continue;

@@ -53,6 +53,8 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 - The camera routine is at `00:1A32` (DE: x, HL: y, in tiles and 256ths). The sweep hooks it.
 - A row at the moving edge is not recorded: its tiles are not loaded yet.
 
+**Its camera only draws** (3.6): moved by the hook on `00:1A32`, the game goes on the same. So its echoes are copies that get the same keys, and stay in step: three heights, 0, 88 and 176.
+
 ## The Mega Drive tables (`PROFILES` in `mdtall.c`)
 
 A profile says which video registers mean "this is a table", which planes the table is in, where the fixed displays are, and the table's lines.

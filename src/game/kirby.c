@@ -378,7 +378,7 @@ static void ride(Kirby *k)
         int stop = g->s.hram[p->stop_h];
         uint8_t y = 60, vhi = 0;                        /* held in the middle of the view */
         if (phase == 0 && stop < p->stop_hi) y = 140;   /* just under the view: the camera goes down */
-        else if (phase == 1 && stop > p->stop_lo && k->have[stop]) { y = 2; vhi = 0xFF; }   /* just over it, going up */
+        else if (phase == 1 && stop > p->stop_lo && stop < 8 && k->have[stop]) { y = 2; vhi = 0xFF; }   /* just over it, going up */
         g->s.hram[H_BALL_Y] = y;
         g->s.hram[H_BALL_VY] = 0;
         g->s.hram[H_BALL_VY + 1] = vhi;

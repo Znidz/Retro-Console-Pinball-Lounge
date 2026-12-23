@@ -221,6 +221,7 @@ void srp_free(Srp *srp)
     if (srp->kirby) kirby_free(srp->kirby);
     free(srp->kirby);
     srp->kirby = NULL;
+    if (srp->mer) mer_free(srp->mer);
     free(srp->mer);
     srp->mer = NULL;
 }

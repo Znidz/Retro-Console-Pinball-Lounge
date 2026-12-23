@@ -1,6 +1,7 @@
 /* The Little Mermaid II: Pinball Frenzy, its whole table (mermaid.h). */
 #include <stdlib.h>
 #include <string.h>
+#include <stddef.h>
 #include "mermaid.h"
 
 bool mer_is_rom(const uint8_t *rom, size_t size)
@@ -31,6 +32,123 @@ void mer_init(Mermaid *m, GBC *g)
     else m->swept = true;                                /* another version: no sweep */
 }
 
+/* 3.6: the parts of the table out of the view, alive. The game's camera only draws: the table goes on the same wherever it
+ * looks. So the echoes here are not other games with their ball held, but the same one, looking elsewhere: copies of the
+ * machine that get the same keys, their camera at another height, their ball going the same way at the same moment. A new one is
+ * sent in turn, in case one had drifted: it takes the old one's place once its camera is there. */
+#define MER_PARTS 3
+#define ECHO_LIFE 240
+static void frame(Mermaid *m);
+typedef struct MerEcho {
+    GBC *g;
+    Mermaid m;                  /* what it has recorded of its part */
+    int part, age;
+    bool on, there;
+} MerEcho;
+static const uint8_t PART_Y[MER_PARTS] = { 0, 88, 176 };
+
+static void echoes_off(Mermaid *m)
+{
+    for (int i = 0; i <= MER_PARTS; i++) if (m->echo[i]) m->echo[i]->on = false;
+}
+
+void mer_free(Mermaid *m)
+{
+    for (int i = 0; i <= MER_PARTS; i++) {
+        if (m->echo[i]) free(m->echo[i]->g);
+        free(m->echo[i]);
+        m->echo[i] = NULL;
+    }
+}
+
+static bool echo_copy(const Mermaid *m, MerEcho *e, int part)
+{
+    if (!e->g) {
+        e->g = (GBC *)malloc(sizeof(GBC));
+        if (!e->g) return false;
+        if (gbc_init(e->g, m->g->rom, m->g->rom_size, 44100) != 0) { free(e->g); e->g = NULL; return false; }
+        gbc_add_hook(e->g, 0, MER_CAMERA, camera_hook, &e->m);
+    }
+    e->g->s = m->g->s;
+    memset(&e->m, 0, offsetof(Mermaid, bg));
+    memset(e->m.known, 0, sizeof e->m.known);
+    e->m.g = e->g;
+    e->m.swept = e->m.forced = true;
+    e->m.settle = 20;
+    e->m.table = true;
+    e->m.last_x = e->m.force_x = m->last_x;
+    e->m.last_y = e->m.force_y = m->last_y;
+    e->part = part;
+    e->age = 0;
+    e->on = true;
+    e->there = false;
+    return true;
+}
+
+static void echoes_run(Mermaid *m)
+{
+    if (!m->table || m->forced) { if (!m->table) echoes_off(m); return; }
+    if (memcmp(m->g->rom + MER_CAMERA, "\x7A\xFE\xE0", 3) != 0) return;             /* another version: its camera is not known */
+    for (int i = 0; i <= MER_PARTS; i++) {
+        if (!m->echo[i] && (m->settle < 30 || !(m->echo[i] = (MerEcho *)calloc(1, sizeof(MerEcho))))) return;
+        MerEcho *e = m->echo[i];
+        if (!e->on) continue;
+        int tx = 16, ty = PART_Y[e->part];                  /* its camera goes to its place, 6 lines a frame at most */
+        e->m.force_x += e->m.force_x < tx ? 1 : e->m.force_x > tx ? -1 : 0;
+        e->m.force_y += ty - e->m.force_y > 6 ? 6 : ty - e->m.force_y < -6 ? -6 : ty - e->m.force_y;
+        gbc_set_buttons(e->g, m->g->s.buttons);
+        gbc_run_frame(e->g);
+        e->g->s.apu.ring_r = e->g->s.apu.ring_w;            /* its sound: not heard */
+        bool at = e->g->s.io[0x42] == ty;
+        e->m.hold = !at;
+        frame(&e->m);
+        e->age++;
+        if (!e->m.table || e->age > 4 * ECHO_LIFE) { e->on = false; continue; }
+        if (e->age % 8 == 0) {                              /* not the same game any more (about 100 bytes of the camera's differ) */
+            int n = 0;
+            for (int a = 0; a < 0x1000; a++) n += e->g->s.wram[a] != m->g->s.wram[a];
+            if (n > 260) { e->on = false; continue; }
+        }
+        e->there = at && e->m.known[ty + 24][80] && e->m.known[ty + 4][80] && e->m.known[ty + 130][80] && e->age > 12;
+        if (i == MER_PARTS && !e->there && e->age > 200) { e->on = false; m->echo_wait = 60; }
+    }
+    MerEcho *way = m->echo[MER_PARTS];
+    if (way->on && way->there) {                            /* there: it takes the old one's place */
+        m->echo[MER_PARTS] = m->echo[way->part];
+        m->echo[way->part] = way;
+        way = m->echo[MER_PARTS];
+        way->on = false;
+    }
+    if (m->echo_wait > 0) { m->echo_wait--; return; }
+    if (way->on || m->settle < 30 || m->steady < 8) return;
+    int best = -1;
+    for (int i = 0; i < MER_PARTS; i++) {
+        if (m->echo[i]->on && m->echo[i]->age < ECHO_LIFE) continue;
+        if (best < 0 || !m->echo[i]->on) best = i;
+    }
+    if (best >= 0 && !echo_copy(m, way, best)) m->echo_wait = 600;
+}
+
+/* the echo that shows the table's line y, the furthest from the edges of its view */
+static const MerEcho *echo_of(const Mermaid *m, int y)
+{
+    const MerEcho *best = NULL;
+    int far = -1;
+    for (int i = 0; i < MER_PARTS; i++) {
+        const MerEcho *e = m->echo[i];
+        int l = y - PART_Y[i], d = l < MER_VIEW_H - 1 - l ? l : MER_VIEW_H - 1 - l;
+        if (e && e->on && e->there && d > far) { far = d; best = e; }
+    }
+    return best;
+}
+
+bool mer_alive(const Mermaid *m, int y0, int y1)
+{
+    if (!m->table || y0 < 0 || y1 > MER_TABLE_H) return false;
+    for (int y = y0; y < y1; y++) if (!echo_of(m, y)) return false;
+    return true;
+}
+
 static void forget(Mermaid *m)
 {
     memset(m->known, 0, sizeof m->known);
@@ -44,6 +162,7 @@ void mer_reset(Mermaid *m)
     m->settle = 0;
     m->steady = 0;
     m->last_x = m->last_y = -1000;
+    echoes_off(m);
     forget(m);
 }
 
@@ -66,6 +185,12 @@ static void bg_line(GBC *g, int ly, uint32_t *out)
 static void sweep(Mermaid *m);
 
 void mer_frame(Mermaid *m)
+{
+    frame(m);
+    echoes_run(m);
+}
+
+static void frame(Mermaid *m)
 {
     GBC *g = m->g;
     if (!(g->s.io[0x40] & 0x80)) return;                 /* the screen off: nothing shown */
@@ -155,7 +280,7 @@ static void sweep(Mermaid *m)
             while (gbc_audio_read(g, snd, 512) > 0) {}
             still = g->s.io[0x43] == tx && g->s.io[0x42] == ty ? still + 1 : 0;
             m->hold = still < 6;
-            mer_frame(m);
+            frame(m);
             if (!m->table) break;                        /* the ball lost meanwhile: what was seen is kept */
             if (still >= 6) { i++; still = 0; }
         }
@@ -190,9 +315,11 @@ void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h)
         uint32_t *o = &dst[(size_t)y * stride];
         int ly = y - sy;
         bool live_row = ly >= 0 && ly < MER_VIEW_H;
+        const MerEcho *e = live_row ? NULL : echo_of(m, y);
         for (int x = 0; x < MER_W; x++) {
             int lx = x + MER_X0 - sx;
             if (live_row && lx >= 0 && lx < 160) o[x] = g->fb[ly][lx];        /* the screen, as it is */
+            else if (e && e->m.known[y][x]) o[x] = e->m.spr[y][x] != MER_NONE ? e->m.spr[y][x] : e->m.bg[y][x];
             else if (!m->known[y][x]) o[x] = 0;
             else o[x] = m->spr[y][x] != MER_NONE ? m->spr[y][x] : m->bg[y][x];
         }

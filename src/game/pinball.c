@@ -1995,7 +1995,7 @@ static void flip_keep(Pinball *pb, uint8_t buttons)
             }
             continue;
         }
-        if (pb->md && mdt_alive(pb->md, y0, y1)) continue;              /* an echo shows it (3.6) */
+        if (pb->md ? mdt_alive(pb->md, y0, y1) : mer_alive(pb->srp->mer, y0, y1)) continue;      /* an echo shows it (3.6) */
         int st = k->held[d->side] >= 1 ? 1 : 0;
         if (b->n[st] < 3) continue;                                     /* not seen enough yet: as it was */
         const uint32_t *img = b->img[st];

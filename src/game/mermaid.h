@@ -37,17 +37,23 @@ typedef struct {
     /* 3.1: the parts not seen yet fetched at once (sweep): the camera asked for, in place of the game's */
     bool swept, forced, no_spr, hold;
     int force_x, force_y;
+    struct MerEcho *echo[4];    /* 3.6: the parts out of the view, alive (mermaid.c), and one on its way; NULL: not yet */
+    int echo_wait;
 } Mermaid;
 
 #define MER_NONE 0x01000000u    /* no sprite there (a colour the screen never has: its top byte) */
 
 bool mer_is_rom(const uint8_t *rom, size_t size);
 void mer_init(Mermaid *m, GBC *g);
+void mer_free(Mermaid *m);
 void mer_reset(Mermaid *m);                 /* a snapshot loaded: all to be seen again */
 void mer_frame(Mermaid *m);                 /* after the game's frame: what it showed of the table */
 void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h);
 int  mer_focus_y(const Mermaid *m);         /* the middle of the game's view on the picture (its camera follows the ball) */
 /* 3.0: on the table, the part of the picture the Game Boy's screen shows now (x0 <= x < x1, y0 <= y < y1) */
 bool mer_live_rect(const Mermaid *m, int *x0, int *y0, int *x1, int *y1);
+
+/* 3.6: these rows of the table are shown by an echo */
+bool mer_alive(const Mermaid *m, int y0, int y1);
 
 #endif

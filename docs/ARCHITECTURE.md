@@ -65,6 +65,8 @@ What a console does not show, most games do not move: out of its view a table is
 2. It gets the player's flipper keys. Its lines are drawn at their place of the table, without its ball.
 3. It does not know what the ball does in the real game after the copy. So another copy is always on its way, for the part whose echo is the oldest, and takes its place once its camera has arrived: every part is a few seconds old at most.
 
+In Little Mermaid II (`MerEcho`) the camera can be moved without the ball: an echo there is the same game, in step with the first, looking elsewhere.
+
 Nothing goes back to the game. An echo whose ball the game itself holds (on the plunger) launches it first. They run on two threads (`src/core/crew.h`) while the game runs on its own; a phone too slow for them (`SLOW`) does without, and shows the parts as last seen.
 
 The lines near the edges of the console's own view come from an echo too, away from the ball: the games leave out a creature or a flipper that is half off their screen. For the same reason the parts are chosen so that no flipper is half way of what two neighbours both show, where one takes over from the other.
@@ -74,6 +76,7 @@ The lines near the edges of the console's own view come from an echo too, away f
 ## Sprites out of view
 
 - Devil Crash: its flippers' tiles are always loaded, so they are drawn as sprites at their known places, like the pair in view (`draw_flippers`).
+- Where echoes run they show everything. The rest of this list is what is left without them (a slow phone, the first seconds of a table).
 - Psycho Pinball, Dragon's Revenge, Little Mermaid II: each flipper's box is recorded while in view, key held and key let go, and the look its key asks for is drawn when it is out of view (`flip_keep` in `pinball.c`).
 - Kirby, Revenge of the 'Gator: flippers drawn from their tiles at the known places of each floor (`draw_flippers` in `kirby.c`); enemies and targets kept as whole sprites, as last seen (`keep_objects`).
 - Everything else keeps its last look.

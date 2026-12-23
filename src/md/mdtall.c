@@ -136,16 +136,34 @@ static void vdp_read(Vdp *v)
 /* where the patterns from MDT_BANK_TILE to $5FF are read (NULL: the video memory): a part of Devil Crash's table (bank_of) */
 static const uint8_t *pat_bank;
 
+/* 3.10: eight pixels at once. A line of a pattern is 4 bytes, two pixels each, the left one in the high half: spread into 8
+ * bytes, the first pixel in the lowest (hf: turned over). (The machines this runs on are all little endian, as the core.) */
+static inline uint64_t eight(uint32_t four, bool hf)
+{
+    uint64_t y = four;
+    y = (y | y << 16) & 0x0000FFFF0000FFFFull;
+    y = (y | y << 8) & 0x00FF00FF00FF00FFull;
+    y = (y >> 4 & 0x000F000F000F000Full) | (y & 0x000F000F000F000Full) << 8;
+    return hf ? __builtin_bswap64(y) : y;
+}
+
+/* the 4 bytes at a line of a pattern (the video memory is kept as words of the host) */
+static inline uint32_t vram_row(const uint8_t *vram, uint32_t a)
+{
+    uint32_t w;
+    memcpy(&w, vram + (a & 0xFFFC), 4);
+    return (w >> 8 & 0x00FF00FFu) | (w << 8 & 0xFF00FF00u);
+}
+
 /* one line (0-7) of a pattern: 8 pixels, colour indexes 0-15 */
 static inline void pattern_row(uint32_t tile, int row, bool hf, uint8_t out[8])
 {
     uint32_t a = (tile & 0x7FF) * 32 + (uint32_t)row * 4;
-    const uint8_t *from = pat_bank && a >= MDT_BANK_TILE * 32 && a < 0x600 * 32 ? pat_bank + a - MDT_BANK_TILE * 32 : NULL;
-    for (int k = 0; k < 4; k++) {
-        uint8_t b = from ? from[k] : md_vram8(a + (uint32_t)k);
-        if (hf) { out[7 - 2 * k] = b >> 4; out[6 - 2 * k] = b & 15; }
-        else    { out[2 * k] = b >> 4; out[2 * k + 1] = b & 15; }
-    }
+    uint32_t w;
+    if (pat_bank && a >= MDT_BANK_TILE * 32 && a < 0x600 * 32) memcpy(&w, pat_bank + a - MDT_BANK_TILE * 32, 4);
+    else w = vram_row(md_vram(), a);
+    uint64_t px = eight(w, hf);
+    memcpy(out, &px, 8);
 }
 
 /* a cell's 8 x 8 pixels at (x, y) of the picture, clipped to [y0, y1) and [x0, x1); colour 0 is clear */
@@ -425,18 +443,22 @@ static int table_top(const MdtProfile *p)
     return p->rec_top;
 }
 
-/* a plane's pixel at the screen's (x, line): bit 7 its priority, bits 0-5 its colour (0: clear) */
-static inline uint8_t plane_px(const Vdp *v, uint32_t base, int hs, int vs, int x, int line)
+/* a plane's n pixels from the screen's (x, line): bit 7 the priority, bits 0-5 the colour (0: clear) */
+static void plane_row(const Vdp *v, uint32_t base, int hs, int vs, int x, int n, int line, uint8_t *out)
 {
-    int pl = (line + vs) & (v->ph * 8 - 1), px = (x - hs) & (v->pw * 8 - 1);
-    uint16_t name = md_vram16(base + (uint32_t)((pl >> 3) * v->pw + (px >> 3)) * 2);
-    int r = pl & 7, c = px & 7;
-    if (name & 0x1000) r = 7 - r;
-    if (name & 0x0800) c = 7 - c;
-    uint8_t b = md_vram8((uint32_t)(name & 0x7FF) * 32 + (uint32_t)r * 4 + (uint32_t)(c >> 1));
-    int ci = (c & 1) ? (b & 15) : (b >> 4);
-    if (!ci) return 0;
-    return (uint8_t)((name & 0x8000 ? 0x80 : 0) | ((name >> 13) & 3) << 4 | ci);
+    const uint8_t *vram = md_vram();
+    int pl = (line + vs) & (v->ph * 8 - 1), px = (x - hs) & (v->pw * 8 - 1), r = pl & 7, off = px & 7;
+    uint32_t names = base + (uint32_t)((pl >> 3) * v->pw) * 2;
+    uint8_t row[MAPW + 16];
+    for (int k = 0, c = px >> 3; k < n + off; k += 8, c = (c + 1) & (v->pw - 1)) {
+        uint16_t name;
+        memcpy(&name, vram + ((names + (uint32_t)c * 2) & 0xFFFE), 2);
+        uint64_t p = eight(vram_row(vram, (uint32_t)(name & 0x7FF) * 32 + (uint32_t)(name & 0x1000 ? 7 - r : r) * 4), (name & 0x0800) != 0);
+        uint64_t set = (p + 0x0F0F0F0F0F0F0F0Full) >> 4 & 0x0101010101010101ull;      /* 1 in each byte that is not clear */
+        p |= set * (uint64_t)((name >> 8 & 0x80) | (name >> 13 & 3) << 4);
+        memcpy(row + k, &p, 8);
+    }
+    memcpy(out, row + off, (size_t)n);
 }
 
 /* the fixed rows above the table: the game's own, and (3.2) under them Devil Crash's panel as one row, its table alone */
@@ -444,11 +466,20 @@ static inline uint8_t plane_px(const Vdp *v, uint32_t base, int hs, int vs, int 
 static bool panel_below(const MdTall *t) { return t->wide && t->p->tx1 < 320; }
 static int hud_rows(const MdTall *t) { return t->p->hud_h + (panel_below(t) ? PANEL_ROW : 0); }
 
+/* the screen's line of the table in both planes (a table wider than the screen: the whole row, in the camera's sight or not:
+ * the plane has it) */
+static void table_row(const MdtProfile *p, const Vdp *v, int line, uint8_t *a, uint8_t *b)
+{
+    int at = p->wx1 ? 0 : p->tx0, n = p->wx1 ? map_cols(p) : p->tx1 - p->tx0, x = p->wx1 ? p->wx0 : p->tx0;
+    if (p->plane_a) plane_row(v, v->base_a, p->wx1 ? 0 : v->hs_a, v->vs_a, x, n, line, a + at); else memset(a + at, 0, (size_t)n);
+    if (p->plane_b) plane_row(v, v->base_b, p->wx1 ? 0 : v->hs_b, v->vs_b, x, n, line, b + at); else memset(b + at, 0, (size_t)n);
+}
+
 /* streamed tables: the lines the screen shows now, recorded at their lines of the table */
 static void record(MdTall *t, const Vdp *v)
 {
     const MdtProfile *p = t->p;
-    int cam = t->cam, cols = map_cols(p);
+    int cam = t->cam;
     for (int s = table_top(p); s < scr_end(p); s++) {
         int wl = cam + s - t->wy0;
         if (wl < 0 || wl >= cache_lines(t)) continue;
@@ -459,32 +490,10 @@ static void record(MdTall *t, const Vdp *v)
             t->bak_known[wl] = t->known[wl];
             t->fresh[wl] = 1;
         }
-        for (int x = 0; p->wx1 && x < cols; x++) {           /* the whole row, in the camera's sight or not: the plane has it */
-            a[x] = p->plane_a ? plane_px(v, v->base_a, 0, v->vs_a, p->wx0 + x, s) : 0;
-            b[x] = p->plane_b ? plane_px(v, v->base_b, 0, v->vs_b, p->wx0 + x, s) : 0;
-        }
-        for (int x = p->tx0; !p->wx1 && x < p->tx1; x++) {
-            a[x] = p->plane_a ? plane_px(v, v->base_a, v->hs_a, v->vs_a, x, s) : 0;
-            b[x] = p->plane_b ? plane_px(v, v->base_b, v->hs_b, v->vs_b, x, s) : 0;
-        }
+        table_row(p, v, s, a, b);
         t->known[wl] = 1;
     }
     t->memo_changed = true;
-}
-
-/* a streamed plane's pixels of one priority, from the record */
-static void draw_cached(MdTall *t, const Vdp *v, int plane, bool high)
-{
-    const MdtProfile *p = t->p;
-    const uint8_t *m = plane ? t->map_b : t->map_a;
-    uint8_t want = high ? 0x80 : 0;
-    for (int wl = 0; wl < cache_lines(t); wl++) {
-        if (!t->known[wl]) continue;
-        const uint8_t *s = m + (size_t)wl * MAPW;
-        uint32_t *o = t->pic + (size_t)(hud_rows(t) + wl) * t->w;
-        for (int x = p->wx1 ? 0 : p->tx0, x1 = p->wx1 ? map_cols(p) : p->tx1; x < x1; x++)
-            if (s[x] && (s[x] & 0x80) == want) o[x] = v->pal[s[x] & 0x3F];
-    }
 }
 
 /* 3.9: Devil Crash's table is whole in its planes, but not its patterns: those from $2F0 change as the ball goes from a part of the
@@ -717,6 +726,49 @@ static void draw_sprites(MdTall *t, const Vdp *v, bool high)
     }
 }
 
+/* a streamed table's lines, from the record: at each pixel the first that has one of sprites, A, B (high priority), sprites, A, B
+ * (low), else the backdrop. 3.10: in one pass, 16 pixels at once (it was a pass for each of the six, over the whole table: most
+ * of the frame's time) */
+typedef uint8_t U8x16 __attribute__((vector_size(16)));
+static void draw_record(MdTall *t, const Vdp *v, bool sprites)
+{
+    static const uint8_t NONE[MAPW + 16];
+    const MdtProfile *p = t->p;
+    int dx = p->wx1 ? t->camx - p->wx0 : 0, top = table_top(p), x0 = p->wx1 ? 0 : p->tx0, x1 = p->wx1 ? map_cols(p) : p->tx1;
+    int in0 = dx < x0 ? x0 : dx, in1 = dx + 320 > x1 ? x1 : dx + 320;       /* the columns in the camera's sight */
+    uint32_t pal[64];
+    memcpy(pal, v->pal, sizeof pal);
+    pal[0] = v->backdrop;                                   /* (a pixel that is there is never colour 0 of its palette) */
+    for (int wl = 0; wl < cache_lines(t); wl++) {
+        size_t at = (size_t)wl * MAPW;
+        const uint8_t *a = t->known[wl] ? t->map_a + at : NONE, *b = t->known[wl] ? t->map_b + at : NONE;
+        const uint8_t *s = sprites && t->spr_known[wl] ? t->spr_map + at : NONE;
+        int line = wl + t->wy0 - t->cam;
+        uint8_t mix[MAPW];
+        if (sprites && line >= top && line < scr_end(p) && !t->alive[wl]) {     /* the screen's; beside it, those last seen, */
+            const uint8_t *live = t->spr_live + (size_t)line * MAPW;            /* under one that goes on past its edge */
+            for (int x = x0; x < x1; x++) mix[x] = live[x] ? live[x] : s[x];
+            if (in1 > in0) memcpy(mix + in0, live + in0, (size_t)(in1 - in0));
+            s = mix;
+        }
+        uint32_t *o = t->pic + (size_t)(hud_rows(t) + wl) * t->w;
+        for (int x = x0; x < x1; x += 16) {
+            U8x16 A = { 0 }, B = { 0 }, S = { 0 };
+            size_t n = x1 - x < 16 ? (size_t)(x1 - x) : 16;
+            if (n == 16) { memcpy(&A, a + x, 16); memcpy(&B, b + x, 16); memcpy(&S, s + x, 16); }
+            else { memcpy(&A, a + x, n); memcpy(&B, b + x, n); memcpy(&S, s + x, n); }
+            U8x16 ha = (U8x16)(A >= 0x80), hb = (U8x16)(B >= 0x80), hs = (U8x16)(S >= 0x80);
+            U8x16 as = (U8x16)(A != 0), ss = (U8x16)(S != 0);
+            U8x16 low = (S & ss) | (~ss & ((A & as) | (~as & B)));
+            U8x16 r = (S & hs) | (~hs & ((A & ha) | (~ha & ((B & hb) | (~hb & low)))));
+            uint8_t c[16];
+            r &= 0x3F;
+            memcpy(c, &r, 16);
+            for (size_t k = 0; k < n; k++) o[x + (int)k] = pal[c[k]];
+        }
+    }
+}
+
 static void copy_screen(MdTall *t, int sx0, int sy0, int w, int h, int dx, int dy)
 {
     int sw, sh, stride;
@@ -751,10 +803,9 @@ static void hud_plane_a(MdTall *t, const Vdp *v)
         uint32_t *o = t->pic + (size_t)y * t->w;
         memset(o, 0, (size_t)t->w * sizeof(uint32_t));
         o += (t->w - 320) / 2;
-        for (int x = 0; x < 320; x++) {
-            uint8_t a = plane_px(v, v->base_a, v->hs_a, v->vs_a, x, y);
-            o[x] = a ? v->pal[a & 0x3F] : 0;
-        }
+        uint8_t a[320];
+        plane_row(v, v->base_a, v->hs_a, v->vs_a, 0, 320, y, a);
+        for (int x = 0; x < 320; x++) o[x] = a[x] ? v->pal[a[x] & 0x3F] : 0;
     }
 }
 
@@ -924,10 +975,7 @@ bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o
     lines_top = o->top;
     for (int s = o->top; p->streamed && s < o->bot; s++) {
         uint8_t *a = o->a + (size_t)s * MAPW, *b = o->b + (size_t)s * MAPW;
-        for (int x = 0, n = map_cols(p); x < n; x++) {
-            a[x] = p->plane_a ? plane_px(&v, v.base_a, p->wx1 ? 0 : v.hs_a, v.vs_a, p->wx1 ? p->wx0 + x : x, s) : 0;
-            b[x] = p->plane_b ? plane_px(&v, v.base_b, p->wx1 ? 0 : v.hs_b, v.vs_b, p->wx1 ? p->wx0 + x : x, s) : 0;
-        }
+        table_row(p, &v, s, a, b);
     }
     skip_tile = skip;
     skip_n = nskip;
@@ -1105,16 +1153,18 @@ void mdt_frame(MdTall *t)
         objects_read(t->obj);                               /* (of the next frame: the list is sent as the screen ends) */
         t->have_obj = true;
     }
-    void (*plane)(MdTall *, const Vdp *, int, bool) = p->streamed ? draw_cached : draw_plane;
-    if (p->plane_b) plane(t, &v, 1, false);
-    if (p->plane_a) plane(t, &v, 0, false);
     if (flip_set(p)) draw_flip_set(t, &v, flip_set(p));
     int mid = cam + (table_top(p) + scr_end(p)) / 2 - t->wy0;
     bool bare = p->streamed && mid >= 0 && mid < cache_lines(t) && !t->known[mid];   /* 3.4: no sprites over no table */
-    if (!bare) draw_sprites(t, &v, false);
-    if (p->plane_b) plane(t, &v, 1, true);
-    if (p->plane_a) plane(t, &v, 0, true);
-    if (!bare) draw_sprites(t, &v, true);
+    if (p->streamed) draw_record(t, &v, !bare);
+    else {
+        if (p->plane_b) draw_plane(t, &v, 1, false);
+        if (p->plane_a) draw_plane(t, &v, 0, false);
+        draw_sprites(t, &v, false);
+        if (p->plane_b) draw_plane(t, &v, 1, true);
+        if (p->plane_a) draw_plane(t, &v, 0, true);
+        draw_sprites(t, &v, true);
+    }
     /* the fixed displays, as the screen shows them: the rows above the table, the panel beside it */
     if (p->hud_from_a) hud_plane_a(t, &v);
     else if (alone) { hud_narrow(t); panel_row(t, &v); }

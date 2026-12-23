@@ -217,6 +217,7 @@ void md_ram_write16(uint32_t addr, uint16_t v) { md_ram_write8(addr, (uint8_t)(v
 
 uint8_t md_vdp_reg(int r) { return reg[r & 0x1F]; }
 uint8_t md_vram8(uint32_t addr) { return vram[(addr & 0xFFFF) ^ 1]; }
+const uint8_t *md_vram(void) { return vram; }
 uint16_t md_vram16(uint32_t addr) { return *(uint16_t *)&vram[addr & 0xFFFE]; }
 
 void md_vram_copy(uint8_t *dst, uint32_t addr, size_t n)

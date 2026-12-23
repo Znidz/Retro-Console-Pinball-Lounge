@@ -19,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+typedef uint32_t DeflickerV __attribute__((vector_size(16)));
+
 #define DEFLICKER_PREV 5                 /* previous frames compared with the new one */
 
 typedef struct {
@@ -58,7 +60,28 @@ static inline const uint32_t *deflicker_frame(Deflicker *d, const uint32_t *px, 
             memcpy(o, c, (size_t)w * 4);
             memcpy(keep, c, (size_t)w * 4);
         } else {
-            for (int x = 0; x < w; x++) {
+            int x = 0;
+            /* 3.10: eight pixels at once; most are those of the frame before (a whole table is 260,000 of them, six frames
+             * of it are a lot to read) */
+            for (; x + 8 <= w; x += 8) {
+                DeflickerV a[2], b[2], q[2];
+                memcpy(a, c + x, 32);
+                memcpy(b, p1 + x, 32);
+                if (memcmp(a, b, 32) != 0) {
+                    DeflickerV r[2], t[2], u[2];
+                    memcpy(q, p2 + x, 32);
+                    memcpy(r, p3 + x, 32);
+                    memcpy(t, p4 + x, 32);
+                    memcpy(u, p5 + x, 32);
+                    memcpy(keep + x, a, 32);
+                    for (int i = 0; i < 2; i++) {
+                        DeflickerV m = (DeflickerV)(a[i] == q[i]) & (DeflickerV)(b[i] == r[i]) & (DeflickerV)(a[i] == t[i]) & (DeflickerV)(b[i] == u[i]);
+                        a[i] = (m & ((a[i] & b[i]) + (((a[i] ^ b[i]) >> 1) & 0x7F7F7F))) | (~m & a[i]);
+                    }
+                } else memcpy(keep + x, a, 32);
+                memcpy(o + x, a, 32);
+            }
+            for (; x < w; x++) {
                 uint32_t a = c[x], b = p1[x], v = a;
                 /* A B A B A B: the mix (each channel (a + b) / 2, rounded down) */
                 if (a != b && a == p2[x] && b == p3[x] && a == p4[x] && b == p5[x]) v = (a & b) + (((a ^ b) >> 1) & 0x7F7F7F);

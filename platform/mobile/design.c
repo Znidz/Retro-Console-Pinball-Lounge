@@ -1610,7 +1610,12 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
         if (back) {                                         /* 3.8: the background of a title, all over the screen */
             for (int y = 0; y < c.h; y++) {
                 const uint32_t *r = back + (size_t)(((y - L->gy) % bh + bh) % bh) * bw;
-                for (int x = 0; x < c.w; x++) put_raw(&c, x, y, r[((x - L->gx) % bw + bw) % bw]);
+                uint32_t *d = bg + (size_t)y * c.w;
+                for (int x = 0, u = (-L->gx % bw + bw) % bw; x < c.w; u = 0) {       /* a stretch of the row at once (3.10) */
+                    int n = bw - u < c.w - x ? bw - u : c.w - x;
+                    memcpy(d + x, r + u, (size_t)n * sizeof *d);
+                    x += n;
+                }
             }
             graded = true;
         } else if (off && game && gradient(game, game_stride, L->gw, L->gh, rows)) {

@@ -113,6 +113,7 @@ static void echo_run(void *job)
         if (e->m->open(E.rom, E.rom_size, 22050) != 0) { e->state = E_OFF; return; }
         e->open = true;
     }
+    if (e->state == E_OFF) return;
     if (e->load) {
         int bad = e->m->state_load(e->load);
         e->load = NULL;
@@ -158,6 +159,10 @@ void mde_open(const uint8_t *rom, size_t size, MdTall *t)
         e->l.pat = E.d->id == MDT_DEVIL ? e->l.s + (size_t)224 * MDT_W_MAX : NULL;
     }
     crew_open(&E.crew, echo_run);
+    /* 3.10: the copies are made ready now, as the game is loaded: each takes a frame's time, and it was seen as each first came */
+    for (int i = 0; i < MDE_COPIES; i++) crew_job(&E.crew, &E.e[i]);
+    crew_start(&E.crew);
+    crew_finish(&E.crew);
 }
 
 void mde_close(void)

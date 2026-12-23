@@ -79,4 +79,5 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **Patterns in the video memory may be those of the part of the table where the ball is**, not of the whole table (Devil Crash): drawn for another part they are wrong pictures at the right places.
 - **An echo that arrives still holding the plunger's key ignores the player's**: its flippers are dead for a second. It lives only once that key is let go.
 - **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.
+- **A call for each pixel of a whole table is most of the frame** (3.10: Psycho Pinball, 260,000 pixels, six layers, and each echo's own): read patterns 8 pixels at once, mix layers 16 at once, copy rows. Check with a sum of every picture of a long game, before and after: it must be the same.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

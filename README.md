@@ -1,12 +1,12 @@
 # Retro Console Pinball Lounge
 
-**Console pinball games on your phone, with the whole table on one screen.** A fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) (by Reinhard Sharapov) that keeps several pinball games in one app: on the Game Boy Super Robot Pinball, Pokémon Pinball and Generations, Kirby's Pinball Land, Revenge of the 'Gator and Little Mermaid II; on the Mega Drive Psycho Pinball, Devil Crash MD and Dragon's Revenge; with the tall tables shown whole instead of in a small window that scrolls after the ball.
+**Console pinball games on your phone, with the whole table on one screen.** A fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) (by Reinhard Sharapov) that keeps several pinball games in one app: on the Game Boy Super Robot Pinball, Pokémon Pinball and Generations, Kirby's Pinball Land, Revenge of the 'Gator and Little Mermaid II; on the Mega Drive Psycho Pinball, Devil Crash MD, Dragon's Revenge and Crüe Ball; on the Super Nintendo Battle Pinball, Jaki Crush, Pinball Dreams and Pinball Fantasies; with the tall tables shown whole instead of in a small window that scrolls after the ball.
 
 The game is played from your own ROM. Nothing of it is included here, and the ROM must never be added to this repository.
 
 ## What it does
 
-Retro Console Pinball Lounge keeps several Game Boy and Mega Drive pinball games in one app, with a game picker. You add each game's ROM yourself with **+ ADD A GAME**; nothing of any game is included here, and a ROM must never be added to this repository.
+Retro Console Pinball Lounge keeps several Game Boy, Mega Drive and Super Nintendo pinball games in one app, with a game picker. You add each game's ROM yourself with **+ ADD A GAME**; nothing of any game is included here, and a ROM must never be added to this repository.
 
 | Game | How it plays here |
 |---|---|
@@ -19,18 +19,23 @@ Retro Console Pinball Lounge keeps several Game Boy and Mega Drive pinball games
 | Devil Crash MD (Mega Drive) | The whole table on one tall screen (320 × 696, the score bar above, the game's panel beside it), at 60 frames a second. Right flipper key: also the plunger. TILT: the game's tilt |
 | Dragon's Revenge (Mega Drive) | The whole table on one tall screen (424 × 712: all of its width, the balls and score above), at 60 frames a second. Right flipper key: also the plunger. TILT: the game's nudges |
 | Crüe Ball (Mega Drive) | The whole table on one tall screen (370 × 810, the display under it), all six flippers live wherever the ball is. Right flipper key: also the plunger, held and let go |
+| Pinball Dreams, Pinball Fantasies (Super Nintendo) | All eight tables whole and at their full width (320 pixels; the console showed 256 and scrolled sideways as well), the display under them. Nothing scrolls. Right flipper key: also the plunger, held and let go. The tables' lamps, flippers and creatures out of the ball's part stay live. In the menus the right key is START |
+| Jaki Crush (Super Nintendo) | The whole table on one tall screen (256 × 760, the score above it, always there), everything on it alive wherever the ball is. Right flipper key: also the plunger |
+| Battle Pinball (Super Nintendo) | Gundam's board of two screens shown whole, the score under it; the boards of one screen (Ultraman, Kamen Rider, the others and their special boards) as wide as the phone. Right flipper key: also the plunger |
 
 On the tall tables of every game, the walls at the sides of the table are continued to the edges of the screen.
 
-**VIEW** (in the menu, remembered for each game): WHOLE TABLE shows all the table at once; FULL WIDTH shows it as wide as the screen and scrolls with the ball, the score display staying in place. Devil Crash (its table alone, the score bar fitted to it, its side panel in a row under the score: B.P, B.T, B.M and the bonus stages entered) and Dragon's Revenge start in FULL WIDTH; the others in WHOLE TABLE.
+**VIEW** (in the menu, remembered for each game): WHOLE TABLE shows all the table at once; FULL WIDTH shows it as wide as the screen and scrolls with the ball, the score display staying in place. Devil Crash (its table alone, the score bar fitted to it, its side panel in a row under the score: B.P, B.T, B.M and the bonus stages entered) Psycho Pinball, Dragon's Revenge, Crüe Ball and Jaki Crush start in FULL WIDTH; the others in WHOLE TABLE.
 
 **Mega Drive.** The Mega Drive is [Genesis Plus GX](https://github.com/ekeeke/Genesis-Plus-GX) (`src/md/gpgx`), under its own licence (`src/md/gpgx/LICENSE.txt`: free, not for sale). Only `src/md/md.c` (its front end), `src/md/mdtall.c` (the whole tables) and `src/md/md_none.c` are this project's; `cart_hw/yx5200.c` is replaced by an empty one (an MP3 cartridge module no pinball game uses). The bonus screens and menus of these games are their own 320 × 224 screen. A table that is streamed into the video memory as the camera moves (Psycho Pinball, Dragon's Revenge) is kept as the camera last saw each part: a light that changes far from the ball shows its change when the camera comes back to it.
+
+**Super Nintendo.** The Super Nintendo is [LakeSnes](https://github.com/dinkc64/LakeSnes) (`src/sn/lakesnes`, MIT licence), its changes listed in `README-changes.md` there. `src/sn/sn.c` (its front end), `snline.c` (a line of the picture, of any width) and `sntall.c` (the whole tables) are this project's. The parts of a table out of the console's view are shown by other machines that run beside the game, silent (docs/ARCHITECTURE.md, *Echoes*).
 
 **Colour patches.** Kirby's Pinball Land DX (kkzero) and Revenge of the 'Gator Gold (IPS patches) are not included. Add the patch file with + ADD GAMES like a ROM: it is kept in the app and applied to the original ROM of its game, now or whenever that ROM is added (a .zip holding both works too). IPS and BPS patches are supported; a BPS patch checks that it fits the ROM. An IPS patch has no check, so put the game's name in the file name (kirby, gator, mermaid) when you add it before the ROM. The patched game replaces the original in its slot; the original is kept inside the app.
 
 ## What you need
 
-Your own ROMs: Super Robot Pinball (English patch, title `S.PINBALL`, code `BSUJ`), Pokémon Pinball (US), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, Kirby's Pinball Land, Revenge of the 'Gator; on the Mega Drive Psycho Pinball, Devil Crash MD (Japan) and Dragon's Revenge (.md, .bin or .gen files). Games are recognised from their headers. A .zip with the ROM inside is fine.
+Your own ROMs: Super Robot Pinball (English patch, title `S.PINBALL`, code `BSUJ`), Pokémon Pinball (US), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, Kirby's Pinball Land, Revenge of the 'Gator; on the Mega Drive Psycho Pinball, Devil Crash MD (Japan), Dragon's Revenge and Crüe Ball (.md, .bin or .gen files); on the Super Nintendo Battle Pinball (Japan), Jaki Crush (Japan), Pinball Dreams (USA) and Pinball Fantasies (USA) (.sfc or .smc files). Games are recognised from their headers. A .zip with the ROM inside is fine.
 
 ## Android
 
@@ -119,4 +124,6 @@ Pinball NS by Reinhard Sharapov (2026), the project this is forked from: its emu
 
 Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, Copyright 2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team; all rights reserved under its licence (`src/md/gpgx/LICENSE.txt`).
 
-Super Robot Pinball © 1999 Banpresto, developed by Jupiter. Psycho Pinball © 1994 Codemasters Software Co. Ltd. Devil Crash MD © 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge © 1993 Tengen, Inc. Mega Drive and Genesis are trademarks of Sega. Pokémon Pinball © 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. © 1999 HAL Laboratory, Inc., Jupiter Corp. Game Boy and Game Boy Color are trademarks of Nintendo. This project contains no part of any game.
+LakeSnes: Copyright 2021-2023 angelo_wf, 2024-2025 dinkc64 and contributors, MIT licence (`src/sn/lakesnes/LICENSE.txt`).
+
+Super Robot Pinball © 1999 Banpresto, developed by Jupiter. Psycho Pinball © 1994 Codemasters Software Co. Ltd. Devil Crash MD © 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge © 1993 Tengen, Inc. Crüe Ball © 1992 NuFX, Electronic Arts. Battle Pinball © 1995 Banpresto and the owners of its characters. Jaki Crush © 1992 Naxat Soft. Pinball Dreams and Pinball Fantasies © 21st Century Entertainment, Digital Illusions; Spidersoft, GameTek. Super Nintendo is a trademark of Nintendo. Mega Drive and Genesis are trademarks of Sega. Pokémon Pinball © 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. © 1999 HAL Laboratory, Inc., Jupiter Corp. Game Boy and Game Boy Color are trademarks of Nintendo. This project contains no part of any game.

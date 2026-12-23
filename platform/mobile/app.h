@@ -20,6 +20,7 @@
 enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2,
        APP_GAME_MERMAID = 3, APP_GAME_KIRBY = 4, APP_GAME_GATOR = 5,       /* these three: srp_plain_game + 2 */
        APP_GAME_PSYCHO = 6, APP_GAME_DEVIL = 7, APP_GAME_DRAGON = 8, APP_GAME_CRUE = 9,     /* the Mega Drive's: pb_md_rom + 5 */
+       APP_GAME_BATTLE = 10, APP_GAME_JAKI = 11, APP_GAME_DREAMS = 12, APP_GAME_FANTASIES = 13,           /* the Super Nintendo's: pb_sn_rom + 9 */
        APP_GAMES };
 
 typedef struct {
@@ -74,7 +75,7 @@ typedef struct {
 
 /* VIEW: FULL WIDTH at first for Devil Crash (its table and panel) and Dragon's Revenge (tall for its width) */
 #define APP_WIDE_DEFAULT ((1u << APP_GAME_PSYCHO) | (1u << APP_GAME_DEVIL) | (1u << APP_GAME_DRAGON) | \
-                          (1u << APP_GAME_CRUE))   /* Psycho: 3.0 */
+                          (1u << APP_GAME_CRUE) | (1u << APP_GAME_JAKI))   /* Psycho: 3.0; Jaki Crush: 3.5 */
 
 int  app_init(MobileApp *a, const char *dir, uint32_t sample_rate);
 void app_free(MobileApp *a);

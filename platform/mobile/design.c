@@ -419,7 +419,8 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     /* the screens of the Game Boy's size, and (3.0) any other screen shorter than the table the layout is made for (a
      * title, a cutscene, a menu: the Mega Drive's 224 rows): centred between the top and the controls, never under the
      * camera cut-out; what they show continues above and below them */
-    if (!table && (gh <= PB_STAGE_H || (wide && gh < lh))) {
+    if (!table ? gh <= PB_STAGE_H || (wide && gh < lh) || gh * 4 < top * 3 :
+        wide && gh * 4 < lh * 3) {                                             /* (3.5) and a board of one screen (Battle Pinball) */
         int y = (top - gh) / 2;
         if (y > L->gy) L->gy = y;
     }

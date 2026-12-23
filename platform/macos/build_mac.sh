@@ -28,7 +28,7 @@ MACOS_SDK=14.0
 newest() { ls -d "$@" 2>/dev/null | sort -V | tail -1; }
 
 SRCS="platform/macos/main_macos.c platform/desktop/desk.c platform/mobile/ui.c platform/mobile/design.c platform/mobile/screen.c
-      src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c src/md/md_none.c src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c src/core/gbc_apu.c"
+      src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c src/md/md_none.c src/sn/sn_none.c src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c src/core/gbc_apu.c"
 FRAMEWORKS="AppKit Foundation CoreFoundation CoreGraphics CoreVideo QuartzCore AudioToolbox GameController"
 WARN="-Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Wno-missing-field-initializers"
 

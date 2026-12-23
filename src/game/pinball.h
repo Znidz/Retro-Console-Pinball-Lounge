@@ -2,8 +2,8 @@
  * pinball.h - the games behind one interface (pb_*), and the runtime of Pokemon Pinball.
  *
  * Every front-end and tool plays every game through pb_init, pb_run_frame, pb_frame, pb_audio... pb_init tells the game from
- * its header and pb->srp (Game Boy games but Pokemon's: srp.h, kirby.h, mermaid.h) or pb->md (Mega Drive: mdtall.h) then
- * does the work; with neither, the rest of this file: Pokemon Pinball. docs/ARCHITECTURE.md has the whole.
+ * its header and pb->srp (Game Boy games but Pokemon's: srp.h, kirby.h, mermaid.h) pb->md (Mega Drive: mdtall.h) or
+ * pb->sn (Super Nintendo: sntall.h) then does the work; with neither, the rest of this file: Pokemon Pinball. docs/ARCHITECTURE.md has the whole.
  *
  * "Pokemon Pinball : table complete":
  * Runs the US Pokemon Pinball ROM (or Pokemon Pinball Generations, made from it) on the C core and
@@ -19,6 +19,7 @@
 #include "srp.h"
 #include "../md/md.h"
 #include "../md/mdtall.h"
+#include "../sn/sntall.h"
 
 #define PB_PAGE_MAIN 0       /* bottom half, bonus stages, menus */
 #define PB_PAGE_TOP  1       /* top half of the field            */
@@ -104,6 +105,7 @@ typedef struct {
     /* a Mega Drive game (md.h: its machine, the only one; mdtall.h: its tall picture), else NULL; not in snapshots */
     MdTall *md;
     bool md_owner;                       /* this one opened the Mega Drive (and closes it) */
+    SnTall *sn;                          /* 3.5: a Super Nintendo game (sn.h, sntall.h), else NULL; not in snapshots */
     /* 3.0: the flippers out of the console's view, as last seen up and down (pinball.c, flip_keep); not in snapshots */
     struct FlipKeep *fk;
     bool wide_field;                     /* pb_set_full_width: Pokemon's field scrolled too (3.1) */
@@ -120,13 +122,16 @@ bool pb_is_kirby(const Pinball *pb);            /* Kirby's Pinball Land (its who
 int  pb_md_game(const Pinball *pb);
 /* a Mega Drive ROM this app plays: its MDT_*, else 0 (the ROM is not run) */
 int  pb_md_rom(const uint8_t *rom, size_t size);
+/* the same of the Super Nintendo's (Battle Pinball, Jaki Crush, Pinball Dreams, Pinball Fantasies: sntall.h): SNT_*, else 0 */
+int  pb_sn_game(const Pinball *pb);
+int  pb_sn_rom(const uint8_t *rom, size_t size);
 bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its whole table too: kirby.h) */
 /* the size the phone's layout is made for, whatever the picture of the moment (a game with a tall table: its menus and
  * screens get the same scale, the controls stay where they are); 0 x 0: the picture's own */
 void pb_layout_size(const Pinball *pb, int *w, int *h);
 /* FULL WIDTH (the app's VIEW): a table with a panel beside it (Devil Crash) is drawn without it, to fill the screen's width */
 void pb_set_full_width(Pinball *pb, bool on);
-/* 3.0: a Mega Drive table streamed as the camera moves: the picture of its tables as last seen, as bytes to keep in a file
+/* 3.0: a Mega Drive or Super Nintendo table streamed as the camera moves: the picture of its tables as last seen, as bytes to keep in a file
  * (malloc'd; NULL: none, or nothing new since the last call unless `always`), and back as the game starts */
 uint8_t *pb_table_memo(Pinball *pb, size_t *size, bool always);
 void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size);

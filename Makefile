@@ -35,9 +35,16 @@ build/md.a: $(MD_SRC) $(wildcard src/md/*.h) | build
 	rm -rf build/mdobj && mkdir -p build/mdobj
 	for f in $(MD_SRC); do $(CC) $(MD_CFLAGS) -c $$f -o build/mdobj/$$(basename $$f .c).o || exit 1; done
 	ar rcs $@ build/mdobj/*.o
-GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c build/md.a
+# the Super Nintendo: LakeSnes (src/sn/lakesnes, MIT) and its front end
+SN_SRC := $(sort $(filter-out src/sn/sn_none.c,$(wildcard src/sn/*.c src/sn/lakesnes/*.c)))
+SN_CFLAGS = -O2 -std=gnu11 -Wall -Wextra
+build/sn.a: $(SN_SRC) $(wildcard src/sn/*.h src/sn/lakesnes/*.h) | build
+	rm -rf build/snobj && mkdir -p build/snobj
+	for f in $(SN_SRC); do w=; case $$f in */lakesnes/*) w=-w ;; esac; $(CC) $(SN_CFLAGS) $$w -c $$f -o build/snobj/sn_$$(basename $$f .c).o || exit 1; done
+	ar rcs $@ build/snobj/*.o
+GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c build/md.a build/sn.a
 MOBILE = platform/mobile/app.c platform/mobile/ui.c platform/mobile/design.c platform/mobile/screen.c
-HDRS   = $(wildcard src/core/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
+HDRS   = $(wildcard src/core/*.h src/md/*.h src/sn/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
 
 all: tools windows
 
@@ -47,19 +54,19 @@ build:
 	mkdir -p build
 
 build/pbrun: tools/pbrun.c $(GAME) $(CORE) $(HDRS) | build
-	$(CC) $(CFLAGS) -o $@ tools/pbrun.c $(GAME) $(CORE) -lm
+	$(CC) $(CFLAGS) -o $@ tools/pbrun.c $(GAME) $(CORE) -lpthread -lm
 
 build/pbdebug: tools/pbdebug.c $(GAME) $(CORE) $(HDRS) | build
-	$(CC) $(CFLAGS) -o $@ tools/pbdebug.c $(GAME) $(CORE) -lm
+	$(CC) $(CFLAGS) -o $@ tools/pbdebug.c $(GAME) $(CORE) -lpthread -lm
 
 build/audiotest: tools/audiotest.c $(MOBILE) $(GAME) $(CORE) $(HDRS) | build
 	$(CC) $(CFLAGS) -o $@ tools/audiotest.c $(MOBILE) $(GAME) $(CORE) -lpthread -lm
 
 build/uisim: tools/uisim.c $(MOBILE) $(GAME) $(CORE) $(HDRS) | build
-	$(CC) $(CFLAGS) -o $@ tools/uisim.c $(MOBILE) $(GAME) $(CORE) -lm
+	$(CC) $(CFLAGS) -o $@ tools/uisim.c $(MOBILE) $(GAME) $(CORE) -lpthread -lm
 
 build/uisim_gl: tools/uisim.c platform/android/gles_render.c $(MOBILE) $(GAME) $(CORE) $(HDRS) | build
-	$(CC) $(CFLAGS) -DUISIM_GL -o $@ tools/uisim.c platform/android/gles_render.c $(MOBILE) $(GAME) $(CORE) -lm -lEGL -lGLESv2
+	$(CC) $(CFLAGS) -DUISIM_GL -o $@ tools/uisim.c platform/android/gles_render.c $(MOBILE) $(GAME) $(CORE) -lpthread -lm -lEGL -lGLESv2
 
 build/androidmock: tools/androidmock/androidmock.c platform/android/main_android.c platform/android/gles_render.c $(MOBILE) $(GAME) $(CORE) $(HDRS) | build
 	$(CC) -O2 -std=gnu11 -Wall -Wno-unused-function -Wno-incompatible-pointer-types -DPB_MOCK \
@@ -74,7 +81,7 @@ build/motiontest: tools/motiontest.c platform/mobile/motion.h | build
 	$(CC) $(CFLAGS) -o $@ tools/motiontest.c -lm
 
 build/ndicon: tools/ndicon.c platform/mobile/design.c $(GAME) $(CORE) $(HDRS) | build
-	$(CC) $(CFLAGS) -o $@ tools/ndicon.c platform/mobile/design.c $(GAME) $(CORE) -lm
+	$(CC) $(CFLAGS) -o $@ tools/ndicon.c platform/mobile/design.c $(GAME) $(CORE) -lpthread -lm
 
 build/mdprobe: tools/mdprobe.c build/md.a | build
 	$(CC) $(CFLAGS) -o $@ tools/mdprobe.c build/md.a -lm

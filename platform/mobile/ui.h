@@ -56,10 +56,10 @@ enum {
 #define UI_FLIPPAD_MM 57.0f
 #define UI_FLIPPAD_MARGIN_MM 2.0f
 #define UI_PAD_ADJ_MAX 6              /* PAD EDGE: -6 to +6 mm, in steps of 2 */
-#define UI_PICK_GAMES 10
+#define UI_PICK_GAMES 14
 
 #define UI_MENU_ITEMS 17
-#define UI_ABOUT_PAGES 5
+#define UI_ABOUT_PAGES 6
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
  * third the left tilt, its middle the upper tilt, its right third the right tilt, from top to bottom;
@@ -157,7 +157,7 @@ typedef struct {
     int picker_hot;
     /* no game yet: explanation screen */
     bool no_rom;
-    char no_rom_detail[400];
+    char no_rom_detail[560];
 } Ui;
 
 void ui_init(Ui *ui);

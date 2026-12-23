@@ -42,6 +42,9 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 | `src/core/` | Game Boy / Game Boy Color emulator |
 | `src/md/md.c`, `md.h` | the Mega Drive (Genesis Plus GX, in `src/md/gpgx/`) behind a few calls |
 | `src/md/mdtall.c` | Mega Drive tables as one tall picture |
+| `src/sn/sn.c`, `sn.h` | the Super Nintendo (LakeSnes, in `src/sn/lakesnes/`) behind a few calls; many machines at once |
+| `src/sn/snline.c` | a line of the Super Nintendo's picture, of any width |
+| `src/sn/sntall.c` | Super Nintendo tables as one tall picture, their parts out of view alive (echoes) |
 | `src/game/pinball.c` | the `pb_*` interface, Pokémon Pinball, the flippers out of view (`flip_keep`) |
 | `src/game/srp.c`, `kirby.c`, `mermaid.c` | Super Robot Pinball; Kirby and Revenge of the 'Gator; Little Mermaid II |
 | `platform/mobile/app.c` | the app: ROMs, patches, saves, settings, menu actions |
@@ -68,4 +71,6 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **A byte that seems to name the screen may be something else** (the music, the last event). Check it over long random games, on every kind of screen, going into a table and coming back to it: Kirby's tables were lost after each ball because of one.
 - **Saving the machine does not save its last picture** (`g->fb`): put it back too after a sweep, or it shows for a frame.
 - **"It is a separate screen of the game" is a guess until checked.** Look at the console's own picture, and at what the player says.
+- **Code that runs on several threads has no `static` buffers.** The echoes of the Super Nintendo draw their lines at the same time.
+- **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

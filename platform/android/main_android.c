@@ -907,7 +907,8 @@ static void import_from_external_dir(const char *dir)
         size_t n = strlen(e->d_name);
         if (n < 4) continue;
         const char *ext = e->d_name + n - 4;
-        if (strcasecmp(ext, ".gbc") != 0 && strcasecmp(ext + 1, ".gb") != 0 && strcasecmp(ext, ".ips") != 0) continue;
+        if (strcasecmp(ext, ".gbc") != 0 && strcasecmp(ext + 1, ".gb") != 0 && strcasecmp(ext, ".ips") != 0 &&
+            strcasecmp(ext, ".sfc") != 0 && strcasecmp(ext, ".smc") != 0) continue;
         char path[1024];
         snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
         FILE *f = fopen(path, "rb");

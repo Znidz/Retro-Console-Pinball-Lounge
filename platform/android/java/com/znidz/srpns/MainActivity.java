@@ -28,7 +28,7 @@ public class MainActivity extends NativeActivity {
     private static final int REQUEST_FOLDER = 7422;
     private static final int MAX_FILE = 16 << 20;
     private static final int MAX_FILES = 400;
-    private static final String[] EXTENSIONS = { ".gb", ".gbc", ".md", ".bin", ".gen", ".zip", ".ips", ".bps" };
+    private static final String[] EXTENSIONS = { ".gb", ".gbc", ".md", ".bin", ".gen", ".sfc", ".smc", ".zip", ".ips", ".bps" };
 
     private static native void nativeRom(byte[] data, String name);
     private static native void nativeBatch(boolean begin, boolean autoScan);

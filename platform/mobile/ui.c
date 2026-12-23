@@ -289,6 +289,11 @@ static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sha
     "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge: Copyright 1993 Tengen, Inc. Crue Ball: Copyright 1992 NuFX, Electronic Arts. Mega Drive " \
     "and Genesis are trademarks of Sega. The Mega Drive is Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, " \
     "2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team (its licence: not for sale)."
+#define RIGHTS_SN \
+    "Battle Pinball: Copyright 1995 Banpresto, Ishimori Pro, Toei, Tsuburaya Pro, Sotsu Agency, Sunrise. " \
+    "Jaki Crush: Copyright 1992 Naxat Soft. Pinball Dreams, Pinball Fantasies: Copyright 1993-1995 21st Century Entertainment, " \
+    "Digital Illusions; Spidersoft, GameTek. Super Nintendo is a trademark of Nintendo. The Super Nintendo is LakeSnes: " \
+    "Copyright 2021-2023 angelo_wf, 2024-2025 dinkc64 (MIT licence)."
 
 /* ---- the menu's box and rows (3.1): the size of the screen's, not of the game's picture */
 typedef struct { UiRect box; float px, tpx, head, row, gap; int entry[NMENU], n; } MenuBox;
@@ -409,6 +414,7 @@ static const char *about_page_text(const Ui *ui, int page, const char **title)
     case 1: *title = "THE CONTROLS"; return ui->about_hint ? ui->about_hint : ABOUT_CONTROLS;
     case 2: *title = "CREDITS"; snprintf(buf, sizeof buf, "%s%s", MENU_CREDITS, RIGHTS_GB); return buf;
     case 3: *title = "CREDITS"; return RIGHTS_MD;
+    case 4: *title = "CREDITS"; return RIGHTS_SN;
     default: *title = "THIS PHONE"; return ui->info;
     }
 }
@@ -609,7 +615,8 @@ static void recompute(Ui *ui)
 /* short enough for one size of letters on every button (3.1) */
 static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKÉMON PINBALL", "POKÉMON GENERATIONS", "SUPER ROBOT PINBALL",
                                                       "LITTLE MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
-                                                      "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE", "CRUE BALL" };
+                                                      "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE", "CRUE BALL",
+                                                      "BATTLE PINBALL", "JAKI CRUSH", "PINBALL DREAMS", "PINBALL FANTASIES" };
 
 /* the button of game i: x, y, w, h (the same for the drawing and the touches) */
 static UiRect pick_rect(const Ui *ui, int i)
@@ -666,12 +673,18 @@ static void draw_picker(const Ui *ui, UiList *l)
     /* one size for every name: whole pixels, the largest the longest one fits in */
     float inner = r0.w - 2 * px * 6, big = px * 2;
     for (int i = 0; i < UI_PICK_GAMES; i++) while (big > px && text_w(PICK_NAME[i], big) > inner) big -= 1;
-    if (r0.h < (FONT_H * big + FONT_H * px + px * 9)) big = px;                 /* a short screen: a name and its line under it */
+    if (r0.h < (FONT_H * big + FONT_H * px + px * 9)) big = px;                 /* short rows: a name and its line under it */
+    bool line = r0.h < 2 * FONT_H * px + px * 9;                                /* shorter: both on one line, at its two ends (3.5) */
     for (int i = 0; i < UI_PICK_GAMES; i++) {
         UiRect r = pick_rect(ui, i);
         bool on = ui->picker_installed[i], hot = ui->picker_hot == i, last = on && i == ui->picker_current;
         push_box(l, r, px * 5, !on ? COL_PANEL : hot ? COL_HOT : COL_ROW, !on ? COL_LINE : last ? COL_ACCENT : COL_EDGE, px);
         const char *sub = !on ? "NOT ADDED" : last ? "LAST PLAYED" : NULL;
+        if (line) {
+            push_text(l, r.x + px * 6, floorf(r.y + (r.h - FONT_H * px) / 2 + 0.5f), px, on ? COL_TEXT : COL_OFF, PICK_NAME[i]);
+            if (sub) push_text(l, r.x + r.w - px * 6 - text_w(sub, px), floorf(r.y + (r.h - FONT_H * px) / 2 + 0.5f), px, on ? COL_ACCENT : COL_OFF, sub);
+            continue;
+        }
         float block = FONT_H * big + (sub ? px * 4 + FONT_H * px : 0), ty = r.y + (r.h - block) / 2;
         push_text_c(l, r.x + r.w / 2, ty + FONT_H * big / 2, big, on ? COL_TEXT : COL_OFF, PICK_NAME[i]);
         if (sub) push_text_c(l, r.x + r.w / 2, ty + FONT_H * big + px * 4 + FONT_H * px / 2, px, on ? COL_ACCENT : COL_OFF, sub);
@@ -686,7 +699,7 @@ static void draw_picker(const Ui *ui, UiList *l)
     push_para(l, cx, ar.y + ar.h + px * 9, r0.w, px, COL_DIM, ui->can_folder ?
               "Choose ROM files or zips, or a folder: all its games are added, and new ones each time the app starts. "
               "Patches (.ips, .bps) are applied." :
-              "Choose a game's ROM file (.gbc, .gb, .md, .bin or a .zip). A patch (.ips, .bps) is applied to its game.");
+              "Choose a game's ROM file (.gbc, .gb, .md, .sfc or a .zip). A patch (.ips, .bps) is applied to its game.");
 }
 
 void ui_touch(Ui *ui, int action, int id, float x, float y)
@@ -858,15 +871,15 @@ void ui_nd_state(const Ui *ui, NdState *st)
 /* the explanation, with the platform's way to open a ROM (Ui.no_rom_how) */
 static const char *no_rom_msg(const Ui *ui)
 {
-    static char buf[3072];
+    static char buf[4096];
     snprintf(buf, sizeof buf, "%s%s%s",
              "Retro Console Pinball Lounge plays the ROMs of your own cartridges, which are not included. Game Boy: Super "
              "Robot Pinball (English patch), Pokémon Pinball (US) and Generations 1.6, Kirby's Pinball Land, Revenge of the "
-             "'Gator and Little Mermaid II. Mega Drive: Psycho Pinball, Devil Crash MD, Dragon's Revenge and Crue Ball. Colour and "
-             "Generations patches (.ips, .bps) are applied to their games.\n\n",
+             "'Gator and Little Mermaid II. Mega Drive: Psycho Pinball, Devil Crash MD, Dragon's Revenge and Crue Ball. Super Nintendo: "
+             "Battle Pinball, Jaki Crush, Pinball Dreams and Pinball Fantasies. Colour and Generations patches (.ips, .bps) are applied to their games.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
              "The app keeps its own copy: you only have to do it once.\n\n"
-             "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS_GB " " RIGHTS_MD);
+             "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS_GB " " RIGHTS_MD " " RIGHTS_SN);
     return buf;
 }
 

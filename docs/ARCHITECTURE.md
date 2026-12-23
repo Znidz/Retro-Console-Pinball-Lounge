@@ -40,7 +40,7 @@ Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEF
 | `pb_set_full_width` | the table alone, without a panel beside it |
 | `pb_snapshot_*`, `pb_sram`, `pb_table_memo` | saves; the recorded parts of a streamed table |
 
-`Pinball` holds one of three engines: `pb->md` (Mega Drive), `pb->srp` (Game Boy games but Pokémon's), or neither (Pokémon Pinball, the original of the project).
+`Pinball` holds one of four engines: `pb->md` (Mega Drive), `pb->sn` (Super Nintendo), `pb->srp` (Game Boy games but Pokémon's), or neither (Pokémon Pinball, the original of the project).
 
 ## How each kind of table is drawn
 
@@ -50,11 +50,22 @@ Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEF
 | Whole map in work RAM | Super Robot Pinball | Drawn from the map; the game's visibility test is hooked so that it draws every object (`srp.c`) |
 | Floors in a ring, camera in steps | Kirby, Revenge of the 'Gator | Each floor captured; at the start a copy of the machine is run with the ball pushed through all floors, then thrown away (`kirby.c`) |
 | Whole map in video memory | Devil Crash | Drawn from the planes at each frame (`draw_plane` in `mdtall.c`) |
+| Lines drawn wide, the rest by echoes | Pinball Dreams, Pinball Fantasies, Jaki Crush, Battle Pinball | At each line the console draws, the same line is drawn at the table's whole width (`Ppu.lineFn`, `live_line` in `sntall.c`); the lines out of the view come from the echoes, or from the record (`far_lines`) |
 | Streamed as the camera moves | Psycho Pinball, Dragon's Revenge, Little Mermaid II | Each line recorded at its place as the camera shows it; the parts never seen are fetched by a *sweep* |
 
 **Sweep.** The machine is saved, the camera's words in memory are moved over the whole table while the frames are recorded, and the machine is put back. The player sees and hears nothing. It takes some tens of milliseconds, once a table, while the ball waits. What was recorded is saved with the game (`table.map`), so it is needed once.
 
 **Recorded pixels are palette indexes** on the Mega Drive (bit 7 priority, bits 0-5 colour), so that fades and colour cycles still apply. Little Mermaid II records RGB.
+
+## Echoes
+
+What a console does not show, most games do not move: out of its view a table is dead. On the Super Nintendo (`Echo` in `sntall.c`), and for Kirby and Gator (`KbEcho` in `kirby.c`), the parts out of view are shown by **other machines that run beside the game**:
+
+1. A machine is made a copy of the game's, and silent. Its ball is held still, by writing its place and speed at each frame, where the game's own camera then shows the part wanted.
+2. It gets the player's flipper keys. Its lines are drawn at their place of the table, without its ball.
+3. It does not know what the ball does in the real game after the copy. So another copy is always on its way, for the part whose echo is the oldest, and takes its place once its camera has arrived: every part is a few seconds old at most.
+
+Nothing goes back to the game. An echo whose ball the game itself holds (on the plunger) launches it first. The Super Nintendo's run on two threads while the game runs on the game's; a phone too slow for them (`SLOW`) does without, and shows the parts as last seen.
 
 ## Sprites out of view
 

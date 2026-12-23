@@ -119,6 +119,12 @@ build_lib() {
     for f in $(find src/md -name '*.c' ! -name md_none.c | sort); do
         "$CC" $MD_CFLAGS $MD_INC -c "$f" -o "$O/md_$(basename "$f" .c).o"
     done
+    # the Super Nintendo: LakeSnes (src/sn/lakesnes, MIT) and its front end
+    SN_CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC -O2 -std=gnu11 -w -fvisibility=hidden -ffunction-sections \
+ -fdata-sections -fno-stack-protector $ARCHFLAGS -DNDEBUG"
+    for f in $(find src/sn -name '*.c' ! -name sn_none.c | sort); do
+        "$CC" $SN_CFLAGS -c "$f" -o "$O/sn_$(basename "$f" .c).o"
+    done
     [ -z "$ASM" ] || "$CC" $CFLAGS -c "$ASM" -o "$O/$(basename "$ASM" .S).o"
 
     # stub system libraries: one empty function per symbol the code uses

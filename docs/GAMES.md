@@ -16,6 +16,10 @@ Found by watching the games run; all of it is used in the code named. Addresses 
 | Devil Crash MD (Japan) | name `DEVIL CRASH MD` | 7, `dev_` |
 | Dragon's Revenge (USA, Europe) | name `DRAGON'S REVENGE` | 8, `drg_` |
 | Crue Ball (USA, Europe) | name `CRUE BALL` | 9, `cru_` |
+| Battle Pinball (Japan) | name `BATTLE PINBALL` | 10, `bat_` |
+| Jaki Crush (Japan) | name `JAKI CRUSH` | 11, `jak_` |
+| Pinball Dreams (USA) | name `PINBALL DREAMS` | 12, `drm_` |
+| Pinball Fantasies (USA) | name `PINBALL FANTASIES` | 13, `fan_` |
 
 ## Pokémon Pinball, Generations
 
@@ -87,3 +91,31 @@ A profile says which video registers mean "this is a table", which planes the ta
 ### Flippers of the streamed tables
 
 Their boxes, in picture coordinates, are the table `FK_DEFS` in `pinball.c`, found with `uisim flipheat:`.
+
+## The Super Nintendo tables (`PROFILES` in `sntall.c`)
+
+LoROM, NTSC, no battery. Recognised by the name in their header. On all four, L and R nudge, START pauses, and **SELECT ends the game** (but in Battle Pinball): the app never presses it.
+
+### Pinball Dreams, Pinball Fantasies
+
+The same engine. Mode 1; maps `$7000` and `$7800`, tiles `$0000` with `$2000` (Dreams) or `$3000` (Fantasies; Speed Devils has them the other way round); the display is background 3, the screen's lines from 201 (Dreams) or 192.
+
+- Tables of 320 x 520 and 320 x 574. All 320 columns of a row are always loaded: the lines in view are drawn whole, no need to scroll sideways.
+- Table: `$7E0704` (Dreams: Ignition, Steel Wheel, Beat Box, Nightmare), `$7E03C6` (Fantasies: Party Land, Speed Devils, Billion Dollar Gameshow, Stones 'n Bones). Camera `$30`: -8 to 320, to 383.
+- **The ball**: `$36` x and `$39` y, 24 bits, 1/1024 of a pixel, 7.25 pixels from its sprite's corner; speeds `$3C`, `$3E`. Sprite tile `$02`, 16 x 16. Held still anywhere it scores nothing. Out of play it is at 139, 521 (583).
+- Before a game the camera goes over the whole table, which records it. Rows come late near the edges of the view when the camera is fast.
+- Keys: LEFT, A; B or DOWN is the plunger. The menus choose with START.
+
+### Jaki Crush
+
+- 256 x 760, rows streamed. Background 1 the table (map `$1000`), background 2 the ogre's face, added from the other screen. Camera `$1C67`, 0 to 536, a frame ahead; the scroll is that and 232, in 8 bits.
+- The score is background 1's columns 32 to 63, rows 7 to 30, always there; the game passes it over the table's first lines now and then.
+- **The ball** is an object in tables of 48 words: x `$598`, y `$658`, speeds `$718`, `$7D8` (8.8), 6 pixels from its sprite's corner (tiles `$0C`, `$0E`, `$2C`, `$2E`). **The camera follows its speed**, and only when it is within 12 lines of the top or 96 of the bottom of the screen: so it is driven, by a ball held near an edge with a speed (`hold`).
+- Keys: LEFT, A; A held and let go is the plunger.
+
+### Battle Pinball
+
+- Four stages: Ultraman, Gundam, Loa, Kamen Rider, and their special boards. Maps `$4000`, `$4800`. A board of one screen is at scroll 288; the upper half of the map then holds pieces of its animations. **Gundam's is two screens**, scroll 64 to 288, all of it in the video memory.
+- BONUS, BALL and the score are background 3 over the last 32 lines: put under Gundam's board.
+- **The ball**: y 8.8 at `$420` and its page at `$402`, x 8.8 at `$422`; speeds `$410`, `$412`. Its sprite's corner is 8 left and 12 above. Tile `$42`.
+- Keys: LEFT, A; B held 80 frames and let go is the plunger, and a flipper in play.

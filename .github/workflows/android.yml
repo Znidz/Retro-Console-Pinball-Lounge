@@ -59,7 +59,7 @@ jobs:
         run: |
           gh release delete latest --cleanup-tag --yes || true
           gh release create latest build/Retro-Console-Pinball-Lounge.apk --target "$GITHUB_SHA" --title "Retro Console Pinball Lounge (latest build)" \
-            --notes "Fourteen Game Boy, Mega Drive and Super Nintendo pinball games, with the whole table on one screen. Android 8.0 or later, 64-bit ARM.
+            --notes "Nine Game Boy, Mega Drive and Super Nintendo pinball games, with the whole table on one screen. Android 8.0 or later, 64-bit ARM.
 
           Install the APK, then add your own ROMs with + ADD GAMES or + ADD FOLDER. No game is included. The list of games and the controls are in the [README](https://github.com/${GITHUB_REPOSITORY}#readme).
 

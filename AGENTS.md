@@ -42,6 +42,7 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 | `src/core/` | Game Boy / Game Boy Color emulator |
 | `src/md/md.c`, `md.h` | the Mega Drive (Genesis Plus GX, in `src/md/gpgx/`) behind a few calls |
 | `src/md/mdtall.c` | Mega Drive tables as one tall picture |
+| `src/md/mdwall.c` | the background of a title, going on over the whole screen (Psycho Pinball) |
 | `src/md/mdecho.c`, `copies.sh` | the parts of a Mega Drive table out of view, alive: copies of the machine beside the game |
 | `src/core/crew.h` | jobs of a frame on several threads |
 | `src/sn/sn.c`, `sn.h` | the Super Nintendo (LakeSnes, in `src/sn/lakesnes/`) behind a few calls; many machines at once |
@@ -74,5 +75,6 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **Saving the machine does not save its last picture** (`g->fb`): put it back too after a sweep, or it shows for a frame.
 - **"It is a separate screen of the game" is a guess until checked.** Look at the console's own picture, and at what the player says.
 - **Code that runs on several threads has no `static` buffers.** The echoes of the Super Nintendo draw their lines at the same time.
+- **An echo that arrives still holding the plunger's key ignores the player's**: its flippers are dead for a second. It lives only once that key is let go.
 - **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

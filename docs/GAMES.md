@@ -21,6 +21,14 @@ Found by watching the games run; all of it is used in the code named. Addresses 
 | Pinball Dreams (USA) | name `PINBALL DREAMS` | 12, `drm_` |
 | Pinball Fantasies (USA) | name `PINBALL FANTASIES` | 13, `fan_` |
 
+## Put aside
+
+Since 3.8 the app does not list these: 8, 9, 11, 12, 13 (`APP_ASIDE`; `make ALL_GAMES=1` for the tools with them). Seen on a phone or in tests, and not mended:
+
+- **Crue Ball**: after some minutes, torn lines in the upper table (about 130 to 290): lines of the plane that the game had not drawn yet for an echo's camera, those of 256 lines away, recorded as good, and then kept in `table.map`. Black at the top until the ball has been there. A flipper more above the lower left one after about 1,000 points: the game's own, or not, is not known.
+- **Pinball Dreams, Pinball Fantasies**: flippers that did not follow quick keys while the ball waited or was far away (a cause was found in 3.8: an echo kept the plunger's key for up to 80 frames after it came; not checked on a phone); a thin line across the lower table in some frames; tables that start black.
+- **Jaki Crush, Dragon's Revenge**: not finished to the standard of the others.
+
 ## Pokémon Pinball, Generations
 
 The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h`. The picture is 192 x 290: a top half of 136 rows, a bottom half of 144, a status bar of 10.
@@ -67,6 +75,8 @@ A profile says which video registers mean "this is a table", which planes the ta
 - **The ball**: `$FFEE52` x and `$FFEE56` y, 24.8, 25 and 8 from its sprite's corner (tile `$5B1`); the two frames before at `$FFEE4A` and `$FFEE5A` are its speed. Its camera comes to it slowly, about 97 lines above.
 - Under the display the planes hold the table too, from the screen's line 16.
 - Keys: LEFT, C; DOWN pulls the plunger; the tilts are LEFT, RIGHT or UP with B held.
+- **Its screens' backgrounds** (`mdwall.c`, told apart by registers 16 and 11 and the palette line): the lightning is 320 x 224, on plane B (CHOOSE LANGUAGE, SELECT GAME) or A (the title), with holes where the flags and the name are; the opening is the name (plane B, repeats every 224 lines) under the blots (plane A).
+- SELECT GAME: an arrow changes between MULTI and SINGLE, A chooses; for SINGLE, UP, RIGHT, DOWN, LEFT are the tables 0 to 3, then A.
 
 ### Devil Crash MD
 

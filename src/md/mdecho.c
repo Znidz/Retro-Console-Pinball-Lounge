@@ -130,7 +130,7 @@ static void echo_run(void *job)
     if (e->state == E_LIVES && abs(e->l.cam - E.d->cam[e->part]) > 48) e->state = E_OFF;       /* something took its ball */
     if (e->state != E_TRAVELS) return;
     e->still = abs(e->l.cam - e->cam_was) <= 1 ? e->still + 1 : 0;
-    if (e->near && e->still >= 8) e->state = E_LIVES;
+    if (e->near && e->still >= 8 && !e->push) e->state = E_LIVES;                          /* (3.8: the plunger let go: its keys are the player's) */
     else if (e->age > 400) e->state = E_OFF;
 }
 

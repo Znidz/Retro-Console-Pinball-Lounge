@@ -27,6 +27,10 @@ CORE  += src/core/cpu_a64.S
 CFLAGS += -DPB_ASM
 endif
 endif
+# the games put aside too (platform/mobile/app.h, APP_ASIDE): make ALL_GAMES=1
+ifdef ALL_GAMES
+CFLAGS += -DAPP_ALL_GAMES
+endif
 # the Mega Drive: Genesis Plus GX (src/md/gpgx, its own licence) and its front end; its own options (the core's)
 MD_SRC := $(sort $(filter-out src/md/md_none.c src/md/gpgx/m68k/s68kcpu.c,$(wildcard src/md/*.c src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))
 MD_DIRS := src/md $(sort $(dir $(wildcard src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))

@@ -56,7 +56,12 @@ enum {
 #define UI_FLIPPAD_MM 57.0f
 #define UI_FLIPPAD_MARGIN_MM 2.0f
 #define UI_PAD_ADJ_MAX 6              /* PAD EDGE: -6 to +6 mm, in steps of 2 */
-#define UI_PICK_GAMES 14
+#define UI_GAMES 14                 /* the games' numbers (APP_GAME_* of app.h) */
+#ifdef APP_ALL_GAMES
+#define UI_PICK_GAMES 14            /* the rows of the picker */
+#else
+#define UI_PICK_GAMES 9             /* 3.8: five games put aside (APP_ASIDE) */
+#endif
 
 #define UI_MENU_ITEMS 17
 #define UI_ABOUT_PAGES 6
@@ -151,7 +156,7 @@ typedef struct {
     double toast_until, now;
     /* the game picker (start, and the menu entry GAME): the games, the ones installed tappable */
     bool picker;
-    bool picker_installed[UI_PICK_GAMES];
+    bool picker_installed[UI_GAMES];
     bool can_folder;                /* the platform can read a folder of games: ADD A FOLDER beside ADD GAMES */
     int picker_current;             /* the game played last, or -1 */
     int picker_hot;

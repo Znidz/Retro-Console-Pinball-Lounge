@@ -313,7 +313,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     int count = 0, only = 0;
     for (int g = 0; g < APP_GAMES; g++) {
         game_path(a, g, "rom.gbc", p, sizeof p);
-        a->installed[g] = file_exists(p);
+        a->installed[g] = !(APP_ASIDE >> g & 1) && file_exists(p);
         if (a->installed[g]) { count++; only = g; }
     }
     a->gen = a->game == APP_GAME_GENERATIONS;
@@ -765,6 +765,12 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     int plain = srp_plain_game(data, size), mdg = pb_md_rom(data, size), sng = pb_sn_rom(data, size);
     int game = sng ? APP_GAME_BATTLE + sng - SNT_BATTLE : mdg ? APP_GAME_PSYCHO + mdg - MDT_PSYCHO :
                gen ? APP_GAME_GENERATIONS : srp_rom_ok(data, size) ? APP_GAME_SRP : plain ? 2 + plain : APP_GAME_POKEMON;
+    if (APP_ASIDE >> game & 1) {
+        char msg[96];
+        snprintf(msg, sizeof msg, "%s is not supported for now", GAME_NAME[game]);
+        say(a, msg, 4);
+        return false;
+    }
     if (a->batch && a->installed[game] && !patched) return true;      /* installed already: left as it is */
     if (a->rom && a->pb && game == a->game && a->rom_size == size && memcmp(a->rom, data, size) == 0) {
         say(a, "This ROM is already installed", 3);
@@ -780,8 +786,8 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
                  "This file is not a ROM Retro Console Pinball Lounge knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
                  "Pokémon Pinball, US version (USA, Australia), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, "
-                 "Kirby's Pinball Land, Revenge of the 'Gator, or on the Mega Drive Psycho Pinball, Devil Crash MD, "
-                 "Dragon's Revenge or Crüe Ball, or on the Super Nintendo Battle Pinball, Jaki Crush, Pinball Dreams or Pinball Fantasies.", sha);
+                 "Kirby's Pinball Land, Revenge of the 'Gator, or on the Mega Drive Psycho Pinball or Devil Crash MD, "
+                 "or on the Super Nintendo Battle Pinball.", sha);
         if (a->pb || a->ui.picker) say(a, patched ? "The patched ROM is not a game Retro Console Pinball Lounge supports" : a->ui.picker ? "This file is not a game Retro Console Pinball Lounge supports" : "This file is not the right ROM", 4);
     }
     if (probe) { pb_free(probe); free(probe); }
@@ -935,9 +941,9 @@ bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
     const PbRom *rom = pb_rom_profile(sha);
     if (!rom && srp_rom_ok(data, size)) return a->installed[APP_GAME_SRP];
     int mdg = pb_md_rom(data, size);
-    if (mdg) return a->installed[APP_GAME_PSYCHO + mdg - MDT_PSYCHO];
+    if (mdg) return a->installed[APP_GAME_PSYCHO + mdg - MDT_PSYCHO] || (APP_ASIDE >> (APP_GAME_PSYCHO + mdg - MDT_PSYCHO) & 1);   /* (put aside: nothing to add) */
     int sng = pb_sn_rom(data, size);
-    if (sng) return a->installed[APP_GAME_BATTLE + sng - SNT_BATTLE];
+    if (sng) return a->installed[APP_GAME_BATTLE + sng - SNT_BATTLE] || (APP_ASIDE >> (APP_GAME_BATTLE + sng - SNT_BATTLE) & 1);
     int plain = srp_plain_game(data, size);
     if (!rom && plain) return a->installed[2 + plain];
     return rom && a->installed[rom->id == PB_ROM_GENERATIONS ? APP_GAME_GENERATIONS : APP_GAME_POKEMON];

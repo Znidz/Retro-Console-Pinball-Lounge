@@ -6,6 +6,7 @@
 #include "md.h"
 #include "mdtall.h"
 #include "mdecho.h"
+#include "mdwall.h"
 #include <string.h>
 
 bool md_is_rom(const uint8_t *rom, size_t size) { (void)rom; (void)size; return false; }
@@ -39,6 +40,10 @@ void md_load_sram(const uint8_t *data, size_t size) { (void)data; (void)size; }
 size_t md_state_size(void) { return 0; }
 void md_state_save(uint8_t *dst) { (void)dst; }
 int  md_state_load(const uint8_t *src) { (void)src; return -1; }
+
+bool mdw_frame(MdWall **w, const MdTall *t) { (void)w; (void)t; return false; }
+const uint32_t *mdw_picture(const MdWall *w, int *pw, int *ph) { (void)w; (void)pw; (void)ph; return NULL; }
+void mdw_free(MdWall **w) { (void)w; }
 
 const MdtProfile *mdt_profile(const uint8_t *rom, size_t size) { (void)rom; (void)size; return NULL; }
 int  mdt_id(const MdtProfile *p) { (void)p; return MDT_NONE; }

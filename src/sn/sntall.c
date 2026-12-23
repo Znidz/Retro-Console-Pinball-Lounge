@@ -360,7 +360,7 @@ static void echo_run(void *job)
     u->brightness = k->light;
     u->palDirty = true;
     /* the ball waits on the plunger, where the game holds it: it is launched first (the key held, let go) */
-    if (e->state == E_TRAVELS && !e->near && e->still > 8) e->push = 90;
+    if (e->state == E_TRAVELS && !e->near && e->still > 8 && !e->push) e->push = 90;
     if (e->push > 0) { e->push--; e->pad = e->push > 10 ? p->plunger : 0; }
     sn_set_pad(e->sn, e->pad);
     sn_run_frame(e->sn);
@@ -368,7 +368,7 @@ static void echo_run(void *job)
     e->lost = 0;
     if (e->state != E_TRAVELS) return;
     e->still = e->cam == e->cam_was ? e->still + 1 : 0;
-    if (abs(e->cam - p->part[e->part]) <= 20 && e->still >= 6) e->state = E_LIVES;
+    if (abs(e->cam - p->part[e->part]) <= 20 && e->still >= 6 && !e->push) e->state = E_LIVES;     /* (3.8: the plunger let go: its keys are the player's) */
     else if (e->age > 400 || e->still > 250)                 /* the game holds the ball itself now: later */
         { e->state = E_OFF; e->t->k->wait = 120; }
 }

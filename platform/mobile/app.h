@@ -23,6 +23,15 @@ enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2,
        APP_GAME_BATTLE = 10, APP_GAME_JAKI = 11, APP_GAME_DREAMS = 12, APP_GAME_FANTASIES = 13,           /* the Super Nintendo's: pb_sn_rom + 9 */
        APP_GAMES };
 
+/* 3.8: put aside (the user's wish: fewer games, done well). Their code stays, and their numbers and files; the app does not
+ * list them, start them or add them. To work on them: make ALL_GAMES=1 */
+#ifdef APP_ALL_GAMES
+#define APP_ASIDE 0u
+#else
+#define APP_ASIDE ((1u << APP_GAME_DRAGON) | (1u << APP_GAME_CRUE) | (1u << APP_GAME_JAKI) | (1u << APP_GAME_DREAMS) | \
+                   (1u << APP_GAME_FANTASIES))
+#endif
+
 typedef struct {
     _Atomic int state;              /* 0: free, 1: waiting for the writer */
     bool failed;                    /* the last write failed (it is done again) */

@@ -1605,7 +1605,15 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
          * else the bottom's */
         if (off) above = below = fill = above != C_BLACK ? above : below;
         uint32_t rows[ND_MAX_H > ND_MAX_W ? ND_MAX_H : ND_MAX_W];
-        if (off && game && gradient(game, game_stride, L->gw, L->gh, rows)) {
+        int bw, bh;
+        const uint32_t *back = off && game && pb ? pb_backdrop(pb, &bw, &bh) : NULL;
+        if (back) {                                         /* 3.8: the background of a title, all over the screen */
+            for (int y = 0; y < c.h; y++) {
+                const uint32_t *r = back + (size_t)(((y - L->gy) % bh + bh) % bh) * bw;
+                for (int x = 0; x < c.w; x++) put_raw(&c, x, y, r[((x - L->gx) % bw + bw) % bw]);
+            }
+            graded = true;
+        } else if (off && game && gradient(game, game_stride, L->gw, L->gh, rows)) {
             for (int y = 0; y < c.h; y++) {
                 uint32_t col = y < L->gy ? gradient_on(rows, L->gh, true, L->gy - y) : y < y0 ? rows[y - L->gy] : gradient_on(rows, L->gh, false, y - y0 + 1);
                 for (int x = 0; x < c.w; x++) put_raw(&c, x, y, col);
@@ -1635,6 +1643,14 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
             uint32_t *dst = bg + (size_t)Y * c.w + x0;
             for (int x = 0; x < x1 - x0; x++) dst[x] = src[x] & 0xFFFFFFu;
         }
+
+    /* 3.8: a board of one screen at the screen's full width (Battle Pinball; the user's wish): the black above and below it is
+     * filled too, with its own colours blurred, moving with it (SIDES: BLANK leaves it black) */
+    if (game && !graded && L->sides != ND_SIDES_BLANK && L->gw >= c.w - 2 && L->gh < L->play_h * 3 / 4) {
+        int e0, e1;
+        bool l0, r0;
+        if (pb && pb_table_edges(pb, &e0, &e1, &l0, &r0)) { blur_sides(&c, L, game, game_stride); return; }
+    }
 
     /* SIDES (3.0), beside a picture narrower than the screen (not in the split layout: its zoomed view is on the left):
      * BLUR, FRAME, BLANK (black); WALLS below */

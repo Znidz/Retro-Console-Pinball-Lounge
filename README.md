@@ -20,12 +20,7 @@ On the original consoles you saw a small window that scrolled after the ball. He
 | | Little Mermaid II: Pinball Frenzy | The whole table |
 | Mega Drive | Psycho Pinball | The whole table, the score display above it |
 | | Devil Crash MD (Japan) | The whole table, the score above it |
-| | Dragon's Revenge | The whole table at its full width |
-| | Crüe Ball | The whole table, the display under it |
-| Super Nintendo | Pinball Dreams (USA) | All four tables, whole, no sideways scrolling |
-| | Pinball Fantasies (USA) | All four tables, whole, no sideways scrolling |
-| | Jaki Crush (Japan) | One tall table, the score above it |
-| | Battle Pinball (Japan) | Gundam's two-screen board whole; the one-screen boards at full width |
+| Super Nintendo | Battle Pinball (Japan) | Gundam's two-screen board whole; the one-screen boards at full width |
 
 Lights, creatures and flippers keep going on the parts of the table away from the ball. Bonus stages, boss floors and menus are the game's own screens, centred.
 
@@ -52,7 +47,7 @@ Kirby's Pinball Land DX (kkzero) and Revenge of the 'Gator Gold (IPS patches) ar
 | Bump the table | The TILT pad | B, X, Y, d-pad down |
 | Plunger, on the Mega Drive and Super Nintendo | Hold the right flipper, let go | The same |
 
-Revenge of the 'Gator and Crüe Ball have no tilt, so the TILT pad does nothing there. In Pinball Dreams and Pinball Fantasies, START begins a game, and pauses it once you are playing.
+Revenge of the 'Gator has no tilt, so the TILT pad does nothing there.
 
 **In the menu:**
 
@@ -77,7 +72,8 @@ If something looks wrong, open an issue with the game's name and what was happen
 
 ## Next
 
-- Sonic Spinball (Mega Drive)
+- The nine games above, made as good as they can be. Dragon's Revenge, Crüe Ball, Jaki Crush, Pinball Dreams and Pinball Fantasies were in version 3.7 and are put aside for now: their code is kept ([what is wrong with them](docs/GAMES.md#put-aside)).
+- Later, perhaps: Sonic Spinball (Mega Drive)
 - A PortMaster build for 640 × 480 handhelds such as the R36S ([notes](platform/portmaster/NOTES.md))
 
 The Game Boy Advance Pokémon pinball games are left out on purpose: another project covers them.

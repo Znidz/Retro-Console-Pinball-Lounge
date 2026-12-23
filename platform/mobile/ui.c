@@ -286,13 +286,12 @@ static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sha
     "Left Field Productions, Nintendo."
 #define RIGHTS_MD \
     "Psycho Pinball: Copyright 1994 Codemasters Software Co. Ltd. " \
-    "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge: Copyright 1993 Tengen, Inc. Crue Ball: Copyright 1992 NuFX, Electronic Arts. Mega Drive " \
+    "Devil Crash MD: Copyright 1990 Naxat Soft, 1991 Technosoft. Mega Drive " \
     "and Genesis are trademarks of Sega. The Mega Drive is Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, " \
     "2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team (its licence: not for sale)."
 #define RIGHTS_SN \
     "Battle Pinball: Copyright 1995 Banpresto, Ishimori Pro, Toei, Tsuburaya Pro, Sotsu Agency, Sunrise. " \
-    "Jaki Crush: Copyright 1992 Naxat Soft. Pinball Dreams, Pinball Fantasies: Copyright 1993-1995 21st Century Entertainment, " \
-    "Digital Illusions; Spidersoft, GameTek. Super Nintendo is a trademark of Nintendo. The Super Nintendo is LakeSnes: " \
+    "Super Nintendo is a trademark of Nintendo. The Super Nintendo is LakeSnes: " \
     "Copyright 2021-2023 angelo_wf, 2024-2025 dinkc64 (MIT licence)."
 
 /* ---- the menu's box and rows (3.1): the size of the screen's, not of the game's picture */
@@ -613,12 +612,16 @@ static void recompute(Ui *ui)
 /* ------------------------------------------------------------------ the game picker */
 
 /* short enough for one size of letters on every button (3.1) */
-static const char *const PICK_NAME[UI_PICK_GAMES] = { "POKÉMON PINBALL", "POKÉMON GENERATIONS", "SUPER ROBOT PINBALL",
-                                                      "LITTLE MERMAID II", "KIRBY'S PINBALL LAND", "REVENGE OF THE 'GATOR",
-                                                      "PSYCHO PINBALL", "DEVIL CRASH MD", "DRAGON'S REVENGE", "CRUE BALL",
-                                                      "BATTLE PINBALL", "JAKI CRUSH", "PINBALL DREAMS", "PINBALL FANTASIES" };
+static const struct { int game; const char *name; } PICK[UI_PICK_GAMES] = {
+    { 0, "POKÉMON PINBALL" }, { 1, "POKÉMON GENERATIONS" }, { 2, "SUPER ROBOT PINBALL" }, { 3, "LITTLE MERMAID II" },
+    { 4, "KIRBY'S PINBALL LAND" }, { 5, "REVENGE OF THE 'GATOR" }, { 6, "PSYCHO PINBALL" }, { 7, "DEVIL CRASH MD" },
+    { 10, "BATTLE PINBALL" },
+#ifdef APP_ALL_GAMES
+    { 8, "DRAGON'S REVENGE" }, { 9, "CRUE BALL" }, { 11, "JAKI CRUSH" }, { 12, "PINBALL DREAMS" }, { 13, "PINBALL FANTASIES" },
+#endif
+};
 
-/* the button of game i: x, y, w, h (the same for the drawing and the touches) */
+/* the button of row i: x, y, w, h (the same for the drawing and the touches) */
 static UiRect pick_rect(const Ui *ui, int i)
 {
     float m = ui->W * 0.07f;
@@ -672,22 +675,22 @@ static void draw_picker(const Ui *ui, UiList *l)
     push_text_c(l, cx, y + px * 32, px, COL_DIM, "CHOOSE A GAME");
     /* one size for every name: whole pixels, the largest the longest one fits in */
     float inner = r0.w - 2 * px * 6, big = px * 2;
-    for (int i = 0; i < UI_PICK_GAMES; i++) while (big > px && text_w(PICK_NAME[i], big) > inner) big -= 1;
+    for (int i = 0; i < UI_PICK_GAMES; i++) while (big > px && text_w(PICK[i].name, big) > inner) big -= 1;
     if (r0.h < (FONT_H * big + FONT_H * px + px * 9)) big = px;                 /* short rows: a name and its line under it */
     bool line = r0.h < 2 * FONT_H * px + px * 9;                                /* shorter: both on one line, at its two ends (3.5) */
     for (int i = 0; i < UI_PICK_GAMES; i++) {
         UiRect r = pick_rect(ui, i);
-        bool on = ui->picker_installed[i], hot = ui->picker_hot == i, last = on && i == ui->picker_current;
+        bool on = ui->picker_installed[PICK[i].game], hot = ui->picker_hot == i, last = on && PICK[i].game == ui->picker_current;
         push_box(l, r, px * 5, !on ? COL_PANEL : hot ? COL_HOT : COL_ROW, !on ? COL_LINE : last ? COL_ACCENT : COL_EDGE, px);
         const char *sub = !on ? "NOT ADDED" : last ? "LAST PLAYED" : NULL;
         if (line) {
-            if (sub && text_w(PICK_NAME[i], px) + text_w(sub, px) + px * 18 > r.w) sub = on ? "LAST" : "";      /* a long name */
-            push_text(l, r.x + px * 6, floorf(r.y + (r.h - FONT_H * px) / 2 + 0.5f), px, on ? COL_TEXT : COL_OFF, PICK_NAME[i]);
+            if (sub && text_w(PICK[i].name, px) + text_w(sub, px) + px * 18 > r.w) sub = on ? "LAST" : "";      /* a long name */
+            push_text(l, r.x + px * 6, floorf(r.y + (r.h - FONT_H * px) / 2 + 0.5f), px, on ? COL_TEXT : COL_OFF, PICK[i].name);
             if (sub) push_text(l, r.x + r.w - px * 6 - text_w(sub, px), floorf(r.y + (r.h - FONT_H * px) / 2 + 0.5f), px, on ? COL_ACCENT : COL_OFF, sub);
             continue;
         }
         float block = FONT_H * big + (sub ? px * 4 + FONT_H * px : 0), ty = r.y + (r.h - block) / 2;
-        push_text_c(l, r.x + r.w / 2, ty + FONT_H * big / 2, big, on ? COL_TEXT : COL_OFF, PICK_NAME[i]);
+        push_text_c(l, r.x + r.w / 2, ty + FONT_H * big / 2, big, on ? COL_TEXT : COL_OFF, PICK[i].name);
         if (sub) push_text_c(l, r.x + r.w / 2, ty + FONT_H * big + px * 4 + FONT_H * px / 2, px, on ? COL_ACCENT : COL_OFF, sub);
     }
     UiRect ar = add_rect(ui, 0);
@@ -707,12 +710,12 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
 {
     if (ui->picker && action != UI_CANCEL) {
         int h = pick_hit(ui, x, y);
-        if (action == UI_DOWN) ui->picker_hot = h >= 0 && (h >= UI_PICK_GAMES || ui->picker_installed[h]) ? h : -1;
+        if (action == UI_DOWN) ui->picker_hot = h >= 0 && (h >= UI_PICK_GAMES || ui->picker_installed[PICK[h].game]) ? h : -1;
         else if (action == UI_MOVE) { if (ui->picker_hot >= 0 && h != ui->picker_hot) ui->picker_hot = -1; }
         else if (action == UI_UP) {
             if (ui->picker_hot >= 0 && h == ui->picker_hot) {
                 ui->pending_action = h == UI_PICK_GAMES ? UI_ACT_ADD_GAME : h == UI_PICK_GAMES + 1 ? UI_ACT_ADD_FOLDER :
-                                     UI_ACT_PICK_GAME + h;
+                                     UI_ACT_PICK_GAME + PICK[h].game;
                 haptic(ui, UI_HAPTIC_CLICK);
             }
             ui->picker_hot = -1;
@@ -876,8 +879,8 @@ static const char *no_rom_msg(const Ui *ui)
     snprintf(buf, sizeof buf, "%s%s%s",
              "Retro Console Pinball Lounge plays the ROMs of your own cartridges, which are not included. Game Boy: Super "
              "Robot Pinball (English patch), Pokémon Pinball (US) and Generations 1.6, Kirby's Pinball Land, Revenge of the "
-             "'Gator and Little Mermaid II. Mega Drive: Psycho Pinball, Devil Crash MD, Dragon's Revenge and Crue Ball. Super Nintendo: "
-             "Battle Pinball, Jaki Crush, Pinball Dreams and Pinball Fantasies. Colour and Generations patches (.ips, .bps) are applied to their games.\n\n",
+             "'Gator and Little Mermaid II. Mega Drive: Psycho Pinball and Devil Crash MD. Super Nintendo: "
+             "Battle Pinball. Colour and Generations patches (.ips, .bps) are applied to their games.\n\n",
              ui->no_rom_how ? ui->no_rom_how : HOW_TO_IMPORT,
              "The app keeps its own copy: you only have to do it once.\n\n"
              "From Pinball NS by Reinhard Sharapov 2026. " RIGHTS_GB " " RIGHTS_MD " " RIGHTS_SN);

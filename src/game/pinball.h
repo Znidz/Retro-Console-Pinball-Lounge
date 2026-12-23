@@ -20,6 +20,7 @@
 #include "../md/md.h"
 #include "../md/mdtall.h"
 #include "../md/mdecho.h"
+#include "../md/mdwall.h"
 #include "../sn/sntall.h"
 
 #define PB_PAGE_MAIN 0       /* bottom half, bonus stages, menus */
@@ -105,6 +106,7 @@ typedef struct {
     int watch_prev_page;                 /* the page they were read for, -1: none */
     /* a Mega Drive game (md.h: its machine, the only one; mdtall.h: its tall picture), else NULL; not in snapshots */
     MdTall *md;
+    MdWall *wall;                        /* 3.8: the background of its title and menus (mdwall.h) */
     bool md_owner;                       /* this one opened the Mega Drive (and closes it) */
     SnTall *sn;                          /* 3.5: a Super Nintendo game (sn.h, sntall.h), else NULL; not in snapshots */
     /* 3.0: the flippers out of the console's view, as last seen up and down (pinball.c, flip_keep); not in snapshots */
@@ -139,6 +141,9 @@ void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size);
 /* the rows of the picture that are table (its fixed displays left out), and whether its left and right edges are the
  * table's walls (the screen beside them can continue them); false when the picture is not a whole table */
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right);
+/* 3.8: a title or a menu whose background goes on beyond the picture: *w columns by *h lines, repeated both ways from the
+ * picture's corner, moving with it (NULL: none) */
+const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h);
 /* the row of the picture (pb_frame) the ball is at, -1 when the picture has no ball to follow */
 int  pb_focus_y(Pinball *pb);
 

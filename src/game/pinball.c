@@ -1507,6 +1507,8 @@ bool pb_is_gator(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->sr
 
 bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_KIRBY; }
 
+const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ? mdw_picture(pb->wall, w, h) : NULL; }
+
 int pb_focus_y(Pinball *pb)
 {
     if (pb->md) return mdt_focus_y(pb->md);
@@ -1689,6 +1691,7 @@ void pb_free(Pinball *pb)
     if (pb->md) {
         if (pb->md_owner) { mde_close(); md_close(); }
         mdt_free(pb->md);
+        mdw_free(&pb->wall);
         free(pb->md);
         pb->md = NULL;
         pb->md_owner = false;
@@ -1896,6 +1899,9 @@ static const FkDef FK_DEFS[] = {
     { MDT_PSYCHO, 1, 0, 75, 948, 132, 996 }, { MDT_PSYCHO, 1, 1, 164, 948, 221, 996 },
     { MDT_PSYCHO, 2, 0, 75, 740, 132, 788 }, { MDT_PSYCHO, 2, 1, 164, 740, 221, 788 },
     { MDT_PSYCHO, 3, 0, 9, 527, 50, 568 }, { MDT_PSYCHO, 3, 0, 75, 716, 132, 764 }, { MDT_PSYCHO, 3, 1, 164, 716, 221, 764 },
+    /* (3.8) its flippers higher up */
+    { MDT_PSYCHO, 0, 0, 17, 352, 54, 392 }, { MDT_PSYCHO, 1, 0, 75, 508, 129, 556 }, { MDT_PSYCHO, 1, 1, 167, 508, 221, 556 },
+    { MDT_PSYCHO, 2, 1, 260, 414, 304, 455 }, { MDT_PSYCHO, 3, 1, 269, 335, 296, 376 },
     /* The Little Mermaid II: the two at the bottom, two on the left higher up */
     { FK_MERMAID, 0, 0, 12, 150, 33, 171 }, { FK_MERMAID, 0, 0, 0, 228, 17, 256 },
     { FK_MERMAID, 0, 0, 60, 292, 81, 310 }, { FK_MERMAID, 0, 1, 93, 292, 114, 310 },
@@ -2033,6 +2039,7 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
         pb->md->key[0] = (buttons & GBC_LEFT) != 0;
         pb->md->key[1] = (buttons & GBC_A) != 0;
         mdt_frame(pb->md);
+        mdw_frame(&pb->wall, pb->md);
         flip_keep(pb, buttons);
         pb->st.frame++;
         view_now(pb);
@@ -2279,6 +2286,7 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
         mdt_reset(pb->md);
         mde_reset();
         mdt_frame(pb->md);
+        mdw_frame(&pb->wall, pb->md);
         return 0;
     }
     if (pb->sn) {

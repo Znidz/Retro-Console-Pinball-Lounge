@@ -216,6 +216,8 @@ void srp_init_plain(Srp *srp, GBC *g)
 void srp_free(Srp *srp)
 {
     if (!srp) return;
+    free(srp->work);
+    srp->work = NULL;
     if (srp->kirby) kirby_free(srp->kirby);
     free(srp->kirby);
     srp->kirby = NULL;
@@ -244,6 +246,8 @@ void srp_run_frame(Srp *srp)
     gbc_run_frame(g);
     memmove(srp->bgpal_hist[1], srp->bgpal_hist[0], 64 * 2);       /* this frame's end, newest first */
     memcpy(srp->bgpal_hist[0], g->s.page[0].bgpal, 64);
+    memmove(srp->obpal_hist[1], srp->obpal_hist[0], 64 * 2);
+    memcpy(srp->obpal_hist[0], g->s.page[0].obpal, 64);
     if (srp->hist_n < 3) srp->hist_n++;
     if (srp->table && srp->calls > 0) {          /* the game drew its objects in this frame */
         memcpy(srp->last, srp->pend, sizeof(SrpSprite) * (size_t)srp->npend);
@@ -343,6 +347,81 @@ int srp_plain_game(const uint8_t *rom, size_t size)
     return SRP_PLAIN_NONE;
 }
 
+static int darkness(uint32_t c) { return 255 - (int)((2 * (c >> 16 & 255) + 5 * (c >> 8 & 255) + (c & 255)) / 8); }
+
+/* the console's screen one colour, or as good as (the last step of a fade) */
+static bool blank_screen(const GBC *g)
+{
+    int c = darkness(g->fb[72][80]), other = 0;
+    for (int y = 0; y < 144; y += 3) for (int x = 0; x < 160; x += 3) other += abs(darkness(g->fb[y][x]) - c) > 36;
+    return other < 12;
+}
+
+/* most of the background's colours changed from one frame to the next: a fade */
+static bool palette_moves(const uint8_t *a, const uint8_t *b)
+{
+    int n = 0;
+    for (int i = 0; i < 64; i += 2) n += a[i] != b[i] || a[i + 1] != b[i + 1];
+    return n >= 14;
+}
+
+/* The time left (tiles $22-$34 the digits, $36 the colon) and the enemy's strength under it, which the game keeps in the
+ * corner of its screen: on the table they would run up and down with the camera. 3.4: in the status bar, beside it, which is
+ * always in view, and stands still. */
+typedef struct { int d[3]; bool bar; uint32_t gauge[32]; } SrpClock;
+
+static bool is_clock(int x, int y) { return x >= 128 && x < 160 && (y == 10 || y == 26); }
+
+static bool read_clock(const GBC *g, SrpClock *c)
+{
+    const GBCPage *p = &g->s.page[0];
+    const uint8_t *at[2][4] = { { 0 } };
+    for (int i = 0; i < 40; i++) {
+        const uint8_t *o = &p->oam[i * 4];
+        int x = o[1] - 8, y = o[0] - 16;
+        if (is_clock(x, y) && !(x & 7)) at[y == 26][(x - 128) / 8] = o;
+    }
+    for (int i = 0; i < 4; i++) if (!at[0][i] || at[0][i][2] < 0x22 || at[0][i][2] > 0x36 || (at[0][i][2] & 1)) return false;
+    if (at[0][1][2] != 0x36) return false;
+    c->d[0] = (at[0][0][2] - 0x22) / 2;
+    c->d[1] = (at[0][2][2] - 0x22) / 2;
+    c->d[2] = (at[0][3][2] - 0x22) / 2;
+    if (c->d[0] > 9 || c->d[1] > 9 || c->d[2] > 9) return false;
+    c->bar = at[1][0] && at[1][1] && at[1][2] && at[1][3];
+    for (int x = 0; c->bar && x < 32; x++) {                  /* the line through the middle of the bar */
+        const uint8_t *o = at[1][x / 8];
+        const uint8_t *t = &p->vram[o[3] >> 3 & 1][(o[2] & 0xFE) * 16 + 6 * 2];
+        int bit = o[3] & 0x20 ? x & 7 : 7 - (x & 7), v = (t[0] >> bit & 1) | (t[1] >> bit & 1) << 1;
+        const uint8_t *pal = &p->obpal[(o[3] & 7) * 8 + v * 2];
+        int rgb = pal[0] | pal[1] << 8, r5 = rgb & 31, g5 = rgb >> 5 & 31, b5 = rgb >> 10 & 31;
+        c->gauge[x] = v ? (uint32_t)((r5 << 3 | r5 >> 2) << 16 | (g5 << 3 | g5 >> 2) << 8 | (b5 << 3 | b5 >> 2)) : 0;
+    }
+    return true;
+}
+
+static void draw_clock(uint32_t *pic, int tw, int y0, const SrpClock *c)
+{
+    static const uint8_t font[10][7] = {                      /* 5 x 7 */
+        { 14, 27, 27, 27, 27, 27, 14 }, { 6, 14, 6, 6, 6, 6, 15 }, { 14, 27, 3, 6, 12, 24, 31 }, { 14, 27, 3, 14, 3, 27, 14 },
+        { 3, 7, 11, 27, 31, 3, 3 }, { 31, 24, 30, 3, 3, 27, 14 }, { 14, 24, 30, 27, 27, 27, 14 }, { 31, 3, 6, 6, 12, 12, 12 },
+        { 14, 27, 27, 14, 27, 27, 14 }, { 14, 27, 27, 27, 15, 3, 14 } };
+    static const int at[3] = { 0, 9, 15 };
+    uint32_t back = pic[(size_t)(y0 + 1) * SRP_TABLE_W + tw - 1], ink = darkness(back) > 128 ? 0xFFFFFF : 0;
+    uint32_t *q = &pic[(size_t)(y0 + 1) * SRP_TABLE_W + tw - 22];
+    for (int k = 0; k < 3; k++)
+        for (int y = 0; y < 7; y++) for (int x = 0; x < 5; x++) if (font[c->d[k]][y] >> (4 - x) & 1) q[y * SRP_TABLE_W + at[k] + x] = ink;
+    q[2 * SRP_TABLE_W + 7] = q[5 * SRP_TABLE_W + 7] = q[2 * SRP_TABLE_W + 6] = q[5 * SRP_TABLE_W + 6] = ink;
+    if (!c->bar) return;
+    q = &pic[(size_t)(y0 + 2) * SRP_TABLE_W + 1];
+    for (int y = 0; y < 5; y++) for (int x = 0; x < 22; x++) q[y * SRP_TABLE_W + x] = y == 0 || y == 4 || x == 0 || x == 21 ? ink : c->gauge[2 + (x - 1) * 28 / 20];
+}
+
+#define SRP_OTHER 55           /* per cent */
+#define SRP_HOLD  60           /* frames */
+#ifndef SRP_TRACE
+#define SRP_TRACE(far, all, fade) ((void)0)
+#endif
+
 void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
 {
     GBC *g = srp->g;
@@ -354,28 +433,78 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
         for (int y = 0; y < *h; y++) memcpy(&dst[(size_t)y * stride], g->fb[y], (size_t)*w * sizeof(uint32_t));
         return;
     }
+    SrpClock clock;
+    bool clock_on = false;
+    uint32_t *pic = srp->work;                           /* made here, shown once it is known to be right */
+    if (!pic) pic = srp->work = (uint32_t *)malloc(sizeof(uint32_t) * SRP_TABLE_W * (SRP_TABLE_H + SRP_HUD_H));
+    if (!pic) return;
+    int tw, th;
+    srp_board_size(g, &tw, &th);
+    if (*w > 0 && *h > 0 && blank_screen(g)) {           /* 3.4: the console's screen blank between two others: all of the picture */
+        uint32_t c = g->fb[72][80];
+        for (int y = 0; y < *h; y++) for (int x = 0; x < *w; x++) dst[(size_t)y * stride + x] = c;
+        srp->held = 0;
+        return;
+    }
     {   /* The game changes its palettes at the VBlank (the fades, the lit parts of the table) and the real screen shows
          * them one or two frames after the work RAM map is changed: with the palettes of the end of the frame, parts of
          * the table (the flipper pivots) come out in colours that do not belong to their frame. Two frames back matches
          * the real screen best. */
         GBCPage *pg = &g->s.page[0];
-        uint8_t keep[64];
+        uint8_t keep[64], keep_ob[64];
+        int back = srp->hist_n > 2 ? 2 : srp->hist_n - 1;
         memcpy(keep, pg->bgpal, 64);
-        if (srp->hist_n) memcpy(pg->bgpal, srp->bgpal_hist[srp->hist_n > 2 ? 2 : srp->hist_n - 1], 64);
-        srp_render_table(g, dst, stride, srp->last, srp->nlast);
+        memcpy(keep_ob, pg->obpal, 64);
+        if (srp->hist_n) { memcpy(pg->bgpal, srp->bgpal_hist[back], 64); memcpy(pg->obpal, srp->obpal_hist[back], 64); }
+        /* 3.4: what is left in the game's own list was written without the visibility test: the finishing move of a battle
+         * (the player's robot, its shots, the explosion, the name and the points) and other scenes made for the screen
+         * where the camera stands. It was missing from the table. (Not the lines of the status bar, taken as they are.) */
+        SrpSprite all_spr[SRP_MAX_SPR + 40];
+        int vx, vy, n = 0, tall = g->s.io[0x40] & 4 ? 16 : 8;
+        srp_viewport(g, &vx, &vy);
+        SrpSprite own[40];
+        int nown = srp_visible_sprites(g, own, 40);
+        clock_on = read_clock(g, &clock);
+        for (int i = 0; i < nown; i++) {
+            if (own[i].y - vy + tall <= SRP_HUD_H) continue;
+            if (clock_on && is_clock(own[i].x - vx, own[i].y - vy)) continue;
+            all_spr[n++] = own[i];
+        }
+        memcpy(&all_spr[n], srp->last, sizeof(SrpSprite) * (size_t)srp->nlast);
+        n += srp->nlast;
+        srp_render_table(g, pic, SRP_TABLE_W, all_spr, n);
         memcpy(pg->bgpal, keep, 64);
+        memcpy(pg->obpal, keep_ob, 64);
     }
     /* The game also draws over the table with changes of the scroll in the middle of the screen (the slot's
      * reels, the fades): a line of the real screen that is not the table's (many more pixels differ than
      * the sprites explain) goes into the picture as it is, at its place on the table. */
     int tx, ty;
     srp_viewport(g, &tx, &ty);
-    int tw, th;
-    srp_board_size(g, &tw, &th);
+    long far = 0, all = 0;                               /* 3.4: how far the console's screen is from the picture there, of all they draw on white */
     for (int y = SRP_HUD_H; y < 144; y++) {
         int row = ty + y;
         if (row < 0 || row >= th) continue;
-        uint32_t *t = &dst[(size_t)row * stride + tx];
+        const uint32_t *t = &pic[(size_t)row * SRP_TABLE_W + tx];
+        for (int x = 0; x < 160 && tx + x < tw; x += 2) {
+            int a = darkness(t[x]), b = darkness(g->fb[y][x]);
+            far += abs(a - b);
+            all += a > b ? a : b;
+        }
+    }
+    bool fade = srp->hist_n > 2 && palette_moves(srp->bgpal_hist[2], srp->bgpal_hist[1]);
+    SRP_TRACE(far, all, fade);
+    if (all > 0 && far * 100 > all * SRP_OTHER && srp->held < SRP_HOLD && *w > 0) {
+        /* the table's map with the pictures of another screen (they are loaded one after the other, while the console shows
+         * something else): the last picture stays */
+        srp->held++;
+        return;
+    }
+    srp->held = 0;
+    for (int y = SRP_HUD_H; y < 144 && !fade; y++) {      /* (in a fade the whole table is one step from the screen: a brighter box) */
+        int row = ty + y;
+        if (row < 0 || row >= th) continue;
+        uint32_t *t = &pic[(size_t)row * SRP_TABLE_W + tx];
         int n = tx + 160 <= tw ? 160 : tw - tx, diff = 0;
         if (n <= 0) continue;
         for (int x = 0; x < n; x++) diff += (t[x] & 0xFFFFFF) != (g->fb[y][x] & 0xFFFFFF);
@@ -383,10 +512,12 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
     }
     int x0 = (tw - 160) / 2;
     for (int y = 0; y < SRP_HUD_H; y++) {
-        uint32_t *row = &dst[(size_t)(th + y) * stride];
-        for (int x = 0; x < tw; x++) row[x] = 0;
+        uint32_t *row = &pic[(size_t)(th + y) * SRP_TABLE_W];
+        for (int x = 0; x < tw; x++) row[x] = x < tw / 2 ? g->fb[y][0] : g->fb[y][159];    /* black; white in a fade to white */
         memcpy(row + x0, g->fb[y], 160 * sizeof(uint32_t));
     }
+    if (clock_on && tw >= 160 + 2 * 24) draw_clock(pic, tw, th, &clock);
+    for (int y = 0; y < th + SRP_HUD_H; y++) memcpy(&dst[(size_t)y * stride], &pic[(size_t)y * SRP_TABLE_W], (size_t)tw * sizeof(uint32_t));
     *w = tw;
     *h = th + SRP_HUD_H;
 }

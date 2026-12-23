@@ -63,6 +63,9 @@ typedef struct {
                                   * shows with its list of objects one frame late (the OAM is copied at the VBlank) */
     int nlast;
     /* the tile data and palettes at the end of each of the last frames (srp_compose) */
+    uint8_t obpal_hist[3][64];        /* the same for the sprites' */
+    uint32_t *work;                   /* the picture being made */
+    int held;                         /* frames the last picture has been kept for (srp_compose) */
     uint8_t bgpal_hist[3][64];   /* the background palettes at the end of each of the last frames, newest first */
     int hist_n;
     bool plain;                  /* not Super Robot Pinball: a game played on its own 160 x 144 screen (srp_init_plain) */

@@ -6,23 +6,25 @@
  * Fantasies keep each row of their 320 columns loaded and show 256 of them, scrolling sideways. The picture has them all.
  *
  *  - the lines of the view are recorded (each background's colour numbers and priorities) at their place of the table;
- *  - the others are drawn from the record, with the colours of now, or from the video memory where the whole board is in it
- *    (Battle Pinball's Gundam stage);
+ *  - the others are drawn from the record, with the colours of now;
  *  - the sprites out of the view stay as last seen there, but the flippers, drawn from their tiles in step with the keys;
  *  - the fixed displays are put above or under the table.
+ *
+ * Battle Pinball's boards, one above the other, are made in battle.c.
  */
 #ifndef SNTALL_H
 #define SNTALL_H
 #include "sn.h"
 
 #define SNT_W_MAX 320
-#define SNT_H_MAX 800
+#define SNT_H_MAX 960
 #define SNT_SLOTS 4                 /* the tables of a game that are recorded */
 
 enum { SNT_NONE = 0, SNT_BATTLE, SNT_JAKI, SNT_DREAMS, SNT_FANTASIES };
 
 typedef struct SntProfile SntProfile;
 typedef struct SntWork SntWork;     /* the lines, the records (sntall.c) */
+typedef struct Bat Bat;             /* Battle Pinball (battle.c) */
 
 typedef struct {
     const SntProfile *p;
@@ -37,6 +39,7 @@ typedef struct {
     int w, h;                       /* the picture */
     uint32_t *pic;
     SntWork *k;
+    Bat *bat;                       /* Battle Pinball: all of it but the picture is there */
 } SnTall;
 
 const SntProfile *snt_profile(const uint8_t *rom, size_t size);     /* NULL: not one of the games */

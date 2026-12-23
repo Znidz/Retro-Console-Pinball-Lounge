@@ -1,5 +1,6 @@
 /* sntall.c - see sntall.h */
 #include "sntall.h"
+#include "battle.h"
 #include "snline.h"
 #include "lakesnes/ppu.h"
 #include "../core/crew.h"
@@ -38,11 +39,8 @@ struct SntProfile {
 };
 
 static const SntProfile PROFILES[] = {
-    /* Battle Pinball (Banpresto, Japan). Boards of one screen, and one of two (Gundam's), all of it in the video memory: a
-     * background of 512 rows, 64 to 287 the upper screen, 288 to 511 the lower. The bonus, the balls and the score are the
-     * third background and sprites, over the board's last rows. */
-    { SNT_BATTLE, "BATTLE PINBALL", { 0x4000, 0x4800 }, { 0x0000, 0x0000 }, { 1, 1 }, 0, 0, 0, 256, 65, 513, 1, 225, 3, 0, 32, 0,
-      SN_LEFT | SN_A | SN_X | SN_Y | SN_B, SN_B, { 0x42, 0x42, 0x42, 0x42 }, 120, 3, { 120, 232, 440 }, { 68, 180, 288 }, 193 },
+    /* Battle Pinball (Banpresto, Japan): battle.c */
+    { .id = SNT_BATTLE, .title = "BATTLE PINBALL", .wx = 256 },
     /* Jaki Crush: 760 rows, drawn as the camera comes to them. $1C67 the camera (0 to 536), a frame ahead; the
      * scroll is that and 232, in 8 bits. The second background is the ogre's face, added to the picture. The score passes at
      * the top now and then: the first background's columns 32 to 63 */
@@ -94,7 +92,6 @@ struct SntWork {
     bool now;                       /* this frame is a table's */
     int cam_was;
     bool fresh;                     /* a table just come to */
-    bool two;                       /* Battle Pinball: a board of two screens */
     bool changed;                   /* recorded since the last snt_memo_save */
     bool jumped;
     bool drawn[240];                /* the screen's lines that are the table's, this frame */
@@ -143,35 +140,18 @@ static bool on_table(const SntProfile *p, const Ppu *u)
         if (p->id == SNT_JAKI && (u->bgLayer[0].hScroll & 0x100)) continue;         /* the score's lines */
         if (u->layer[i].mainScreenEnabled != (p->on[i] == 1) || u->layer[i].subScreenEnabled != (p->on[i] == 2)) return false;
     }
-    if (p->id == SNT_BATTLE) {                              /* its boards alone are at these rows (and shake a little) */
-        int v = u->bgLayer[0].vScroll & 1023;
-        if (!u->bgLayer[0].tilemapHigher || u->bgLayer[2].tilemapAdr != 0x5C00 || v < 60 || v > 292) return false;     /* (its opening flies through
-                                                             * them, with another third background) */
-    }
     return true;
-}
-
-/* Battle Pinball: the upper screen is a part of the board when its first rows are drawn (a board of one screen keeps pieces of
- * its animations there, lower down) */
-static bool two_screens(const Ppu *u)
-{
-    uint16_t none = u->vram[0x4000];
-    int n = 0;
-    for (int r = 9; r < 15; r++) for (int c = 0; c < 32; c++) n += u->vram[0x4000 + r * 32 + c] != none || u->vram[0x4800 + r * 32 + c] != u->vram[0x4800];
-    return n > 60;
 }
 
 /* the ball's place in the machine's memory: its sprite's corner in the table */
 static int ball_x(const SntProfile *p, const uint8_t *r)
 {
-    if (p->id == SNT_BATTLE) return r[0x423] - 8;
     if (p->id == SNT_JAKI) return sn_word(r, 0x598) - 6;
     return ((r[0x36] | r[0x37] << 8 | r[0x38] << 16) >> 10) - 7;
 }
 
 static int ball_y(const SntProfile *p, const uint8_t *r)
 {
-    if (p->id == SNT_BATTLE) return (r[0x421] | r[0x402] << 8) - 12;
     if (p->id == SNT_JAKI) return sn_word(r, 0x658) - 6;
     return ((r[0x39] | r[0x3A] << 8 | r[0x3B] << 16) >> 10) - 7;
 }
@@ -187,12 +167,11 @@ static void live_line(SnTall *t, Ppu *u, int line)
     int rl = t->cam + line - p->wy0;                        /* its line in the record */
     bool rec = t->settle > p->settle && t->steady > 1;
     /* the rows the camera comes to are drawn by the game a little late: near the edges, from the record */
-    bool late = k->moving && (line >= p->line1 - EDGE || line < p->line0 + EDGE), edge = late && p->id != SNT_BATTLE && k->map[t->slot].known[rl];
+    bool late = k->moving && (line >= p->line1 - EDGE || line < p->line0 + EDGE), edge = late && k->map[t->slot].known[rl];
     if (late) rec = false;
     Map *m = &k->map[t->slot];
     for (int b = 0; b < 3; b++) {
-        if (!(p->layers >> b & 1) && t->k->two) continue;
-        if (!(p->layers >> b & 1) && p->id != SNT_BATTLE) continue;
+        if (!(p->layers >> b & 1)) continue;
         if (edge && b < 2) {
             const uint8_t *q = m->bg[b] + (size_t)rl * W;
             for (int x = 0; x < p->wx; x++) { k->row.px[b][x] = q[x] & 0x7F; k->row.pr[b][x] = q[x] >> 7; }
@@ -222,7 +201,7 @@ static void live_line(SnTall *t, Ppu *u, int line)
     if (k->okn[rl])
         for (int x = 0; x < p->wx; x++)
             if ((x < t->camx || x >= t->camx + 256) && !k->row.ob[x]) { k->row.ob[x] = k->ob[(size_t)rl * W + x]; k->row.op[x] = k->op[(size_t)rl * W + x]; }
-    unsigned skip = p->id == SNT_BATTLE && !k->two ? 0 : ~p->layers & 15u;
+    unsigned skip = ~p->layers & 15u;
     snl_mix(u, &k->row, -t->camx, p->wx, skip, t->pic + (size_t)(p->hud_top + wl) * t->w);
 }
 
@@ -257,13 +236,8 @@ static bool on_line(void *arg, Ppu *u, int line)
         k->by = by;
         t->cam = cam;
         t->camx = camx;
-        if (p->id == SNT_BATTLE) {
-            k->two = two_screens(u) || cam < 280;
-            t->wy0 = k->two ? p->wy0 : 289;
-            t->wy1 = p->wy1;
-        }
         t->w = p->wx;
-        t->h = p->hud_top + t->wy1 - t->wy0 + (p->id == SNT_BATTLE && !k->two ? 0 : p->hud_bottom);
+        t->h = p->hud_top + t->wy1 - t->wy0 + p->hud_bottom;
         if (t->camx < 0 && p->wx == 256) t->camx = 0;
     }
     if (!k->now) return false;
@@ -284,13 +258,7 @@ static void hold(Echo *e)
     const SntProfile *p = e->t->p;
     uint8_t *r = sn_ram(e->sn);
     int x = p->pin_x, y = p->pin_y[e->part];
-    if (p->id == SNT_BATTLE) {                              /* 8.8, the line's page apart; the speeds */
-        word(r, 0x422, (x + 8) << 8);
-        word(r, 0x420, (y + 12) << 8);
-        r[0x402] = (uint8_t)((y + 12) >> 8);
-        word(r, 0x410, 0);
-        word(r, 0x412, 0);
-    } else if (p->id == SNT_JAKI) {
+    if (p->id == SNT_JAKI) {
         /* the camera goes with the ball's speed once it is near the screen's top or bottom: so it is driven, 7 lines a frame */
         int d = p->part[e->part] - e->cam;
         if (abs(d) < 10 || e->state == E_LIVES) e->near = true;
@@ -410,7 +378,7 @@ static void echoes_start(SnTall *t)
     SntWork *k = t->k;
     Echo *way = &k->echo[PARTS];
     if (k->tired) for (int i = 0; i < ECHOES; i++) k->echo[i].state = E_OFF;
-    if (!k->echoes || k->tired || !t->table || (p->id == SNT_BATTLE && !k->two)) return;
+    if (!k->echoes || k->tired || !t->table) return;
     if (way->state == E_LIVES) {                            /* arrived: it takes the place of the old one */
         Echo old = k->echo[way->part];
         k->echo[way->part] = *way;
@@ -500,6 +468,9 @@ int snt_init(SnTall *t, const SntProfile *p, Sn *sn)
     t->pic = (uint32_t *)calloc((size_t)SNT_W_MAX * SNT_H_MAX, sizeof(uint32_t));
     t->k = (SntWork *)calloc(1, sizeof(SntWork));
     if (!t->pic || !t->k || !p) return -1;
+    t->w = 256;
+    t->h = 224;
+    if (p->id == SNT_BATTLE) return (t->bat = bat_init(t)) ? 0 : -1;
     size_t n = (size_t)lines(p) * W;
     SntWork *k = t->k;
     for (int i = 0; i < SNT_SLOTS; i++) {
@@ -523,8 +494,9 @@ int snt_init(SnTall *t, const SntProfile *p, Sn *sn)
 
 void snt_free(SnTall *t)
 {
+    bat_free(t->bat);
     if (t->k) {
-        echoes_free(t);
+        if (!t->bat) echoes_free(t);
         for (int i = 0; i < SNT_SLOTS; i++) { free(t->k->map[i].bg[0]); free(t->k->map[i].bg[1]); free(t->k->map[i].known); }
         free(t->k->ob); free(t->k->op); free(t->k->okn);
         free(t->k);
@@ -535,6 +507,7 @@ void snt_free(SnTall *t)
 
 void snt_reset(SnTall *t)
 {
+    if (t->bat) { bat_reset(t->bat); return; }
     t->table = false;
     t->settle = t->steady = 0;
     for (int i = 0; t->k && i < ECHOES; i++) t->k->echo[i].state = E_OFF;
@@ -545,10 +518,9 @@ static void far_lines(SnTall *t)
 {
     const SntProfile *p = t->p;
     SntWork *k = t->k;
-    Ppu *live = sn_ppu(t->sn);
     const Map *m = &k->map[t->slot];
     k->regs.palDirty = true;
-    unsigned skip = p->id == SNT_BATTLE && !k->two ? 0 : ~p->layers & 15u;
+    unsigned skip = ~p->layers & 15u;
     for (int wl = 0; wl < t->wy1 - t->wy0; wl++) {
         int line = wl + t->wy0 - t->cam;
         int rl = wl + t->wy0 - p->wy0;
@@ -560,10 +532,8 @@ static void far_lines(SnTall *t)
         }
         uint32_t *o = t->pic + (size_t)(p->hud_top + wl) * t->w;
         if (echo) { memcpy(o, echo, (size_t)p->wx * sizeof *o); continue; }
-        bool whole = p->id == SNT_BATTLE;                   /* the whole board in the video memory */
-        if (!whole && !m->known[rl]) { memset(o, 0, (size_t)t->w * sizeof *o); continue; }
+        if (!m->known[rl]) { memset(o, 0, (size_t)t->w * sizeof *o); continue; }
         for (int b = 0; b < 2; b++) {
-            if (whole) { snl_bg(live, b, 0, wl + t->wy0, p->wx, k->row.px[b], k->row.pr[b]); continue; }
             const uint8_t *s = m->bg[b] + (size_t)rl * W;
             for (int x = 0; x < p->wx; x++) { k->row.px[b][x] = s[x] & 0x7F; k->row.pr[b][x] = s[x] >> 7; }
         }
@@ -596,14 +566,6 @@ static void displays(SnTall *t)
             uint32_t *o = t->pic + (size_t)y * t->w;
             for (int x = 0; x < 256; x++) o[x] = k->row.px[0][x] ? k->regs.pal[k->row.px[0][x]] : 0;
         }
-    } else if (p->id == SNT_BATTLE) {
-        if (!k->two) return;
-        for (int y = 0; y < p->hud_bottom; y++) {           /* the third background's last rows, and the sprites of the score */
-            int line = 193 + y;
-            snl_bg(live, 2, k->regs.bgLayer[2].hScroll, line + k->regs.bgLayer[2].vScroll, 256, k->row.px[2], k->row.pr[2]);
-            uint32_t *o = t->pic + (size_t)(t->h - p->hud_bottom + y) * t->w;
-            for (int x = 0; x < 256; x++) o[x] = k->row.px[2][x] ? k->regs.pal[k->row.px[2][x]] : 0;
-        }
     } else screen_rows(t, p->line1, p->hud_bottom, t->h - p->hud_bottom);
 }
 
@@ -616,6 +578,7 @@ static int64_t now_us(void)
 
 void snt_run_frame(SnTall *t)
 {
+    if (t->bat) { bat_run_frame(t->bat); return; }
     SntWork *k = t->k;
     int64_t from = now_us();
     k->now = false;
@@ -645,6 +608,7 @@ void snt_layout_size(const SnTall *t, int *w, int *h)
 {
     const SntProfile *p = t->p;
     *w = p->wx;
+    if (t->bat) { *h = bat_height(t->bat); return; }
     *h = p->hud_top + lines(p) + p->hud_bottom;
 }
 
@@ -652,7 +616,7 @@ bool snt_edges(const SnTall *t, int *y0, int *y1, bool *left, bool *right)
 {
     if (!t->table) return false;
     *y0 = t->p->hud_top;
-    *y1 = *y0 + t->wy1 - t->wy0;
+    *y1 = t->bat ? bat_rows(t->bat) : *y0 + t->wy1 - t->wy0;
     *left = *right = true;
     return true;
 }
@@ -660,6 +624,7 @@ bool snt_edges(const SnTall *t, int *y0, int *y1, bool *left, bool *right)
 int snt_focus_y(const SnTall *t)
 {
     if (!t->table) return -1;
+    if (t->bat) return bat_focus_y(t->bat);
     int y = t->p->hud_top + t->cam + (t->p->line0 + t->p->line1) / 2 - t->wy0;
     return y < 0 ? 0 : y >= t->h ? t->h - 1 : y;
 }
@@ -682,7 +647,7 @@ uint8_t *snt_memo_save(SnTall *t, size_t *size, bool always)
 {
     const SntProfile *p = t->p;
     SntWork *k = t->k;
-    if (!p || p->id == SNT_BATTLE || (!always && !k->changed)) return NULL;
+    if (!p || t->bat || (!always && !k->changed)) return NULL;
     size_t cap = 8, n = (size_t)lines(p), w = (size_t)p->wx;
     for (int pass = 0; pass < 2; pass++) {
         static uint8_t *o;
@@ -710,7 +675,7 @@ void snt_memo_load(SnTall *t, const uint8_t *d, size_t size)
     const SntProfile *p = t->p;
     SntWork *k = t->k;
     size_t n = p ? (size_t)lines(p) : 0, w = p ? (size_t)p->wx : 0, at = 8;
-    if (!p || size < 8 || memcmp(d, "SNTM", 4) || (size_t)(d[4] << 8 | d[5]) != n || d[6] != w / 8 || d[7] != 1) return;
+    if (!p || t->bat || size < 8 || memcmp(d, "SNTM", 4) || (size_t)(d[4] << 8 | d[5]) != n || d[6] != w / 8 || d[7] != 1) return;
     for (int i = 0; i < SNT_SLOTS && k->map[i].known; i++) {
         if (at + n > size) return;
         const uint8_t *kn = d + at;

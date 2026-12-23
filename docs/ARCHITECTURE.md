@@ -50,7 +50,8 @@ Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEF
 | Whole map in work RAM | Super Robot Pinball | Drawn from the map; the game's visibility test is hooked so that it draws every object (`srp.c`) |
 | Floors in a ring, camera in steps | Kirby, Revenge of the 'Gator | Each floor captured; at the start a copy of the machine is run with the ball pushed through all floors, then thrown away (`kirby.c`) |
 | Whole map in video memory | Devil Crash | Drawn from the planes at each frame (`draw_plane` in `mdtall.c`) |
-| Lines drawn wide, the rest by echoes | Pinball Dreams, Pinball Fantasies, Jaki Crush, Battle Pinball | At each line the console draws, the same line is drawn at the table's whole width (`Ppu.lineFn`, `live_line` in `sntall.c`); the lines out of the view come from the echoes, or from the record (`far_lines`) |
+| Lines drawn wide, the rest by echoes | Pinball Dreams, Pinball Fantasies, Jaki Crush | At each line the console draws, the same line is drawn at the table's whole width (`Ppu.lineFn`, `live_line` in `sntall.c`); the lines out of the view come from the echoes, or from the record (`far_lines`) |
+| Boards stacked, each by its own machine | Battle Pinball | The console loads one board of the stage at a time. The others are drawn by echoes whose ball was sent there; the one the ball leaves goes on from a copy made a few frames before (`battle.c`) |
 | Streamed as the camera moves | Psycho Pinball, Dragon's Revenge, Little Mermaid II | Each line recorded at its place as the camera shows it; the parts never seen are fetched by a *sweep* |
 
 **Sweep.** The machine is saved, the camera's words in memory are moved over the whole table while the frames are recorded, and the machine is put back. The player sees and hears nothing. It takes some tens of milliseconds, once a table, while the ball waits. What was recorded is saved with the game (`table.map`), so it is needed once.

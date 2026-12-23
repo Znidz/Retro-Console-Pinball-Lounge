@@ -20,7 +20,7 @@ On the original consoles you saw a small window that scrolled after the ball. He
 | | Little Mermaid II: Pinball Frenzy | The whole table |
 | Mega Drive | Psycho Pinball | The whole table, the score display above it |
 | | Devil Crash MD (Japan) | The whole table, the score above it |
-| Super Nintendo | Battle Pinball (Japan) | Gundam's two-screen board whole; the one-screen boards at full width |
+| Super Nintendo | Battle Pinball (Japan) | each stage's three boards stacked as one table, all alive; the enemy's board alone, at full width |
 
 Lights, creatures and flippers keep going on the parts of the table away from the ball. Bonus stages, boss floors and menus are the game's own screens, centred.
 

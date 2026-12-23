@@ -50,7 +50,7 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 - **Is it a table?** Kirby: `$C2ED`, read as the screen comes on: 0, 1 and 12 are the tables, 5 the hub, 2 and 9 bosses, 6 the ranking, 255 the title and the score. Gator: `$FFD7` is 0 **and** the stop is 6 or less; stop 8 is the first bonus stage, 16 the gator that eats the lost ball, 18 the title, 20 the score, 22 the best scores.
 - `$DE11` (Kirby) is the music asked for last, not the screen: it keeps the number of the screen before.
 - Tables: Kirby's world rows 144 to 567 (three floors), Gator's 0 to 567 (four). At the even stops the last 8 rows of the view are the score bar; at the odd ones they are table.
-- The ball: Kirby `$C47B` x, `$C47D` y, `$C480` speed; both work on `$FF8A` and after. Its tiles: `00`, `02`, and Kirby's `20`, `22`, `28`.
+- The ball: Kirby `$C47B` x, `$C47D` y, `$C480` speed; both work on `$FF8A` and after. Its tiles: `00`, `02`, and Kirby's `20`, `22`, `28`; others when he is hurt or on his star. An echo's is held at x 200, beside the screen (3.10): nothing meets it there.
 - The floors are first seen on a *ride*, a copy of the game whose ball is pushed up through every stop. Gator's view does not follow a ball that waits on the plunger: the ride presses A first.
 - **Flippers**: three sprites each, tiles `04 06 08` at rest, `0A 0C 0E`, `10 12 14` up; the right one turned over, 38 columns after the left one. Left column 49, but 41 on Gator's two lower floors. Rows in the floor: 116 116 120, 116 119 119, 116 113 105.
 - The balls left are written into the corner of the background: that corner is taken from another view.
@@ -135,8 +135,12 @@ The same engine. Mode 1; maps `$7000` and `$7800`, tiles `$0000` with `$2000` (D
 
 ### Battle Pinball
 
-- Four stages: Ultraman, Gundam, Loa, Kamen Rider, and their special boards. Maps `$4000`, `$4800`. A board of one screen is at scroll 288; the upper half of the map then holds pieces of its animations. **Gundam's is two screens**, scroll 64 to 288, all of it in the video memory.
-- Its opening uses the boards' maps too, for 14 frames; only the boards have background 3's map at `$5C00`.
-- BONUS, BALL and the score are background 3 over the last 32 lines: put under Gundam's board.
+`battle.c`, since 3.10.
+
+- Four stages: Kamen Rider, Gundam, Ultraman, Loa. **Each is a tower of boards**: the ball leaves one by the top and comes into the next by the bottom, and falls back the same way. (Up to 3.9 these were taken for separate screens. The user's video showed what they are.)
+- **`$0431` is the board**: 0 to 3 Rider, 4 to 7 Gundam, 8 to 11 Ultraman, 12 to 15 Loa, from the bottom up, the last of each the enemy's, shown alone; from 16 bonus boards and the end of a ball. From 128: on its way to one.
+- Maps `$4000`, `$4800`. A board of one screen is at scroll 288, rows 289 to 511 (Loa's sway by 2 or 3); the upper half of the map then holds pieces of its animations. Gundam's first board is two screens, scroll 64 to 288.
+- A change of board: `$0431` changes, two or three frames are black, two dark. A ball above the line 262 (40 on board 4) goes up, one under 500 goes down, wherever it is across, even before it is launched: so an echo goes from a board to another in a few frames. It is held between the flippers (120, 486): nothing scores there.
+- BONUS, BALL and the score are background 3 from the screen's line 192: put under the tower.
 - **The ball**: y 8.8 at `$420` and its page at `$402`, x 8.8 at `$422`; speeds `$410`, `$412`. Its sprite's corner is 8 left and 12 above. Tile `$42`.
 - Keys: LEFT, A; B held 80 frames and let go is the plunger, and a flipper in play.

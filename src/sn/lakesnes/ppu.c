@@ -65,7 +65,6 @@ static const int spriteSizes[8][2] = {
 
 // caches & luts to reduce cpu load
 static uint32_t bright_lut[0x10];
-static uint32_t bright_now;
 static uint8_t color_clamp_lut[0x20 * 3];
 static uint8_t *color_clamp_lut_i20 = &color_clamp_lut[0x20];
 
@@ -113,7 +112,6 @@ void ppu_reset(Ppu* ppu) {
       color_clamp_lut[i] = 0x1f;
     }
   }
-  bright_now = bright_lut[0xf]; // default
 
   memset(ppu->vram, 0, sizeof(ppu->vram));
   ppu->vramPointer = 0;
@@ -304,7 +302,6 @@ void ppu_runLine(Ppu* ppu, int line) {
   // NOTE: if frameskipping, return here. (ppu_evaluateSprites() must run regardless)
   // actual line
   if(ppu->mode == 7) ppu_calculateMode7Starts(ppu, line);
-  bright_now = bright_lut[ppu->brightness];
   layerCache[0] = layerCache[1] = layerCache[2] = layerCache[3] = -1;
   for(int x = 0; x < 256; x+=4) {
     ppu_handlePixel(ppu, x + 0, line);
@@ -403,6 +400,7 @@ static void ppu_handlePixel(Ppu* ppu, int x, int y) {
       r2 = r; g2 = g; b2 = b;
     }
   }
+  const uint32_t bright_now = bright_lut[ppu->brightness]; // (each machine's: several run at once)
   ppu->frame[y - 1][x] = ((((r << 3) | (r >> 2)) * bright_now) >> 16) << 16 |
                          ((((g << 3) | (g >> 2)) * bright_now) >> 16) << 8 |
                          ((((b << 3) | (b >> 2)) * bright_now) >> 16);
@@ -899,7 +897,6 @@ void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val) {
     case 0x00: {
       // TODO: oam address reset when written on first line of vblank, (and when forced blank is disabled?)
       ppu->brightness = val & 0xf;
-      bright_now = bright_lut[ppu->brightness];
       ppu->forcedBlank = val & 0x80;
       ppu->palDirty = true;
       break;

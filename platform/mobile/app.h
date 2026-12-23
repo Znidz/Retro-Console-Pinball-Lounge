@@ -83,7 +83,7 @@ typedef struct {
 } MobileApp;
 
 /* VIEW: FULL WIDTH at first for Devil Crash (its table and panel) and Dragon's Revenge (tall for its width) */
-#define APP_WIDE_DEFAULT ((1u << APP_GAME_PSYCHO) | (1u << APP_GAME_DEVIL) | (1u << APP_GAME_DRAGON) | \
+#define APP_WIDE_DEFAULT ((1u << APP_GAME_PSYCHO) | (1u << APP_GAME_BATTLE) | (1u << APP_GAME_DEVIL) | (1u << APP_GAME_DRAGON) | \
                           (1u << APP_GAME_CRUE) | (1u << APP_GAME_JAKI))   /* Psycho: 3.0; Jaki Crush: 3.5 */
 
 int  app_init(MobileApp *a, const char *dir, uint32_t sample_rate);

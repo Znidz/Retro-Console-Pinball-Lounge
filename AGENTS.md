@@ -48,6 +48,7 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 | `src/core/crew.h` | jobs of a frame on several threads |
 | `src/sn/sn.c`, `sn.h` | the Super Nintendo (LakeSnes, in `src/sn/lakesnes/`) behind a few calls; many machines at once |
 | `src/sn/snline.c` | a line of the Super Nintendo's picture, of any width |
+| `src/sn/battle.c` | Battle Pinball: the three boards of a stage as one tower, the others alive |
 | `src/sn/sntall.c` | Super Nintendo tables as one tall picture, their parts out of view alive (echoes) |
 | `src/game/pinball.c` | the `pb_*` interface, Pokémon Pinball, the flippers out of view (`flip_keep`) |
 | `src/game/srp.c`, `kirby.c`, `mermaid.c` | Super Robot Pinball; Kirby and Revenge of the 'Gator; Little Mermaid II |
@@ -77,6 +78,7 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **"It is a separate screen of the game" is a guess until checked.** Look at the console's own picture, and at what the player says.
 - **Code that runs on several threads has no `static` buffers.** The echoes of the Super Nintendo draw their lines at the same time.
 - **Patterns in the video memory may be those of the part of the table where the ball is**, not of the whole table (Devil Crash): drawn for another part they are wrong pictures at the right places.
+- **An echo's ball must be where nothing meets it.** Held in the open, creatures fight it, and a second ball is seen when its looks change (Kirby and Scarfy).
 - **An echo that arrives still holding the plunger's key ignores the player's**: its flippers are dead for a second. It lives only once that key is let go.
 - **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.
 - **A call for each pixel of a whole table is most of the frame** (3.10: Psycho Pinball, 260,000 pixels, six layers, and each echo's own): read patterns 8 pixels at once, mix layers 16 at once, copy rows. Check with a sum of every picture of a long game, before and after: it must be the same.

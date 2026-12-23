@@ -237,9 +237,15 @@ static void capture(Kirby *k, GBC *g, int vt)       /* g: the game, or an echo *
 
 #define W_BALL    0x047A         /* Kirby's ball in work RAM, 16 bytes; $FF8A..: the copy the game works on */
 
-/* the ball of an echo as it was when the echo started (in the open, still: in a wall the game throws it out) */
+/* the ball of an echo as it was when the echo started, but beside the screen (3.10): nothing meets it there. In the open, a
+ * creature that passed fought it again and again (Scarfy, on the clouds' bottom floor), and Kirby hurt, or on his star, is
+ * drawn with other tiles than the ball's: a second one was seen */
+#define PIN_X 200
+#define PIN_Y 70
 static void pin_ball(const Kirby *k, KbEcho *e)
 {
+    e->ball[H_BALL_Y - 0x0A - 2] = e->ball_w[H_BALL_Y - 0x0A - 2] = PIN_X;
+    e->ball[H_BALL_Y - 0x0A] = e->ball_w[H_BALL_Y - 0x0A] = PIN_Y;
     memcpy(&e->g->s.hram[0x0A], e->ball, 16);
     if (k->p->wram_ball) memcpy(&e->g->s.wram[W_BALL], e->ball_w, 16);
     e->g->s.hram[H_BALL_VY] = e->g->s.hram[H_BALL_VY + 1] = 0;

@@ -937,6 +937,7 @@ static void dex_frame(Canvas *c, const NdLayout *L, const uint32_t *g, int strid
  * move their bars out of the screen when they change table (the bottom row turns white, back
  * and forth): their dark grey is read in their palette instead (BG palette 0, colour 3), which
  * stays the same during the change and fades with the screen. */
+static bool side_colour(const uint32_t *game, int stride, int gw, int gh, bool right, uint32_t *col);
 static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int stride, int gw, int gh, bool top)
 {
     if (!game || gw <= 0 || gh <= 0) return C_BLACK;
@@ -963,9 +964,17 @@ static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int strid
     /* 3.0: an edge of artwork (a title's flames) is no colour to continue: its majority changes as it moves, a band that
      * flashes. The edge must be mostly one colour along its whole length */
     if (scr != 5 && scr != 6) {
-        int same = 0;
-        for (int i = 0; i < 16; i++) same += (game[y * stride + (gw - 1) * i / 15] & 0xFFFFFFu) == v[best];
-        if (same < 15) return C_BLACK;                     /* a cursor over one point at most */
+        int same = 0, ends = 0;
+        for (int i = 0; i < 16; i++) {
+            bool is = (game[y * stride + (gw - 1) * i / 15] & 0xFFFFFFu) == v[best];
+            same += is;
+            ends += is && (i < 5 || i > 10);
+        }
+        /* a cursor over one point at most; or (3.3) a box that comes in through the middle of the edge (Gator's BONUS on its
+         * score screen: the whole surround went black while it passed), on a screen of that colour down both its sides */
+        uint32_t lc, rc;
+        if (same < 15 && !(ends == 10 && side_colour(game, stride, gw, gh, false, &lc) && side_colour(game, stride, gw, gh, true, &rc) &&
+                           lc == v[best] && rc == v[best])) return C_BLACK;
     }
     return v[best];
 }

@@ -30,9 +30,12 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 
 ## Kirby's Pinball Land, Revenge of the 'Gator (`kirby.c`, two profiles)
 
-- The same engine by HAL. The camera has stops every 72 rows: `$FFCD` (Kirby, 2 to 6), `$FFCE` (Gator, 0 to 6). The screen is off while it moves.
-- Tables: Kirby's world rows 144 to 567 (three floors), Gator's 0 to 567 (four). The last 8 rows of the view are the score bar.
-- The ball: Kirby `$C47B` x, `$C47D` y, `$C480` speed; both work on `$FF8A` and after. Kirby's screen number: `$DE11`. Gator: `$FFD7` is 0 on a table.
+- The same engine by HAL. The camera has stops every 72 rows: `$FFCD` (Kirby, 2 to 6), `$FFCE` (Gator, 0 to 6). The screen is off while it moves, and the first picture after it comes on still has the old sprites.
+- **Is it a table?** Kirby: `$C2ED`, read as the screen comes on: 0, 1 and 12 are the tables, 5 the hub, 2 and 9 bosses, 6 the ranking, 255 the title and the score. Gator: `$FFD7` is 0 **and** the stop is 6 or less; stop 8 is the first bonus stage, 16 the gator that eats the lost ball, 18 the title, 20 the score, 22 the best scores.
+- `$DE11` (Kirby) is the music asked for last, not the screen: it keeps the number of the screen before.
+- Tables: Kirby's world rows 144 to 567 (three floors), Gator's 0 to 567 (four). At the even stops the last 8 rows of the view are the score bar; at the odd ones they are table.
+- The ball: Kirby `$C47B` x, `$C47D` y, `$C480` speed; both work on `$FF8A` and after. Its tiles: `00`, `02`, and Kirby's `20`, `22`, `28`.
+- **Flippers**: three sprites each, tiles `04 06 08` at rest, `0A 0C 0E`, `10 12 14` up; the right one turned over, 38 columns after the left one. Left column 49, but 41 on Gator's two lower floors. Rows in the floor: 116 116 120, 116 119 119, 116 113 105.
 - The balls left are written into the corner of the background: that corner is taken from another view.
 
 ## Little Mermaid II Pinball Frenzy (`mermaid.c`)

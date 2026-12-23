@@ -5,7 +5,7 @@
  *
  *   uisim [-size WxH] [-dir DIR] [-shot PREFIX] [-insets T,B,L,R,CORNER] cmd...
  *   cmds: w:N  d:ID:X:Y  m:ID:X:Y  u:ID:X:Y  tap:X:Y  hold:X:Y:N  back  p:BTN:N
- *         import:PATH  suspend  restart  s:NAME  bot:N:SEED (random touches on the flippers)
+ *         pbot:N:SEED (random flippers, by a gamepad)  import:PATH  suspend  restart  s:NAME  bot:N:SEED (random touches on the flippers)
  *         c:NAME (the picture sent to the screen, in pixels of the game)  info / cab (layout)
  *         bonus:STAGE (the slot sends the ball to a bonus stage, as pbdebug -bonus)
  *         table:T (the table chosen on the field select screen, as pbrun -table)
@@ -518,6 +518,21 @@ int main(int argc, char **argv)
             pad |= (uint8_t)btn(nm);
             for (int k = 0; k < n; k++) frame();
             pad &= (uint8_t)~btn(nm);
+            frame();
+        } else if (sscanf(a, "pbot:%d:%d", &n, &seed) == 2) {
+            /* pbot:N:SEED (3.3): as bot:, with a gamepad's flipper buttons (FLIPPAD has no touch keys), START where there is
+             * no flipper to play */
+            srand((unsigned)seed);
+            for (int k = 0; k < n; k++) {
+                if (k % 7 == 0) {
+                    pad = 0;
+                    if (rand() % 100 < 40) pad |= GBC_LEFT;
+                    if (rand() % 100 < 40) pad |= GBC_A;
+                    if (!app.ui.field) pad = k % 70 == 0 ? GBC_START : 0;
+                }
+                frame();
+            }
+            pad = 0;
             frame();
         } else if (!strncmp(a, "import:", 7)) {
             FILE *f = fopen(a + 7, "rb");

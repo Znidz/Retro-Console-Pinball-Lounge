@@ -6,16 +6,21 @@
  *   - A table is three floors of 144 rows, world rows 144..575. The game shows 144 rows at a time; its camera stops
  *     every 72 rows (half a floor): $FFCD is the stop (2: the top floor, 6: the bottom one), the view's top is
  *     72 x stop, and the map is a ring of 256 rows (SCY = 72 x stop mod 256). The screen is off while it moves.
- *   - The bottom 8 rows of the view are the score bar, written into the map.
+ *   - The bottom 8 rows of the view are the score bar, written into the map, at the stops of whole floors only (the even
+ *     ones): halfway between two floors the view is 144 rows of table, the score not shown.
  *   - The ball is the object at $C47A (x: $C47B, y: $C47D relative to the view's top, its vertical speed $C480/$C481,
  *     8.8 pixels a frame); $FF8A.. is the copy the game works on.
- *   - $DE11 says the screen and the state: 96 the title, 99 the ranking, 108 the hub, 101 the warp star bonus, 102..127 the tables
- *     (it changes with the floor and the bonus multiplier).
+ *   - $C2ED is the screen: 0, 1 and 12 the three tables, 5 the hub, 2 and 9 bosses, 6 the ranking, 255 the title and
+ *     the score. It says so when the screen comes on; on the score screen it then changes (0 among others), so it is read
+ *     once each time the screen comes on (3.3). $DE11 looked like it (up to 3.2) but is the music asked for last: after a
+ *     lost ball or a bonus a table still had the number of the screen before, and was not seen as one.
  *
  * The parts of the table out of the view are kept as the game last drew them (only the background). When a table
  * starts, the game is run on a copy of its state with the ball pushed up through every stop, to see them all, then
  * put back as it was (nothing of that is seen or heard). The flippers move on every floor (all floors' flippers are
- * the same buttons): the game's own flipper sprites are copied to the other floors.
+ * the same buttons): those out of the view are drawn from their tiles, as the pair in the view is (draw_flippers). The
+ * other objects out of the view stay as last seen there, each whole (3.3), but the ball and what shows for a moment (the
+ * points won).
  */
 #ifndef KIRBY_H
 #define KIRBY_H
@@ -30,7 +35,8 @@
 #define KB_H_MAX  (KB_PLAY_MAX + KB_BAR)  /* the tallest picture: Revenge of the 'Gator, 160 x 576 */
 
 /* Revenge of the 'Gator (HAL Laboratory, 1989) is the same engine, older: four floors (stops 0..6, world rows 0..575), the
- * stop at $FFCE, the ball only in $FF8A.. (no copy in work RAM), $FFD7 0 on the table. */
+ * stop at $FFCE, the ball only in $FF8A.. (no copy in work RAM), $FFD7 0 on the table. A stop over 6 is another screen
+ * ($FFD7 can be 0 there too): 16 the gator that eats the lost ball, 18 the title, 20 the score. */
 enum { KB_KIRBY = 0, KB_GATOR = 1 };
 typedef struct {
     int id;
@@ -38,9 +44,13 @@ typedef struct {
     int stop_lo, stop_hi;             /* the stops of a table: its top floor .. its bottom floor */
     int top, play;                    /* the world rows shown: top .. top + play (the score bar under them) */
     bool wram_ball;                   /* the ball also kept in work RAM (Kirby: $C47A) */
-    uint8_t flip_x[6];                /* the columns of the flippers' sprites, their tiles 04..flip_tile_hi */
-    uint8_t flip_tile_hi;
+    uint8_t flip_x[4];                /* the left flipper's column on each floor (world rows 0, 144, 288, 432; 0: no such floor) */
 } KbProfile;
+
+/* an object out of the view, as last seen: a sprite, its pixels (KB_NONE: clear) */
+#define KB_NONE 0x01000000u
+#define KB_MAX_OBJ 96
+typedef struct { int16_t x, wy; uint8_t h; uint32_t px[16][8]; } KbObj;
 
 typedef struct Kirby {
     GBC *g;
@@ -48,7 +58,16 @@ typedef struct Kirby {
     int h;                            /* the picture's height: p->play + KB_BAR */
     uint32_t canvas[KB_PLAY_MAX][KB_W];   /* the table's background, as last drawn */
     bool have[8];                     /* the stops seen (2..6) */
-    int canvas_scr;                   /* the screen (W_SCREEN) the floors kept are of, -1: none */
+    int canvas_scr;                   /* the table (id) the floors kept are of, -1: none */
+    int id;                           /* the screen's number, read as it came on (Kirby: $C2ED), -1: not yet */
+    int on;                           /* frames since the screen came on */
+    uint32_t bar[KB_BAR][KB_W];       /* the score bar as last shown */
+    KbObj obj[KB_MAX_OBJ];            /* the objects of the floors out of the view */
+    int nobj;
+    uint8_t oam[0xA0];                /* the sprites of the frame before, and for how many frames each has been there */
+    uint8_t age[40];
+    uint8_t look[2], look_attr[2];    /* the flippers, left and right: 0 at rest, 1, 2 up; their palette */
+    int oam_vt;                       /* the view's top then */
     bool refresh;                     /* the floors kept are shown: taken again once the table is played */
     bool clean[KB_PLAY_MAX];          /* the row was drawn under the top of the view (not under the ball count) */
     bool table;                       /* the whole table is shown */
@@ -59,6 +78,7 @@ typedef struct Kirby {
     int rides;                        /* rides tried on this table (3 at most: a screen that is not one) */
     bool lcd_was_off;
     GBCState *tmp;                    /* the saved state during a ride */
+    uint32_t *tmp_fb;                 /* and the screen's picture (it is not in the state) */
 } Kirby;
 
 void kirby_init(Kirby *k, GBC *g);

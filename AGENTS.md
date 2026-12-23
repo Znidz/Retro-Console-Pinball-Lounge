@@ -65,4 +65,7 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **Colours change with the palette, not only with the pixels.** Anything stored as RGB stays lit when the game fades to black. Store palette indexes, or compare with the light around.
 - **The software renderer and the GLES one can differ.** A change in drawing is checked with `build/uisim_gl` too.
 - **`GBC`'s layout in memory is used by the assembly interpreter**: new fields go at its end.
+- **A byte that seems to name the screen may be something else** (the music, the last event). Check it over long random games, on every kind of screen, going into a table and coming back to it: Kirby's tables were lost after each ball because of one.
+- **Saving the machine does not save its last picture** (`g->fb`): put it back too after a sweep, or it shows for a frame.
+- **"It is a separate screen of the game" is a guess until checked.** Look at the console's own picture, and at what the player says.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

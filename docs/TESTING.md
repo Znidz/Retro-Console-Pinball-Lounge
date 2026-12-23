@@ -18,6 +18,8 @@ build/uisim -size WxH -insets TOP,BOTTOM,LEFT,RIGHT,CORNER -dir DIR -shot PREFIX
 | `w:N` | N frames |
 | `p:BTN:N` | holds a button N frames |
 | `bot:N:SEED` | N frames of random flippers |
+| `pbot:N:SEED` | the same with a gamepad: the only one that plays in FLIPPAD |
+| `rec:NAME` ... `rec:off` | every frame of the canvas, to compare each with its neighbours |
 | `d:ID:X:Y`, `u:ID:X:Y`, `tap:X:Y`, `hold:X:Y:N` | fingers, in screen pixels |
 | `s:NAME`, `c:NAME` | a picture of the screen; of the game's canvas |
 | `back`, `mi:N` | opens the menu; taps its row N |

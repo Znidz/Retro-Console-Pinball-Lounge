@@ -60,6 +60,7 @@ Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEF
 
 - Devil Crash: its flippers' tiles are always loaded, so they are drawn as sprites at their known places, like the pair in view (`draw_flippers`).
 - Psycho Pinball, Dragon's Revenge, Little Mermaid II: each flipper's box is recorded while in view, key held and key let go, and the look its key asks for is drawn when it is out of view (`flip_keep` in `pinball.c`).
+- Kirby, Revenge of the 'Gator: flippers drawn from their tiles at the known places of each floor (`draw_flippers` in `kirby.c`); enemies and targets kept as whole sprites, as last seen (`keep_objects`).
 - Everything else keeps its last look.
 
 ## Coordinates

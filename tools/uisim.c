@@ -520,15 +520,15 @@ int main(int argc, char **argv)
             pad &= (uint8_t)~btn(nm);
             frame();
         } else if (sscanf(a, "pbot:%d:%d", &n, &seed) == 2) {
-            /* pbot:N:SEED (3.3): as bot:, with a gamepad's flipper buttons (FLIPPAD has no touch keys), START where there is
-             * no flipper to play */
+            /* pbot:N:SEED (3.3): as bot:, with a gamepad's flipper buttons (FLIPPAD has no touch keys), START and A in turn
+             * where there is no flipper to play */
             srand((unsigned)seed);
             for (int k = 0; k < n; k++) {
                 if (k % 7 == 0) {
                     pad = 0;
                     if (rand() % 100 < 40) pad |= GBC_LEFT;
                     if (rand() % 100 < 40) pad |= GBC_A;
-                    if (!app.ui.field) pad = k % 70 == 0 ? GBC_START : 0;
+                    if (!app.ui.field) pad = k % 70 == 0 ? k % 140 ? GBC_A : GBC_START : 0;
                 }
                 frame();
             }

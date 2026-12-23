@@ -28,7 +28,7 @@ static void view_find(const GBC *g, int *tx, int *ty, int *score)
     int j0 = (camy - scy + 4) >> 3, best = -1, by = (scy + 160) & 0xFF;      /* (the scroll register wraps at 256: j may be < 0) */
     for (int j = j0 - 1; j <= j0 + 1; j++) {
         int y = scy + 8 * j, sc = view_match(g, x, y, j & 31);
-        if (y < 0 || y > SRP_TABLE_H - 144) continue;
+        if (y < -8 || y > SRP_TABLE_H - 144 + 8) continue;       /* 3.4: 8 rows out: the screen shakes in a battle */
         if (sc > best || (sc == best && abs(y - camy) < abs(by - camy))) { best = sc; by = y; }
     }
     *tx = x;

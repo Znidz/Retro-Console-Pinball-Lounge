@@ -92,6 +92,7 @@ typedef struct Kirby {
     bool lcd_was_off;
     GBCState *tmp;                    /* the saved state during a ride */
     uint32_t *tmp_fb;                 /* and the screen's picture (it is not in the state) */
+    int entering;                    /* frames on a table not gathered yet */
 } Kirby;
 
 void kirby_free(Kirby *k);

@@ -433,6 +433,7 @@ void kirby_run_frame(Kirby *k)
     }
     if (k->on > 100000) k->on = 1000;
     bool tab = on_table(k);
+    k->entering = tab && !k->table ? k->entering + 1 : 0;
     if (!tab && (k->table || k->settle)) leave_table(k);   /* another screen */
     int stop = g->s.hram[k->p->stop_h];                 /* Gator's bonus stages: stops 7 to 15 (8: the first) */
     k->field = tab || (k->p->id == KB_KIRBY ? flippers_screen(g->s.wram[W_MUSIC]) : g->s.hram[0x57] == 0 && stop > k->p->stop_hi && stop < 16);
@@ -535,6 +536,12 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
     GBC *g = k->g;
     /* the screen off, or just on (kirby_run_frame): the last picture, if there is one */
     if (k->on < 2 && *w == KB_W && (*h == 144 || *h == k->h)) return;
+    /* 3.4: on a table whose floors are still being seen (kirby_run_frame): blank, not one of its screens for a moment
+     * (nor the last picture, whose tiles are being replaced) */
+    if (!k->table && k->entering > 0 && k->entering < 90 && *w == KB_W && *h > 0) {
+        for (int y = 0; y < *h; y++) for (int x = 0; x < KB_W; x++) dst[(size_t)y * stride + x] = dst[0];
+        return;
+    }
     if (!k->table) {                                    /* the game's own screen */
         *w = KB_W;
         *h = 144;

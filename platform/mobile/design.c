@@ -963,6 +963,10 @@ static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int strid
     }
     /* 3.0: an edge of artwork (a title's flames) is no colour to continue: its majority changes as it moves, a band that
      * flashes. The edge must be mostly one colour along its whole length */
+    if (scr < 0)                                            /* 3.4: nor a line of colour along the edge (Devil Crash's score bar) */
+        for (int k = 1; k < 4; k++)
+            for (int i = 0; i < n; i++)
+                if (v[i] == v[best] && (game[(top ? y + k : y - k) * stride + xs[i]] & 0xFFFFFFu) != v[best] && i != 2) return C_BLACK;
     if (scr != 5 && scr != 6) {
         int same = 0, ends = 0;
         for (int i = 0; i < 16; i++) {
@@ -1421,6 +1425,7 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
     /* what continues the game around it */
     const PbView *v = pb ? pb_view(pb) : NULL;
     int y0 = L->gy + L->gh;
+    uint32_t fill = C_BLACK;
     if (L->scene == ND_SCENE_RED) panel_red(&c, L, v ? v->table : PB_TABLE_RED);
     else if (L->scene == ND_SCENE_BLUE) panel_blue(&c, L, v ? v->table : PB_TABLE_BLUE);
     else if (L->scene == ND_SCENE_STAGE && v && ext_stage(&c, L, pb, v->stage)) {
@@ -1434,7 +1439,10 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
          * a black corner beside the colour continued above it was a band */
         int e0, e1;
         bool l0, r0;
-        bool all = L->sides != ND_SIDES_BLANK && !(pb && pb_table_edges(pb, &e0, &e1, &l0, &r0));
+        bool off = !(pb && pb_table_edges(pb, &e0, &e1, &l0, &r0)), all = L->sides != ND_SIDES_BLANK && off;
+        /* 3.4: one colour all around a cutscene or a menu (the user's wish: not violet above and black under it): the top's,
+         * else the bottom's */
+        if (off) above = below = fill = above != C_BLACK ? above : below;
         int xa = all ? 0 : L->gx, xb = all ? c.w : L->gx + L->gw;
         for (int y = 0; y < c.h; y++) {
             if (y == L->gy) { y = y0 - 1; continue; }
@@ -1463,8 +1471,7 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
         uint32_t lc, rc;
         if (L->sides != ND_SIDES_BLANK && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE && !(pb && pb_table_edges(pb, &e0, &e1, &l0, &r0)) &&
             side_colour(game, game_stride, L->gw, L->gh, false, &lc) && side_colour(game, game_stride, L->gw, L->gh, true, &rc)) {
-            /* beside its rows only: above and below, its top and bottom colours already go right across (Kirby's title: white
-             * sky, black ground) */
+            if (fill != C_BLACK) lc = rc = fill;             /* 3.4: the colour above and below it */
             for (int y = L->gy; y < L->gy + L->gh; y++)
                 for (int x = 0; x < c.w; x++)
                     if (x < L->gx || x >= L->gx + L->gw) put_raw(&c, x, y, x < L->gx ? lc : rc);

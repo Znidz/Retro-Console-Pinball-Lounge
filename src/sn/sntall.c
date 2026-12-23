@@ -2,7 +2,7 @@
 #include "sntall.h"
 #include "snline.h"
 #include "lakesnes/ppu.h"
-#include <pthread.h>
+#include "../core/crew.h"
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -85,17 +85,6 @@ typedef struct {
     SnlRow row;
 } Echo;
 enum { E_OFF, E_TRAVELS, E_LIVES };
-
-/* two threads that run them while the first machine runs */
-typedef struct {
-    pthread_t th[2];
-    int threads;
-    pthread_mutex_t m;
-    pthread_cond_t go, done;
-    Echo *job[ECHOES];
-    int jobs, next, left;
-    bool quit, made;
-} Crew;
 
 struct SntWork {
     Map map[SNT_SLOTS];
@@ -356,8 +345,9 @@ static bool echo_line(void *arg, Ppu *u, int line)
 }
 
 /* a frame of an echo (on any thread) */
-static void echo_run(Echo *e)
+static void echo_run(void *job)
 {
+    Echo *e = (Echo *)job;
     const SntProfile *p = e->t->p;
     SntWork *k = e->t->k;
     Ppu *u = sn_ppu(e->sn);
@@ -382,23 +372,6 @@ static void echo_run(Echo *e)
         { e->state = E_OFF; e->t->k->wait = 120; }
 }
 
-static void work(Crew *c, bool wait)
-{
-    pthread_mutex_lock(&c->m);
-    for (;;) {
-        while (wait && !c->quit && c->next >= c->jobs) pthread_cond_wait(&c->go, &c->m);
-        if (c->quit || c->next >= c->jobs) break;
-        Echo *e = c->job[c->next++];
-        pthread_mutex_unlock(&c->m);
-        echo_run(e);
-        pthread_mutex_lock(&c->m);
-        if (--c->left == 0) pthread_cond_signal(&c->done);
-    }
-    pthread_mutex_unlock(&c->m);
-}
-
-static void *worker(void *arg) { work((Crew *)arg, true); return NULL; }
-
 static bool echoes_open(SnTall *t)
 {
     SntWork *k = t->k;
@@ -418,29 +391,14 @@ static bool echoes_open(SnTall *t)
         sn_ppu(e->sn)->lineFn = echo_line;
         sn_ppu(e->sn)->lineArg = NULL;                      /* set at each frame: an echo changes places */
     }
-    Crew *c = &k->crew;
-    pthread_mutex_init(&c->m, NULL);
-    pthread_cond_init(&c->go, NULL);
-    pthread_cond_init(&c->done, NULL);
-    c->made = true;
-    while (c->threads < 2 && pthread_create(&c->th[c->threads], NULL, worker, c) == 0) c->threads++;
+    crew_open(&k->crew, echo_run);
     return true;
 }
 
 static void echoes_free(SnTall *t)
 {
     SntWork *k = t->k;
-    Crew *c = &k->crew;
-    if (c->made) {
-        pthread_mutex_lock(&c->m);
-        c->quit = true;
-        pthread_cond_broadcast(&c->go);
-        pthread_mutex_unlock(&c->m);
-        for (int i = 0; i < c->threads; i++) pthread_join(c->th[i], NULL);
-        pthread_mutex_destroy(&c->m);
-        pthread_cond_destroy(&c->go);
-        pthread_cond_destroy(&c->done);
-    }
+    crew_close(&k->crew);
     for (int i = 0; i < ECHOES; i++) { sn_close(k->echo[i].sn); free(k->echo[i].rgb); free(k->echo[i].bg[0]); }
 }
 
@@ -449,7 +407,6 @@ static void echoes_start(SnTall *t)
 {
     const SntProfile *p = t->p;
     SntWork *k = t->k;
-    Crew *c = &k->crew;
     Echo *way = &k->echo[PARTS];
     if (k->tired) for (int i = 0; i < ECHOES; i++) k->echo[i].state = E_OFF;
     if (!k->echoes || k->tired || !t->table || (p->id == SNT_BATTLE && !k->two)) return;
@@ -482,22 +439,16 @@ static void echoes_start(SnTall *t)
     const Ppu *u = sn_ppu(t->sn);
     memcpy(k->cgram, u->cgram, sizeof k->cgram);
     k->light = u->brightness;
-    int n = 0;
     for (int i = 0; i < ECHOES; i++) {
         Echo *e = &k->echo[i];
         if (e->state == E_OFF) continue;
         sn_ppu(e->sn)->lineArg = e;
         e->pad = sn_pad(t->sn) & p->flippers;
-        e->skip0 = t->cam + p->line0 - p->wy0 + 24;
-        e->skip1 = t->cam + p->line1 - p->wy0 - 24;
-        c->job[n++] = e;
+        e->skip0 = t->cam + p->line0 - p->wy0 + 72;
+        e->skip1 = t->cam + p->line1 - p->wy0 - 72;
+        crew_job(&k->crew, e);
     }
-    if (!n) return;
-    pthread_mutex_lock(&c->m);
-    c->jobs = c->left = n;
-    c->next = 0;
-    pthread_cond_broadcast(&c->go);
-    pthread_mutex_unlock(&c->m);
+    crew_start(&k->crew);
 }
 
 /* after it: help with those left, wait for all; what they show goes in the record */
@@ -505,14 +456,7 @@ static void echoes_end(SnTall *t)
 {
     const SntProfile *p = t->p;
     SntWork *k = t->k;
-    Crew *c = &k->crew;
-    if (!c->jobs) return;
-    work(c, false);
-    pthread_mutex_lock(&c->m);
-    while (c->left > 0) pthread_cond_wait(&c->done, &c->m);
-    c->jobs = c->next = 0;
-    pthread_mutex_unlock(&c->m);
-    if (!k->now) return;
+    if (!crew_finish(&k->crew) || !k->now) return;
     Map *m = &k->map[t->slot];
     for (int i = 0; i < PARTS; i++) {
         const Echo *e = &k->echo[i];
@@ -606,10 +550,14 @@ static void far_lines(SnTall *t)
     unsigned skip = p->id == SNT_BATTLE && !k->two ? 0 : ~p->layers & 15u;
     for (int wl = 0; wl < t->wy1 - t->wy0; wl++) {
         int line = wl + t->wy0 - t->cam;
-        if (line >= p->line0 && line < p->line1 && k->drawn[line]) continue;
-        uint32_t *o = t->pic + (size_t)(p->hud_top + wl) * t->w;
         int rl = wl + t->wy0 - p->wy0;
         const uint32_t *echo = echo_row(t, rl);
+        if (line >= p->line0 && line < p->line1 && k->drawn[line]) {
+            /* near the edges of the view, away from the ball, an echo's too: the games leave out what is half off their screen */
+            bool ball = rl + p->wy0 > k->by - 24 && rl + p->wy0 < k->by + 48;
+            if (!echo || ball || (line >= p->line0 + 48 && line < p->line1 - 48)) continue;
+        }
+        uint32_t *o = t->pic + (size_t)(p->hud_top + wl) * t->w;
         if (echo) { memcpy(o, echo, (size_t)p->wx * sizeof *o); continue; }
         bool whole = p->id == SNT_BATTLE;                   /* the whole board in the video memory */
         if (!whole && !m->known[rl]) { memset(o, 0, (size_t)t->w * sizeof *o); continue; }

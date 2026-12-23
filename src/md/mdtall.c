@@ -330,7 +330,8 @@ int mdt_init(MdTall *t, const MdtProfile *p)
         t->spr_live = (uint8_t *)calloc((size_t)224 * MAPW, 1);
         t->spr_map = (uint8_t *)calloc((size_t)lines * MAPW, 1);
         t->spr_known = (uint8_t *)calloc((size_t)lines, 1);
-        if (!t->spr_live || !t->spr_map || !t->spr_known) return -1;
+        t->alive = (uint8_t *)calloc((size_t)lines, 1);
+        if (!t->alive || !t->spr_live || !t->spr_map || !t->spr_known) return -1;
     }
     t->w = 320;
     t->h = 224;
@@ -343,7 +344,8 @@ void mdt_free(MdTall *t)
     free(t->bak_a); free(t->bak_b); free(t->bak_known); free(t->fresh);
     t->bak_a = t->bak_b = t->bak_known = t->fresh = NULL;
     for (int i = 0; i < MDT_SLOTS; i++) { free(t->slot_a[i]); free(t->slot_b[i]); free(t->slot_known[i]); t->slot_a[i] = t->slot_b[i] = t->slot_known[i] = NULL; }
-    free(t->spr_live); free(t->spr_map); free(t->spr_known);
+    free(t->spr_live); free(t->spr_map); free(t->spr_known); free(t->alive);
+    t->alive = NULL;
     t->pic = NULL; t->map_a = t->map_b = NULL; t->known = NULL;
     t->spr_live = t->spr_map = t->spr_known = NULL;
 }
@@ -365,6 +367,14 @@ static bool on_table(const MdtProfile *p)
         if (v != p->sig_val[i]) return false;
     }
     if (p->ram_addr && md_ram8(p->ram_addr) != p->ram_val) return false;
+    /* Devil Crash's bonus stages have the table's layout too, for one screen at the bottom of the planes: nothing above it (3.6:
+     * the table's flippers floated there, on black) */
+    if (p->id == MDT_DEVIL) {
+        uint32_t base = (uint32_t)(md_vdp_reg(4) & 0x07) << 13;
+        int n = 0;
+        for (uint32_t k = 32 * 10; k < 32 * 40 && n < 40; k += 3) n += (md_vram16(base + k * 2) & 0x7FF) != 0;
+        if (n < 40) return false;
+    }
     return md_vdp_reg(1) & 0x40;                           /* the display on */
 }
 
@@ -465,12 +475,15 @@ static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
 
 /* the sprites the screen shows now, as one layer of pixels (spr_live, by screen line), then recorded on the lines of the table
  * the camera shows (spr_map): the lines out of its sight keep the sprites last seen there */
+static const uint16_t *skip_tile;   /* mdt_lines: tiles left out, and its own first line of table (0: the screen's) */
+static int skip_n, lines_top;
 static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
 {
     const MdtProfile *p = t->p;
     int cam = t->cam, cols = map_cols(p), dx = p->wx1 ? t->camx - p->wx0 : 0, bot = scr_end(p);
-    int top = table_top(p), sw = v->h40 ? 320 : 256;
+    int top = lines_top ? lines_top : table_top(p), sw = v->h40 ? 320 : 256;
     memset(t->spr_live, 0, (size_t)224 * MAPW);
+    memset(t->by_ball, 0, sizeof t->by_ball);
     int order[80], n = 0, link = 0;
     int max = v->h40 ? 80 : 64;
     do {
@@ -485,6 +498,11 @@ static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
         int sx = (md_vram16(a + 6) & 0x1FF) - 128;
         int wc = ((size >> 2) & 3) + 1, hc = (size & 3) + 1;
         if (sy + hc * 8 <= top || sy >= bot || sx + wc * 8 <= 0 || sx >= sw) continue;
+        bool skip = false;
+        for (int i = 0; i < skip_n; i++) skip = skip || (attr & 0x7FF) == skip_tile[i];
+        if (skip) continue;
+        for (int i = 0; i < t->nball; i++)
+            if ((attr & 0x7FF) == t->ball[i]) for (int y = sy - 24; y < sy + 40; y++) if (y >= 0 && y < 224) t->by_ball[y] = true;
         bool hf = (attr & 0x0800) != 0, vf = (attr & 0x1000) != 0;
         uint8_t hi = attr & 0x8000 ? 0x80 : 0, pal = (uint8_t)(((attr >> 13) & 3) << 4);
         for (int cx = 0; cx < wc; cx++)
@@ -543,6 +561,7 @@ static void draw_flippers(MdTall *t, const Vdp *v)
         int look = t->flip[s];
         for (int i = 0; i < 3; i++) {
             int x0 = s ? FLIPS[i].xr : FLIPS[i].xl, y0 = FLIPS[i].y - 8 - t->wy0;
+            if (t->alive[y0] && t->alive[y0 + 31]) continue;
             for (int r = 0; r < 32; r++) {                  /* the lines of the flipper, at rest and up: nothing else kept there */
                 uint8_t *o = t->spr_map + (size_t)(y0 + r) * MAPW;
                 if (!t->spr_known[y0 + r]) { memset(o, 0, MAPW); t->spr_known[y0 + r] = 1; }
@@ -617,6 +636,7 @@ static void draw_flip_set(MdTall *t, const Vdp *v, const FlipSet *f)
     for (int i = 0; f->at[i].side >= 0; i++) {
         int s = f->at[i].side, x = f->at[i].x, y = f->at[i].y;
         if (!t->known[y - t->wy0]) continue;                /* no table there yet */
+        if (t->alive[y - t->wy0]) continue;                 /* an echo has them */
         for (int l = y - f->up - t->wy0; l < y + f->down - t->wy0; l++) {
             if (l < 0 || l >= lines) continue;
             uint8_t *o = t->spr_map + (size_t)l * MAPW;
@@ -641,7 +661,7 @@ static void draw_sprites(MdTall *t, const Vdp *v, bool high)
         int y = hud_rows(t) + wl;
         if (y >= t->h) break;
         int s = wl + t->wy0 - cam;
-        bool sight = s >= top && s < scr_end(p);
+        bool sight = s >= top && s < scr_end(p) && !t->alive[wl];
         const uint8_t *live = sight ? t->spr_live + (size_t)s * MAPW : NULL, *kept = t->spr_known[wl] ? t->spr_map + (size_t)wl * MAPW : NULL;
         uint32_t *o = t->pic + (size_t)y * t->w;
         for (int x = p->wx1 ? 0 : p->tx0, x1 = p->wx1 ? map_cols(p) : p->tx1; x < x1 && x < t->w; x++) {
@@ -833,11 +853,89 @@ static bool sweep_due(MdTall *t)
 {
     const MdtProfile *p = t->p;
     if ((!p->sweep_ram[0] && !p->ball_y) || t->swept) return false;
-    if (p->ball_y ? t->settle < p->settle + 8 || t->steady < 8 || md_ram16(p->ball_y) < 720 : t->settle < p->settle + 60 || t->steady < 60) return false;
+    if (p->ball_y ? t->settle < p->settle + 8 || t->steady < 8 || md_ram16(p->ball_y) < 720 : t->settle < p->settle + 400 || t->steady < 60) return false;    /* (3.6: the echoes have shown it all by then, but on a slow phone) */
     t->swept = true;                                        /* once a table */
     for (int l = 0; l < cache_lines(t); l++)
         if (!t->known[l]) return true;
     return false;
+}
+
+bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o)
+{
+    o->table = false;
+    if (!on_table(p)) return false;
+    MdTall t = { 0 };                                       /* what sprite_layer reads */
+    Vdp v;
+    vdp_read(&v);
+    t.p = p;
+    t.spr_live = o->s;
+    o->slot = p->var_addr ? md_ram8(p->var_addr) % MDT_SLOTS : 0;
+    o->cam = t.cam = camera(p, &v);
+    t.camx = (-(p->vs_plane ? v.hs_b : v.hs_a) % (v.pw * 8) + v.pw * 8) % (v.pw * 8);
+    if (p->wx1 && t.camx > v.pw * 8 - 32) t.camx -= v.pw * 8;
+    o->camx = t.camx;
+    /* the table goes on under Psycho Pinball's display: from the screen's line 16 its rows are always there */
+    o->top = p->top_rows_reg && table_top(p) > 16 ? 16 : table_top(p);
+    o->bot = scr_end(p);
+    lines_top = o->top;
+    for (int s = o->top; p->streamed && s < o->bot; s++) {
+        uint8_t *a = o->a + (size_t)s * MAPW, *b = o->b + (size_t)s * MAPW;
+        for (int x = 0, n = map_cols(p); x < n; x++) {
+            a[x] = p->plane_a ? plane_px(&v, v.base_a, p->wx1 ? 0 : v.hs_a, v.vs_a, p->wx1 ? p->wx0 + x : x, s) : 0;
+            b[x] = p->plane_b ? plane_px(&v, v.base_b, p->wx1 ? 0 : v.hs_b, v.vs_b, p->wx1 ? p->wx0 + x : x, s) : 0;
+        }
+    }
+    skip_tile = skip;
+    skip_n = nskip;
+    sprite_layer(&t, &v, false);
+    skip_n = lines_top = 0;
+    o->table = true;
+    return true;
+}
+
+bool mdt_alive(const MdTall *t, int y0, int y1)
+{
+    if (!t->table || !t->alive) return false;
+    y0 -= hud_rows(t);
+    y1 -= hud_rows(t);
+    if (y0 < 0 || y1 > t->wy1 - t->wy0) return false;
+    for (int l = y0; l < y1; l++) if (!t->alive[l]) return false;
+    return true;
+}
+
+/* 3.6: what the echoes show now, in the record: each line from the one that has it furthest from the edges of its screen, but
+ * the lines in the camera's sight. Those near its edges too, away from the ball: the games leave out what is half off their
+ * screen (Dragon's Revenge: the head in the middle of the table, cut in two) */
+#define EDGE 48
+static void merge_echoes(MdTall *t)
+{
+    const MdtProfile *p = t->p;
+    int cols = map_cols(p), top = table_top(p), bot = scr_end(p);
+    memset(t->alive, 0, (size_t)max_lines(p));
+    if (!t->nechoes) return;
+    for (int wl = 0; wl < t->wy1 - t->wy0; wl++) {
+        int s = wl + t->wy0 - t->cam;
+        if (s >= top && s < bot && ((s >= top + EDGE && s < bot - EDGE) || t->by_ball[s])) continue;
+        const MdtLines *e = NULL;
+        int far = -1;
+        for (int i = 0; i < t->nechoes; i++) {
+            const MdtLines *q = t->echo[i];
+            int l = wl + t->wy0 - q->cam, d = l - q->top < q->bot - 1 - l ? l - q->top : q->bot - 1 - l;
+            if (q->slot == t->slot && d > far) { far = d; e = q; }
+        }
+        if (!e) continue;
+        size_t o = (size_t)wl * MAPW, q = (size_t)(wl + t->wy0 - e->cam) * MAPW;
+        if (p->streamed) {
+            memcpy(t->map_a + o, e->a + q, (size_t)cols);
+            memcpy(t->map_b + o, e->b + q, (size_t)cols);
+            if (!t->known[wl]) { t->known[wl] = 1; t->memo_changed = true; }
+        }
+        int dx = p->wx1 ? e->camx - p->wx0 : 0, x0 = dx < 0 ? 0 : dx, x1 = dx + 320 > cols ? cols : dx + 320;
+        if (!t->spr_known[wl]) memset(t->spr_map + o, 0, MAPW);
+        memcpy(t->spr_map + o + x0, e->s + q + x0, (size_t)(x1 - x0));
+        t->spr_known[wl] = 1;
+        t->alive[wl] = 1;
+    }
 }
 
 void mdt_frame(MdTall *t)
@@ -878,10 +976,11 @@ void mdt_frame(MdTall *t)
     t->h = hud_rows(t) + t->wy1 - t->wy0 + p->hud_bot;
     uint32_t *o = t->pic;
     for (size_t i = 0, n = (size_t)t->w * t->h; i < n; i++) o[i] = v.backdrop;
+    sprite_layer(t, &v, rec);
+    merge_echoes(t);
     void (*plane)(MdTall *, const Vdp *, int, bool) = p->streamed ? draw_cached : draw_plane;
     if (p->plane_b) plane(t, &v, 1, false);
     if (p->plane_a) plane(t, &v, 0, false);
-    sprite_layer(t, &v, rec);
     if (p->id == MDT_DEVIL) draw_flippers(t, &v);
     if (flip_set(p)) draw_flip_set(t, &v, flip_set(p));
     int mid = cam + (table_top(p) + scr_end(p)) / 2 - t->wy0;

@@ -75,6 +75,7 @@ tool() {   # tool NAME DIR SUFFIX: DIR/NAME+SUFFIX if it exists, else NAME (from
 }
 CC=${CC:-$(tool clang "$NDK_BIN" "$EXE")}
 LLVM_NM=${LLVM_NM:-$(tool llvm-nm "$NDK_BIN" "$EXE")}
+LLVM_OBJCOPY=${LLVM_OBJCOPY:-$(tool llvm-objcopy "$NDK_BIN" "$EXE")}
 LLVM_STRIP=${LLVM_STRIP:-$(tool llvm-strip "$NDK_BIN" "$EXE")}
 AAPT=${AAPT:-$(tool aapt "$BUILD_TOOLS" "$EXE")}
 ZIPALIGN=${ZIPALIGN:-$(tool zipalign "$BUILD_TOOLS" "$EXE")}
@@ -116,9 +117,10 @@ build_lib() {
  -fdata-sections -fno-stack-protector $ARCHFLAGS -DNDEBUG -DLSB_FIRST -DUSE_32BPP_RENDERING -DMAXROMSIZE=0x800000"
     MD_INC=""
     for d in $(find src/md -type d | sort); do MD_INC="$MD_INC -I$d"; done
-    for f in $(find src/md -name '*.c' ! -name md_none.c | sort); do
+    for f in $(find src/md -name '*.c' ! -name md_none.c ! -name s68kcpu.c | sort); do
         "$CC" $MD_CFLAGS $MD_INC -c "$f" -o "$O/md_$(basename "$f" .c).o"
     done
+    sh src/md/copies.sh "$O" "$LLVM_NM" "$LLVM_OBJCOPY" md_          # its copies (mdecho.h)
     # the Super Nintendo: LakeSnes (src/sn/lakesnes, MIT) and its front end
     SN_CFLAGS="--target=$TARGET --sysroot=$ANDROID_SYSROOT -fPIC -O2 -std=gnu11 -w -fvisibility=hidden -ffunction-sections \
  -fdata-sections -fno-stack-protector $ARCHFLAGS -DNDEBUG"
@@ -158,6 +160,7 @@ build_lib() {
 
     "$CC" --target=$TARGET -nostdlib -shared -fuse-ld=lld -Wl,-soname,libpinballtc.so -Wl,--gc-sections \
         -Wl,-z,defs -Wl,-z,max-page-size=16384 -Wl,--build-id=sha1 -Wl,--hash-style=both -Wl,-z,noexecstack \
+        -Wl,--pack-dyn-relocs=android \
         -o "$OUT/apk/lib/$abi/libpinballtc.so" "$O"/*.o \
         -L"$ST" -laaudio -lEGL -lGLESv2 -landroid -llog -ldl -lm -lc
     "$LLVM_STRIP" --strip-unneeded "$OUT/apk/lib/$abi/libpinballtc.so"

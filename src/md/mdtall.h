@@ -32,6 +32,14 @@ enum { MDT_NONE = 0, MDT_PSYCHO, MDT_DEVIL, MDT_DRAGON, MDT_CRUE };
 
 typedef struct MdtProfile MdtProfile;
 
+/* 3.6: the lines of a table as another machine's screen shows them (mdecho.h): a screen's lines, MDT_W_MAX columns of the table's
+ * record each; planes A and B, the sprites (without the ball) */
+typedef struct {
+    bool table;
+    int slot, cam, camx, top, bot;  /* which table; its camera; the screen's lines that are table */
+    uint8_t *a, *b, *s;
+} MdtLines;
+
 typedef struct {
     const MdtProfile *p;
     bool table;                     /* on the table: the tall picture */
@@ -60,6 +68,13 @@ typedef struct {
     bool swept;                     /* this table's unseen lines were fetched (or none were missing) */
     int slot;                       /* the table played (its map: slot_*; Psycho Pinball: $FF0509) */
     uint32_t *pic;
+    /* 3.6: the echoes of this frame (mde_end), and the lines of the table that they show now */
+    const MdtLines *echo[4];
+    int nechoes;
+    uint8_t *alive;
+    const uint16_t *ball;           /* the ball's tiles (mde_open), and the screen's lines near it now */
+    int nball;
+    bool by_ball[224];
 } MdTall;
 
 /* the game's profile by its ROM (NULL: an ordinary Mega Drive game, its screen as it is) */
@@ -82,6 +97,10 @@ int  mdt_focus_y(const MdTall *t);
 /* 3.0: on the table, the part of the picture the console's screen shows now (x0 <= x < x1, y0 <= y < y1), and which table
  * (0-3): false elsewhere */
 bool mdt_live_rect(const MdTall *t, int *x0, int *y0, int *x1, int *y1, int *table);
+/* 3.6: these rows of the picture are shown by an echo */
+bool mdt_alive(const MdTall *t, int y0, int y1);
+/* the lines of the machine now; the sprites of these tiles left out. false: not on a table */
+bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o);
 /* 3.0: the tables' maps as bytes (malloc'd, NULL: none, or nothing new since the last call unless `always`), and back */
 uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always);
 void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size);

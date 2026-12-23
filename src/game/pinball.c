@@ -1497,6 +1497,7 @@ static int md_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sampl
         return -1;
     }
     pb->md_owner = true;
+    mde_open(rom, size, pb->md);
     pb->st.magic = PB_MAGIC;
     mdt_frame(pb->md);
     return 0;
@@ -1686,7 +1687,7 @@ void pb_free(Pinball *pb)
     pb->held = NULL;
     pb->hold = false;
     if (pb->md) {
-        if (pb->md_owner) md_close();
+        if (pb->md_owner) { mde_close(); md_close(); }
         mdt_free(pb->md);
         free(pb->md);
         pb->md = NULL;
@@ -1994,6 +1995,7 @@ static void flip_keep(Pinball *pb, uint8_t buttons)
             }
             continue;
         }
+        if (pb->md && mdt_alive(pb->md, y0, y1)) continue;              /* an echo shows it (3.6) */
         int st = k->held[d->side] >= 1 ? 1 : 0;
         if (b->n[st] < 3) continue;                                     /* not seen enough yet: as it was */
         const uint32_t *img = b->img[st];
@@ -2023,8 +2025,11 @@ static void view_now(Pinball *pb);
 void pb_run_frame(Pinball *pb, uint8_t buttons)
 {
     if (pb->md) {
-        md_set_pad(md_buttons(pb, buttons));
+        uint16_t pad = md_buttons(pb, buttons);
+        md_set_pad(pad);
+        mde_start(pb->md, pad);
         md_run_frame();
+        mde_end(pb->md);
         pb->md->key[0] = (buttons & GBC_LEFT) != 0;
         pb->md->key[1] = (buttons & GBC_A) != 0;
         mdt_frame(pb->md);
@@ -2272,6 +2277,7 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
         if (h.check != fnv1a(2166136261u, d + sizeof h, md_state_size())) return -1;
         if (md_state_load(d + sizeof h) != 0) return -1;
         mdt_reset(pb->md);
+        mde_reset();
         mdt_frame(pb->md);
         return 0;
     }

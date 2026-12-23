@@ -24,7 +24,7 @@ Look for a word in RAM that follows the scroll and is one frame ahead of it. Wri
 
 ## 3. Draw the table
 
-- Mega Drive: add a line to `PROFILES` and an `MDT_*` number in `mdtall.h`. Most games need no other code.
+- Mega Drive: add a line to `PROFILES` and an `MDT_*` number in `mdtall.h`, then one to `DEFS` in `mdecho.c` (its ball: the words that hold it, its tiles, where the camera shows each part) for the parts out of view to live.
 - Super Nintendo: a line in `PROFILES` of `sntall.c` (its table, its displays, its ball's sprites, where to hold the ball for each part), the words of its ball in `ball_x`, `ball_y` and `hold`, and an `SNT_*` number.
 - Game Boy: a module like `mermaid.c` (recorded) or `kirby.c` (stops), called from `srp.c`.
 

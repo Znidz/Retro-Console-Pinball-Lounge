@@ -62,6 +62,8 @@ A profile says which video registers mean "this is a table", which planes the ta
 - Four tables; `$FF0509` names it: 0 Wild West, 1 The Abyss (taller: lines 144 to 1119), 2 Psycho, 3 Trick or Treat (lines 24 to 783). Planes A and B, 64 x 32 cells, patterns streamed.
 - The dot-matrix display is the window: 48 lines in a game, 24 in the demo (register 18).
 - No sweep: each game opens by scrolling over its whole table. The camera word `$FFE180` moves the scroll without drawing the rows, so it cannot be used.
+- **The ball**: `$FFEE52` x and `$FFEE56` y, 24.8, 25 and 8 from its sprite's corner (tile `$5B1`); the two frames before at `$FFEE4A` and `$FFEE5A` are its speed. Its camera comes to it slowly, about 97 lines above.
+- Under the display the planes hold the table too, from the screen's line 16.
 - Keys: LEFT, C; DOWN pulls the plunger; the tilts are LEFT, RIGHT or UP with B held.
 
 ### Devil Crash MD
@@ -69,6 +71,8 @@ A profile says which video registers mean "this is a table", which planes the ta
 - The whole table is always in planes A and B (32 x 128 cells, lines 24 to 695). Registers 16, 17, 18 = `$30`, `$90`, `$03`.
 - Score bar: the window's first 24 lines. Panel: the window's columns 32 to 39. In FULL WIDTH the panel is drawn as one row under the score (`panel_row`), from these cells: `B.P` label row 4, number row 5; `B.T` 7 and 8; `B.M` 10 and 11; the six bonus stages, rows 16 to 26, every other one, their number in cell 5.
 - **Flippers**: three pairs, sprites of palette 2 whose tiles are always loaded. A flipper is 4 x 3 cells and 1 x 3 beside it, 15 tiles: `$080` at rest, `$08F`, `$09E`, `$0AD` up; the right one is turned over. Left ends at x 80, 64, 64, right ones from x 152, 128, 128, at rest at y 212, 432, 664, and 8 lines higher otherwise.
+- **The ball** is kept on the screen, not on the table: `$FFB9B4` x and `$FFB9B6` y, 1/32 of a pixel and 128 more. The camera follows it when it is near the top or the bottom.
+- **The bonus stages have the same registers**, for one screen at the bottom of the planes: told by the planes being empty above.
 - Keys: LEFT, B (also the plunger); A tilts.
 
 ### Dragon's Revenge
@@ -77,6 +81,7 @@ A profile says which video registers mean "this is a table", which planes the ta
 - **It scrolls sideways too**, by 8 to 112: the table is the plane's columns 8 to 431, 424 pixels. Recorded by screen column, as up to 3.3, its lines were torn. The picture is the whole width, always: `wx0`, `wx1` in the profile.
 - The sweep moves `$FFE608` and `$FFE5C8`: the game itself then draws the rows it comes to.
 - Before a game the camera jumps, and what was at the top was another picture: such a jump undoes the last recording (`undo_fresh`).
+- **The ball**: `$FFE70C` x (357 more) and `$FFE70E` y (265 more), 1/64 of a pixel, unsigned; speeds `$FFE712`, `$FFE714`. Tiles `$2C0` to `$2CC`.
 - Seven flippers, sprites of palette 2 whose tiles are always loaded: `$2DD`, `$2E6` at rest, `$2EA`, `$2F0`, `$2F6`, `$2F8` up (`FLIP_SETS`).
 - Keys: LEFT, B (also the plunger); A, C, or both nudge.
 
@@ -90,7 +95,7 @@ A profile says which video registers mean "this is a table", which planes the ta
 
 ### Flippers of the streamed tables
 
-Their boxes, in picture coordinates, are the table `FK_DEFS` in `pinball.c`, found with `uisim flipheat:`.
+(Only when the echoes do not show them: on a slow phone, or before they have come.) Their boxes, in picture coordinates, are the table `FK_DEFS` in `pinball.c`, found with `uisim flipheat:`.
 
 ## The Super Nintendo tables (`PROFILES` in `sntall.c`)
 

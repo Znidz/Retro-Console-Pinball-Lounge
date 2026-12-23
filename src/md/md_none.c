@@ -5,6 +5,7 @@
  */
 #include "md.h"
 #include "mdtall.h"
+#include "mdecho.h"
 #include <string.h>
 
 bool md_is_rom(const uint8_t *rom, size_t size) { (void)rom; (void)size; return false; }
@@ -15,6 +16,12 @@ bool md_is_open(void) { return false; }
 bool md_pal(void) { return false; }
 void md_set_pad(uint16_t buttons) { (void)buttons; }
 void md_run_frame(void) {}
+void mde_open(const uint8_t *rom, size_t size, MdTall *t) { (void)rom; (void)size; (void)t; }
+void mde_close(void) {}
+void mde_reset(void) {}
+void mde_start(MdTall *t, uint16_t pad) { (void)t; (void)pad; }
+void mde_end(MdTall *t) { (void)t; }
+bool mdt_alive(const MdTall *t, int y0, int y1) { (void)t; (void)y0; (void)y1; return false; }
 const uint32_t *md_screen(int *w, int *h, int *stride) { *w = *h = *stride = 0; return NULL; }
 int  md_audio_read(int16_t *out, int max_frames) { (void)out; (void)max_frames; return 0; }
 void md_set_audio_rate(double sample_rate) { (void)sample_rate; }

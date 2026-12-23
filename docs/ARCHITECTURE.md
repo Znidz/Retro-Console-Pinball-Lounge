@@ -59,13 +59,17 @@ Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEF
 
 ## Echoes
 
-What a console does not show, most games do not move: out of its view a table is dead. On the Super Nintendo (`Echo` in `sntall.c`), and for Kirby and Gator (`KbEcho` in `kirby.c`), the parts out of view are shown by **other machines that run beside the game**:
+What a console does not show, most games do not move: out of its view a table is dead. On the Mega Drive (`mdecho.c`), the Super Nintendo (`Echo` in `sntall.c`), and for Kirby and Gator (`KbEcho` in `kirby.c`), the parts out of view are shown by **other machines that run beside the game**:
 
 1. A machine is made a copy of the game's, and silent. Its ball is held still, by writing its place and speed at each frame, where the game's own camera then shows the part wanted.
 2. It gets the player's flipper keys. Its lines are drawn at their place of the table, without its ball.
 3. It does not know what the ball does in the real game after the copy. So another copy is always on its way, for the part whose echo is the oldest, and takes its place once its camera has arrived: every part is a few seconds old at most.
 
-Nothing goes back to the game. An echo whose ball the game itself holds (on the plunger) launches it first. The Super Nintendo's run on two threads while the game runs on the game's; a phone too slow for them (`SLOW`) does without, and shows the parts as last seen.
+Nothing goes back to the game. An echo whose ball the game itself holds (on the plunger) launches it first. They run on two threads (`src/core/crew.h`) while the game runs on its own; a phone too slow for them (`SLOW`) does without, and shows the parts as last seen.
+
+The lines near the edges of the console's own view come from an echo too, away from the ball: the games leave out a creature or a flipper that is half off their screen. For the same reason the parts are chosen so that no flipper is half way of what two neighbours both show, where one takes over from the other.
+
+**Genesis Plus GX has one machine, in global variables.** So it is in the program six times: `src/md/copies.sh` copies its object files with every name changed (`mc1_`, `mc2_`...), and each copy is reached through a table of calls (`MdCopy`). An echo there makes no picture and no sound (`md_run_silent`): its lines are read from its video memory as colour numbers (`mdt_lines`) and go in the table's record, drawn with the game's own colours.
 
 ## Sprites out of view
 

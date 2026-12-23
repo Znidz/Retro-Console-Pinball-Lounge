@@ -28,17 +28,19 @@ CFLAGS += -DPB_ASM
 endif
 endif
 # the Mega Drive: Genesis Plus GX (src/md/gpgx, its own licence) and its front end; its own options (the core's)
-MD_SRC := $(sort $(filter-out src/md/md_none.c,$(wildcard src/md/*.c src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))
+MD_SRC := $(sort $(filter-out src/md/md_none.c src/md/gpgx/m68k/s68kcpu.c,$(wildcard src/md/*.c src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))
 MD_DIRS := src/md $(sort $(dir $(wildcard src/md/gpgx/*.c src/md/gpgx/*/*.c src/md/gpgx/*/*/*.c)))
 MD_CFLAGS = -O2 -std=gnu11 -w -DLSB_FIRST -DUSE_32BPP_RENDERING -DMAXROMSIZE=0x800000 $(addprefix -I,$(MD_DIRS))
-build/md.a: $(MD_SRC) $(wildcard src/md/*.h) | build
+OBJCOPY ?= objcopy
+build/md.a: $(MD_SRC) $(wildcard src/md/*.h) src/md/copies.sh src/core/crew.h | build
 	rm -rf build/mdobj && mkdir -p build/mdobj
 	for f in $(MD_SRC); do $(CC) $(MD_CFLAGS) -c $$f -o build/mdobj/$$(basename $$f .c).o || exit 1; done
+	sh src/md/copies.sh build/mdobj nm $(OBJCOPY)
 	ar rcs $@ build/mdobj/*.o
 # the Super Nintendo: LakeSnes (src/sn/lakesnes, MIT) and its front end
 SN_SRC := $(sort $(filter-out src/sn/sn_none.c,$(wildcard src/sn/*.c src/sn/lakesnes/*.c)))
 SN_CFLAGS = -O2 -std=gnu11 -Wall -Wextra
-build/sn.a: $(SN_SRC) $(wildcard src/sn/*.h src/sn/lakesnes/*.h) | build
+build/sn.a: $(SN_SRC) $(wildcard src/sn/*.h src/sn/lakesnes/*.h) src/core/crew.h | build
 	rm -rf build/snobj && mkdir -p build/snobj
 	for f in $(SN_SRC); do w=; case $$f in */lakesnes/*) w=-w ;; esac; $(CC) $(SN_CFLAGS) $$w -c $$f -o build/snobj/sn_$$(basename $$f .c).o || exit 1; done
 	ar rcs $@ build/snobj/*.o

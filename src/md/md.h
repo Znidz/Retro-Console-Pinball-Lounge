@@ -34,6 +34,8 @@ bool md_pal(void);                      /* a European machine: 50 frames a secon
 
 void md_set_pad(uint16_t buttons);      /* player 1, MD_* */
 void md_run_frame(void);
+/* the same without picture nor sound: the machine's program and its video memory alone (mdecho.h) */
+void md_run_silent(void);
 /* the screen of the last frame (its visible part: 320 or 256 x 224 most of the time) */
 const uint32_t *md_screen(int *w, int *h, int *stride);
 int  md_audio_read(int16_t *out, int max_frames);

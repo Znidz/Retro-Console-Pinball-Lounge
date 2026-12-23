@@ -2003,10 +2003,27 @@ unsigned int YM2612Read(void)
 }
 
 /* Generate samples for ym2612 */
+/* (Retro Console Pinball Lounge) a machine nobody hears: the timers run, no sound is made */
+int md_ym_silent;
+
 void YM2612Update(int *buffer, int length)
 {
   int i;
   int lt,rt;
+
+  if (md_ym_silent)
+  {
+    for(i=0; i<length; i++)
+    {
+      *buffer++ = 0;
+      *buffer++ = 0;
+      ym2612.OPN.SL3.key_csm <<= 1;
+      INTERNAL_TIMER_A();
+      if (ym2612.OPN.SL3.key_csm & 2) ym2612.OPN.SL3.key_csm = 0;
+    }
+    INTERNAL_TIMER_B(length);
+    return;
+  }
 
   /* refresh PG increments and EG rates if required */
   refresh_fc_eg_chan(&ym2612.CH[0]);

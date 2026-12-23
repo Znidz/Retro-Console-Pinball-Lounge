@@ -19,6 +19,7 @@
 #include "srp.h"
 #include "../md/md.h"
 #include "../md/mdtall.h"
+#include "../md/mdecho.h"
 #include "../sn/sntall.h"
 
 #define PB_PAGE_MAIN 0       /* bottom half, bonus stages, menus */

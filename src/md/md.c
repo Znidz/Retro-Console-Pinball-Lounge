@@ -173,6 +173,16 @@ void md_run_frame(void)
     }
 }
 
+extern int md_ym_silent;            /* sound/ym2612.c */
+void md_run_silent(void)
+{
+    if (!M.open) return;
+    md_ym_silent = 1;
+    config.hq_fm = config.hq_psg = 0;
+    system_frame_gen(1);
+    audio_update(M.buf);
+}
+
 const uint32_t *md_screen(int *w, int *h, int *stride)
 {
     *w = bitmap.viewport.w > 0 ? bitmap.viewport.w : 320;

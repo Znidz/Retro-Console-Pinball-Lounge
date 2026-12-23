@@ -42,6 +42,8 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 | `src/core/` | Game Boy / Game Boy Color emulator |
 | `src/md/md.c`, `md.h` | the Mega Drive (Genesis Plus GX, in `src/md/gpgx/`) behind a few calls |
 | `src/md/mdtall.c` | Mega Drive tables as one tall picture |
+| `src/md/mdecho.c`, `copies.sh` | the parts of a Mega Drive table out of view, alive: copies of the machine beside the game |
+| `src/core/crew.h` | jobs of a frame on several threads |
 | `src/sn/sn.c`, `sn.h` | the Super Nintendo (LakeSnes, in `src/sn/lakesnes/`) behind a few calls; many machines at once |
 | `src/sn/snline.c` | a line of the Super Nintendo's picture, of any width |
 | `src/sn/sntall.c` | Super Nintendo tables as one tall picture, their parts out of view alive (echoes) |

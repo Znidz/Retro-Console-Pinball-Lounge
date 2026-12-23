@@ -21,6 +21,7 @@
 #include "../md/mdtall.h"
 #include "../md/mdecho.h"
 #include "../md/mdwall.h"
+#include "backdrop.h"
 #include "../sn/sntall.h"
 
 #define PB_PAGE_MAIN 0       /* bottom half, bonus stages, menus */
@@ -106,6 +107,7 @@ typedef struct {
     int watch_prev_page;                 /* the page they were read for, -1: none */
     /* a Mega Drive game (md.h: its machine, the only one; mdtall.h: its tall picture), else NULL; not in snapshots */
     MdTall *md;
+    Backdrop *back;                      /* 3.9: the same for the Game Boy games (backdrop.h) */
     MdWall *wall;                        /* 3.8: the background of its title and menus (mdwall.h) */
     bool md_owner;                       /* this one opened the Mega Drive (and closes it) */
     SnTall *sn;                          /* 3.5: a Super Nintendo game (sn.h, sntall.h), else NULL; not in snapshots */

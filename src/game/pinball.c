@@ -1507,7 +1507,14 @@ bool pb_is_gator(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->sr
 
 bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_KIRBY; }
 
-const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ? mdw_picture(pb->wall, w, h) : NULL; }
+const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ? mdw_picture(pb->wall, w, h) : bd_picture(pb->back, w, h); }
+
+/* the picture behind a title, after a frame of a Game Boy game */
+static void back_now(Pinball *pb)
+{
+    if (pb->srp && pb->srp->kirby && pb->srp->kirby->p->id == KB_KIRBY && !pb->srp->kirby->table) bd_kirby(&pb->back, &pb->g);
+    else bd_none(pb->back);
+}
 
 int pb_focus_y(Pinball *pb)
 {
@@ -1683,6 +1690,7 @@ static void flip_keep_free(Pinball *pb);
 void pb_free(Pinball *pb)
 {
     flip_keep_free(pb);
+    bd_free(&pb->back);
     free(pb->snap_a); free(pb->snap_b); free(pb->snap_c); free(pb->snap_r);
     pb->snap_a = pb->snap_b = pb->snap_c = pb->snap_r = NULL;
     free(pb->held);
@@ -2056,6 +2064,7 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
         gbc_set_buttons(&pb->g, buttons);
         srp_run_frame(pb->srp);
         srp_compose(pb->srp, pb->srp_pic, SRP_PIC_W, &pb->srp_w, &pb->srp_h);
+        back_now(pb);
         flip_keep(pb, buttons);
         pb->st.frame++;
         view_now(pb);

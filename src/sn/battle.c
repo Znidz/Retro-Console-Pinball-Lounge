@@ -13,6 +13,11 @@
  * of each the enemy's; from 16 the bonus boards and the end of a ball. A board of one screen is at scroll 288 of the background
  * (two of Loa's sway by 2 or 3 lines); board 4 goes from 64 to 288. The ball above the line 262 (40 on board 4) is taken to the
  * board above, under 500 to the one below: $0431 changes, two or three frames are black, two dark, then the board is there.
+ *
+ * The ball goes on through these frames, in the same column and as fast, its line 9 to 17 rows behind where it would be. But
+ * between two boards the console's screen does not show it: it is past the edge of one, then of the other (it was seen to go
+ * out, and to come back elsewhere: the user's video). So there it is drawn here, on the tower, at the place the game's memory
+ * has for it, the rows it lost given back little by little (3.11).
  */
 #define STAGES 4
 #define FLOORS 3
@@ -22,6 +27,8 @@
 #define PLACES 4                    /* where an echo's ball is held: each floor, and the upper half of Gundam's first */
 #define SLOW 13000                  /* microseconds a frame: a phone too slow for the echoes */
 #define GUNDAM 4
+#define LEAD 56                     /* rows from the next board where the view starts to go there */
+#define BALL 16                     /* its sprite */
 
 enum { E_OFF, E_TRAVELS, E_LIVES };
 
@@ -52,6 +59,14 @@ struct Bat {
     int quiet;                      /* frames since the ball went from a board to another */
     int settle, wait;
     int light;                      /* the screen's, 0 to 15 */
+    /* the ball in this frame's picture (its place in memory as the frame begins): its board, its corner on the board */
+    int ball_board, ball_x, ball_y, ball_dy;
+    float lag;                      /* rows it is drawn away from there, for a while after a change of board */
+    bool mine;                      /* it is drawn here, not by the console */
+    int kept;                       /* the sprite moved off the screen for this frame, -1: none */
+    uint16_t kept_y;
+    uint32_t ball[BALL * BALL];     /* its look; NONE: clear */
+    bool ball_ok;
     bool stack;                     /* the picture is the tower */
     bool tired;
     int took;
@@ -100,6 +115,85 @@ static void draw_line(Ppu *u, SnlRow *r, int line, bool tall, bool third, uint32
     if (light != 15) { u->brightness = (uint8_t)light; u->palDirty = true; }
 }
 
+/* ---- the ball between two boards */
+
+#define NONE 0x01000000u
+
+/* its place as the frame begins: the one this frame's sprites have */
+static void ball_read(Bat *b)
+{
+    const uint8_t *r = sn_ram(b->t->sn);
+    int board = r[0x431], x = r[0x423] - 8, y = (r[0x421] | r[0x402] << 8) - 12 - (screens(board) == 2 ? 60 : 284);
+    if (in_tower(board) && in_tower(b->ball_board) && b->stack && board / 4 == b->ball_board / 4) {
+        int was = row_of(b->ball_board) + b->ball_y, now = row_of(board) + y;
+        if (board != b->ball_board) {                       /* where it would be, had it gone on */
+            b->lag += (float)(was + b->ball_dy - now);
+            if (b->lag > 32 || b->lag < -32) b->lag = 0;    /* sent somewhere else */
+        } else {
+            b->ball_dy = now - was;
+            b->lag *= 0.9f;
+            if (b->lag < 0.5f && b->lag > -0.5f) b->lag = 0;
+        }
+    } else b->lag = 0;
+    b->ball_board = board;
+    b->ball_x = x;
+    b->ball_y = y;
+}
+
+/* its rows in the picture */
+static int ball_row(const Bat *b) { return row_of(b->ball_board) + b->ball_y + (int)(b->lag < 0 ? b->lag - 0.5f : b->lag + 0.5f); }
+
+/* the sprite's look, from the video memory */
+static void ball_look(Bat *b, const Ppu *u, uint16_t attr)
+{
+    for (int y = 0; y < BALL; y++)
+        for (int x = 0; x < BALL; x++) {
+            int c = attr & 0x4000 ? BALL - 1 - x : x, l = attr & 0x8000 ? BALL - 1 - y : y;
+            uint16_t a = (uint16_t)((attr & 0x100 ? u->objTileAdr2 : u->objTileAdr1) + ((attr & 0xFF) + (l >> 3) * 16 + (c >> 3)) * 16 + (l & 7));
+            uint16_t p = u->vram[a & 0x7FFF], q = u->vram[(a + 8) & 0x7FFF];
+            int s = 7 - (c & 7), v = (p >> s & 1) | (p >> (8 + s) & 1) << 1 | (q >> s & 1) << 2 | (q >> (8 + s) & 1) << 3;
+            uint16_t k = u->cgram[128 + (attr >> 9 & 7) * 16 + v];
+            int R = k & 31, G = k >> 5 & 31, B = k >> 10 & 31;
+            b->ball[y * BALL + x] = v ? (uint32_t)(R << 3 | R >> 2) << 16 | (uint32_t)(G << 3 | G >> 2) << 8 | (uint32_t)(B << 3 | B >> 2) : NONE;
+        }
+    b->ball_ok = true;
+}
+
+/* near an edge of its board, or still behind: the console's own is left out of the board's lines, for this frame */
+static void ball_take(Bat *b, Ppu *u)
+{
+    int edge = screens(b->ball_board) * SCR - BALL, sy = b->ball_y - (screens(b->ball_board) == 2 ? b->cam - 64 : 0);
+    b->kept = -1;
+    b->mine = false;
+    if (b->ball_board != b->seen) return;
+    int best = -1, near = 15;
+    for (int i = 0; i < 256; i += 2) {                      /* (a frame the game was too slow for has the sprites of the one before) */
+        if ((u->oam[i + 1] & 0xFF) != 0x42) continue;
+        int dx = abs((u->oam[i] & 0xFF) - b->ball_x), dy = abs((int8_t)((u->oam[i] >> 8) - sy)), d = dx > dy ? dx : dy;
+        if (d < near) { near = d; best = i; }
+    }
+    if (best < 0) return;
+    if (u->brightness == 15) ball_look(b, u, u->oam[best + 1]);
+    b->ball_x = u->oam[best] & 0xFF;
+    b->ball_y += (int8_t)((u->oam[best] >> 8) - sy);        /* (a board that sways: its sprites with it) */
+    if (b->ball_y >= 0 && (b->ball_y <= edge || b->ball_board % 4 == 0) && b->lag == 0) return;     /* (below the lowest: the end of the ball) */
+    b->kept = best;
+    b->kept_y = u->oam[best];
+    u->oam[best] = (uint16_t)(240 << 8 | (u->oam[best] & 0xFF));
+    b->mine = true;
+}
+
+static void ball_draw(const Bat *b, int light)
+{
+    int y0 = ball_row(b);
+    for (int y = 0; y < BALL; y++)
+        for (int x = 0; x < BALL; x++) {
+            uint32_t c = b->ball[y * BALL + x];
+            if (c == NONE || y0 + y < 0 || y0 + y >= stage_rows(b->stage) || b->ball_x + x < 0 || b->ball_x + x >= 256) continue;
+            b->t->pic[(size_t)(y0 + y) * 256 + b->ball_x + x] = ((c >> 16 & 255) * (uint32_t)light / 15) << 16 | ((c >> 8 & 255) * (uint32_t)light / 15) << 8 | (c & 255) * (uint32_t)light / 15;
+        }
+}
+
 /* ---- the first machine */
 
 static bool on_line(void *arg, Ppu *u, int line)
@@ -115,6 +209,7 @@ static bool on_line(void *arg, Ppu *u, int line)
         b->seen = board;
         /* a board just come to is dark for two frames: as it was seen, until it is lit */
         if (in_tower(board) && b->quiet < 10 && u->brightness < 15) b->seen = -2;
+        if (in_tower(b->seen)) ball_take(b, u);
     }
     if (b->seen == -2) return true;
     if (!in_tower(b->seen)) return false;                   /* the enemy's, a bonus: the screen's own */
@@ -127,6 +222,7 @@ static bool on_line(void *arg, Ppu *u, int line)
         uint32_t *o = b->hud + (size_t)(line - HUD_LINE) * 256;
         for (int x = 0; x < 256; x++) o[x] = q[x] ? u->pal[q[x]] : 0;
     }
+    if (line == SCR && b->kept >= 0) { u->oam[b->kept] = b->kept_y; b->kept = -1; }          /* the machine as it was */
     return true;
 }
 
@@ -282,7 +378,10 @@ void bat_run_frame(Bat *b)
     SnTall *t = b->t;
     int64_t from = now_us();
     b->seen = -1;
+    b->mine = false;
+    b->kept = -1;
     if (b->quiet < 99) b->quiet++;
+    ball_read(b);
     echoes_start(b);
     sn_run_frame(t->sn);
     echoes_end(b);
@@ -322,6 +421,7 @@ void bat_run_frame(Bat *b)
     int light = b->quiet < 12 ? 15 : b->light;
     for (int f = 0; f < FLOORS; f++) rows_out(t->pic + (size_t)row_of(b->stage * 4 + f) * 256, b->floor[b->stage][f], screens(b->stage * 4 + f) * SCR, light);
     t->h = stage_rows(b->stage) + HUD;
+    if (b->ball_ok && (b->mine || (b->seen < 0 && in_tower(b->ball_board)))) ball_draw(b, light);
     rows_out(t->pic + (size_t)(t->h - HUD) * 256, b->hud, HUD, light);
     if (b->seen >= 0 && b->quiet > 20 && b->settle % 4 == 0 && !b->tired) {
         sn_copy(b->snap[b->snap_at], t->sn);
@@ -338,7 +438,15 @@ int bat_height(const Bat *b) { return stage_rows(b->stage) + HUD; }
 
 int bat_focus_y(const Bat *b)
 {
-    return !b->stack ? SCR / 2 : row_of(b->board) + (screens(b->board) == 2 ? b->cam - 64 : 0) + SCR / 2;
+    if (!b->stack) return SCR / 2;
+    int f = row_of(b->board) + (screens(b->board) == 2 ? b->cam - 64 : 0) + SCR / 2;
+    if (!in_tower(b->ball_board) || b->ball_board / 4 != b->stage) return f;
+    /* the middle of its board; near another board, on the way to that one's (3.11: the view set off once the ball was there) */
+    int y = ball_row(b) + BALL / 2, top = row_of(b->ball_board), end = top + screens(b->ball_board) * SCR;
+    f = row_of(b->ball_board) + (screens(b->ball_board) == 2 ? b->cam - 64 : 0) + SCR / 2;
+    if (y < top + LEAD && b->ball_board % 4 < FLOORS - 1) f -= SCR / 2 * (top + LEAD - y) / LEAD;
+    else if (y > end - LEAD && b->ball_board % 4 > 0) f += SCR / 2 * (y - end + LEAD) / LEAD;
+    return f;
 }
 
 int bat_info(const Bat *b, char *out, size_t n)

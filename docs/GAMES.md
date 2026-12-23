@@ -141,6 +141,7 @@ The same engine. Mode 1; maps `$7000` and `$7800`, tiles `$0000` with `$2000` (D
 - **`$0431` is the board**: 0 to 3 Rider, 4 to 7 Gundam, 8 to 11 Ultraman, 12 to 15 Loa, from the bottom up, the last of each the enemy's, shown alone; from 16 bonus boards and the end of a ball. From 128: on its way to one.
 - Maps `$4000`, `$4800`. A board of one screen is at scroll 288, rows 289 to 511 (Loa's sway by 2 or 3); the upper half of the map then holds pieces of its animations. Gundam's first board is two screens, scroll 64 to 288.
 - A change of board: `$0431` changes, two or three frames are black, two dark. A ball above the line 262 (40 on board 4) goes up, one under 500 goes down, wherever it is across, even before it is launched: so an echo goes from a board to another in a few frames. It is held between the flippers (120, 486): nothing scores there.
+- **Between two boards** the ball keeps its column and its speed, and goes on through the black frames; it only loses 9 to 17 rows. Its sprite is 4 rows under its line, a frame late. It is drawn on the tower there, not by the console, whose screen ends (`ball_take`, `ball_draw`, 3.11).
 - BONUS, BALL and the score are background 3 from the screen's line 192: put under the tower.
 - **The ball**: y 8.8 at `$420` and its page at `$402`, x 8.8 at `$422`; speeds `$410`, `$412`. Its sprite's corner is 8 left and 12 above. Tile `$42`.
 - Keys: LEFT, A; B held 80 frames and let go is the plunger, and a flipper in play.

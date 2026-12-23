@@ -35,7 +35,7 @@ What the app must feel like, and why it is as it is. A change that goes against 
 - **The camera rests**: in FULL WIDTH it goes from stop to stop with a glide, it does not follow the ball row by row.
 - **A table wider than the console's screen never scrolls sideways**: the picture is its whole width.
 - **Pinball Dreams and Fantasies are locked**: whole, at the width of the screen, nothing scrolls (the user's wish). They fit, so WHOLE TABLE and FULL WIDTH are the same there.
-- **Boards that the ball goes between are one table** (3.10, the user's wish, for Battle Pinball): stacked as they join, all alive. The enemy's board and the bonuses are shown alone, as Kirby's.
+- **Boards that the ball goes between are one table** (3.10, the user's wish, for Battle Pinball): stacked as they join, all alive. The enemy's board and the bonuses are shown alone, as Kirby's. The ball must be seen all the way from one to the next, at its speed, and the view goes along before it is there (3.11): without that the user would rather have one screen.
 - **A board of one screen is centred** over the controls (Battle Pinball's enemies), as are titles and cutscenes.
 - **WALLS** continues each row with bricks from the same height of the table, in its colours.
 

@@ -151,10 +151,11 @@ void mde_open(const uint8_t *rom, size_t size, MdTall *t)
     for (int i = 0; i < MDE_COPIES; i++) {
         Echo *e = &E.e[i];
         e->m = COPY[i];
-        e->l.a = (uint8_t *)malloc((size_t)3 * 224 * MDT_W_MAX);
+        e->l.a = (uint8_t *)malloc((size_t)3 * 224 * MDT_W_MAX + MDT_BANK_SIZE);
         if (!e->l.a) { mde_close(); return; }
         e->l.b = e->l.a + (size_t)224 * MDT_W_MAX;
         e->l.s = e->l.b + (size_t)224 * MDT_W_MAX;
+        e->l.pat = E.d->id == MDT_DEVIL ? e->l.s + (size_t)224 * MDT_W_MAX : NULL;
     }
     crew_open(&E.crew, echo_run);
 }
@@ -197,7 +198,9 @@ void mde_start(MdTall *t, uint16_t pad)
         int best = -1;
         for (int i = 0; i < E.d->parts; i++) {
             if (abs(t->cam - E.d->cam[i]) < 24) continue;   /* in view */
-            if (E.e[i].state == E_LIVES && E.e[i].age < 150) continue;
+            bool stale = E.d->id == MDT_DEVIL && E.e[i].state == E_LIVES && E.e[i].l.born < t->bank_seen[i];     /* the ball was there since */
+            if (E.e[i].state == E_LIVES && E.e[i].age < 150 && !stale) continue;
+            if (stale) { best = i; break; }
             if (best < 0 || (E.e[best].state == E_LIVES && (E.e[i].state != E_LIVES || E.e[i].age > E.e[best].age))) best = i;
         }
         if (best >= 0) {
@@ -209,6 +212,7 @@ void mde_start(MdTall *t, uint16_t pad)
             way->l.cam = t->cam;
             way->y = E.d->id == MDT_PSYCHO ? (int)((uint32_t)md_ram16(0xFFEE56) << 16 | md_ram16(0xFFEE58)) / 256 - 8 : 0;
             way->near = false;
+            way->l.born = t->clock;
             E.wait = 30;
         }
     }

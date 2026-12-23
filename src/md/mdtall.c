@@ -133,12 +133,16 @@ static void vdp_read(Vdp *v)
     v->vs_b = (int16_t)(md_vsram16(1) << 5) >> 5;
 }
 
+/* where the patterns from MDT_BANK_TILE to $5FF are read (NULL: the video memory): a part of Devil Crash's table (bank_of) */
+static const uint8_t *pat_bank;
+
 /* one line (0-7) of a pattern: 8 pixels, colour indexes 0-15 */
 static inline void pattern_row(uint32_t tile, int row, bool hf, uint8_t out[8])
 {
     uint32_t a = (tile & 0x7FF) * 32 + (uint32_t)row * 4;
+    const uint8_t *from = pat_bank && a >= MDT_BANK_TILE * 32 && a < 0x600 * 32 ? pat_bank + a - MDT_BANK_TILE * 32 : NULL;
     for (int k = 0; k < 4; k++) {
-        uint8_t b = md_vram8(a + (uint32_t)k);
+        uint8_t b = from ? from[k] : md_vram8(a + (uint32_t)k);
         if (hf) { out[7 - 2 * k] = b >> 4; out[6 - 2 * k] = b & 15; }
         else    { out[2 * k] = b >> 4; out[2 * k + 1] = b & 15; }
     }
@@ -235,8 +239,35 @@ static size_t rle(const uint8_t *s, size_t n, uint8_t *o)
     return k;
 }
 
+/* Devil Crash: the patterns of its four parts, as they are: "MDTB", which are known, 4 x MDT_BANK_SIZE bytes */
+static uint8_t *banks_save(MdTall *t, size_t *size, bool always)
+{
+    if (!always && !t->memo_changed) return NULL;
+    uint8_t *o = (uint8_t *)malloc(4 + MDT_BANKS * (1 + (size_t)MDT_BANK_SIZE));
+    if (!o) return NULL;
+    memcpy(o, "MDTB", 4);
+    for (int i = 0; i < MDT_BANKS; i++) {
+        o[4 + i] = t->bank_known[i];
+        memcpy(o + 4 + MDT_BANKS + (size_t)i * MDT_BANK_SIZE, t->bank[i], MDT_BANK_SIZE);
+    }
+    t->memo_changed = false;
+    *size = 4 + MDT_BANKS * (1 + (size_t)MDT_BANK_SIZE);
+    return o;
+}
+
+static void banks_load(MdTall *t, const uint8_t *d, size_t size)
+{
+    if (size != 4 + MDT_BANKS * (1 + (size_t)MDT_BANK_SIZE) || memcmp(d, "MDTB", 4) != 0) return;
+    for (int i = 0; i < MDT_BANKS; i++)
+        if (d[4 + i] && !t->bank_known[i]) {
+            memcpy(t->bank[i], d + 4 + MDT_BANKS + (size_t)i * MDT_BANK_SIZE, MDT_BANK_SIZE);
+            t->bank_known[i] = true;
+        }
+}
+
 uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always)
 {
+    if (t->p && t->bank[0]) return banks_save(t, size, always);
     if (!t->p || !t->slot_a[0] || (!always && !t->memo_changed)) return NULL;
     int lines = max_lines(t->p);
     size_t cap = 8, cols = (size_t)map_cols(t->p);
@@ -280,6 +311,7 @@ static bool unrle(const uint8_t *d, size_t size, size_t *k, uint8_t *o, size_t n
 
 void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size)
 {
+    if (t->p && t->bank[0]) { banks_load(t, d, size); return; }
     if (!t->p || !t->slot_a[0] || size < 8 || memcmp(d, "MDTM", 4) != 0) return;
     int lines = max_lines(t->p);
     size_t cols = (size_t)map_cols(t->p);
@@ -325,6 +357,8 @@ int mdt_init(MdTall *t, const MdtProfile *p)
         t->map_b = t->slot_b[0];
         t->known = t->slot_known[0];
     }
+    if (p && p->id == MDT_DEVIL)
+        for (int i = 0; i < MDT_BANKS; i++) if (!(t->bank[i] = (uint8_t *)calloc(MDT_BANK_SIZE, 1))) return -1;
     if (p) {
         int lines = max_lines(p);
         t->spr_live = (uint8_t *)calloc((size_t)224 * MAPW, 1);
@@ -344,6 +378,7 @@ void mdt_free(MdTall *t)
     free(t->bak_a); free(t->bak_b); free(t->bak_known); free(t->fresh);
     t->bak_a = t->bak_b = t->bak_known = t->fresh = NULL;
     for (int i = 0; i < MDT_SLOTS; i++) { free(t->slot_a[i]); free(t->slot_b[i]); free(t->slot_known[i]); t->slot_a[i] = t->slot_b[i] = t->slot_known[i] = NULL; }
+    for (int i = 0; i < MDT_BANKS; i++) { free(t->bank[i]); t->bank[i] = NULL; }
     free(t->spr_live); free(t->spr_map); free(t->spr_known); free(t->alive);
     t->alive = NULL;
     t->pic = NULL; t->map_a = t->map_b = NULL; t->known = NULL;
@@ -352,10 +387,12 @@ void mdt_free(MdTall *t)
 
 void mdt_reset(MdTall *t)
 {
-    t->table = false;
+    t->table = t->have_obj = false;
     t->settle = 0;
     if (t->spr_known && t->p) memset(t->spr_known, 0, (size_t)max_lines(t->p));
 }
+
+static void objects_read(MdtObj *o);
 
 static bool on_table(const MdtProfile *p)
 {
@@ -450,6 +487,52 @@ static void draw_cached(MdTall *t, const Vdp *v, int plane, bool high)
     }
 }
 
+/* 3.9: Devil Crash's table is whole in its planes, but not its patterns: those from $2F0 change as the ball goes from a part of the
+ * table to another (four of them), and move there (the skeletons walk by their patterns, every 8 frames). Drawn with the
+ * patterns of the moment, the parts where the ball was not were wrong: the claws at the bottom, the statues at the top, the
+ * skeletons. So each part has its own, kept: from the video memory when the camera rests there, else from the echo that is
+ * there. The console's screen is always drawn from the video memory */
+static const int16_t BANK_CAM[MDT_BANKS] = { 0, 130, 300, 472 }, BANK_END[MDT_BANKS] = { 189, 339, 510, 32767 };
+static const uint8_t *bank_of(const MdTall *t, int line, int lines)
+{
+    if (t->p->id != MDT_DEVIL || (line >= t->cam + table_top(t->p) && line + lines <= t->cam + scr_end(t->p))) return NULL;
+    int i = 0;
+    while (line + lines / 2 >= BANK_END[i]) i++;
+    return t->bank_known[i] ? t->bank[i] : NULL;
+}
+
+static void banks_keep(MdTall *t)
+{
+    /* the part whose patterns are loaded, by where the camera has been: they change at about 190 going up and 230 going down,
+     * 365 and 405, 25 and 55 */
+    static const int16_t FROM[MDT_BANKS] = { -100, 62, 235, 430 }, TO[MDT_BANKS] = { 18, 160, 338, 1000 };
+    int at = t->bank_at;
+    for (int i = 0; i < MDT_BANKS; i++) if (t->cam >= FROM[i] && t->cam <= TO[i]) at = i;
+    if (t->settle <= 1) { at = -1; t->clock = 0; memset(t->bank_seen, 0, sizeof t->bank_seen); }
+    t->clock++;
+    t->bank_for = at == t->bank_at ? t->bank_for + 1 : 0;
+    t->bank_at = at;
+    if (at >= 0 && t->bank_for > 12) {
+        md_vram_copy(t->bank[at], MDT_BANK_TILE * 32, MDT_BANK_SIZE);
+        if (!t->bank_known[at]) t->bank_known[at] = t->memo_changed = true;
+        t->bank_seen[at] = t->clock;
+    }
+    for (int e = 0; e < t->nechoes; e++)
+        for (int i = 0; i < MDT_BANKS; i++) {
+            const MdtLines *l = t->echo[e];
+            if (abs(l->cam - BANK_CAM[i]) > 36 || !l->pat || t->bank_seen[i] == t->clock) continue;
+            if (l->born > t->bank_seen[i] || !t->bank_known[i]) memcpy(t->bank[i], l->pat, MDT_BANK_SIZE);
+            else {      /* older than what the game showed there (the gate at the left wears away as the ball hits it): what walks */
+                static const uint16_t MOVES[3][2] = { { 0x2F0, 0x2FA }, { 0x38A, 0x3D5 }, { 0x560, 0x600 } };
+                for (int m = 0; m < 3; m++) {
+                    size_t o = (size_t)(MOVES[m][0] - MDT_BANK_TILE) * 32;
+                    memcpy(t->bank[i] + o, l->pat + o, (size_t)(MOVES[m][1] - MOVES[m][0]) * 32);
+                }
+            }
+            if (!t->bank_known[i]) t->bank_known[i] = t->memo_changed = true;
+        }
+}
+
 /* a plane's cells of one priority on the table: picture line y is the table's line y - hud + wy0 */
 static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
 {
@@ -462,6 +545,7 @@ static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
         int y = hud_rows(t) + r * 8 - t->wy0;
         if (y + 8 <= y0 || y >= y1) continue;
         int pr = r % v->ph;
+        pat_bank = bank_of(t, r * 8, 8);
         /* screen x shows the plane's pixel (x - hs) */
         int first = ((p->tx0 - hs) % pwpx + pwpx) % pwpx;
         int xc = first / 8, xo = first % 8;
@@ -471,6 +555,31 @@ static void draw_plane(MdTall *t, const Vdp *v, int plane, bool high)
             draw_cell(t, v, name, x, y, p->tx0, p->tx1, y0, y1);
         }
     }
+    pat_bank = NULL;
+}
+
+/* a sprite into lines of MAPW pixels, those from top to bot */
+static void put_sprite(uint8_t *lines, int sx, int sy, int size, uint16_t attr, int top, int bot, int width)
+{
+    int wc = ((size >> 2) & 3) + 1, hc = (size & 3) + 1;
+    bool hf = (attr & 0x0800) != 0, vf = (attr & 0x1000) != 0;
+    uint8_t hi = attr & 0x8000 ? 0x80 : 0, pal = (uint8_t)(((attr >> 13) & 3) << 4);
+    for (int cx = 0; cx < wc; cx++)
+        for (int cy = 0; cy < hc; cy++) {
+            int tx = hf ? wc - 1 - cx : cx, ty = vf ? hc - 1 - cy : cy;
+            uint32_t tile = (uint32_t)((attr + tx * hc + ty) & 0x7FF);
+            uint8_t px[8];
+            for (int r = 0; r < 8; r++) {
+                int y = sy + cy * 8 + r;
+                if (y < top || y >= bot) continue;
+                pattern_row(tile, vf ? 7 - r : r, hf, px);
+                uint8_t *o = lines + (size_t)y * MAPW;
+                for (int c = 0; c < 8; c++) {
+                    int x = sx + cx * 8 + c;
+                    if (px[c] && x >= 0 && x < width) o[x] = (uint8_t)(hi | pal | px[c]);
+                }
+            }
+        }
 }
 
 /* the sprites the screen shows now, as one layer of pixels (spr_live, by screen line), then recorded on the lines of the table
@@ -503,24 +612,7 @@ static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
         if (skip) continue;
         for (int i = 0; i < t->nball; i++)
             if ((attr & 0x7FF) == t->ball[i]) for (int y = sy - 24; y < sy + 40; y++) if (y >= 0 && y < 224) t->by_ball[y] = true;
-        bool hf = (attr & 0x0800) != 0, vf = (attr & 0x1000) != 0;
-        uint8_t hi = attr & 0x8000 ? 0x80 : 0, pal = (uint8_t)(((attr >> 13) & 3) << 4);
-        for (int cx = 0; cx < wc; cx++)
-            for (int cy = 0; cy < hc; cy++) {
-                int tx = hf ? wc - 1 - cx : cx, ty = vf ? hc - 1 - cy : cy;
-                uint32_t tile = (uint32_t)((attr + tx * hc + ty) & 0x7FF);
-                uint8_t px[8];
-                for (int r = 0; r < 8; r++) {
-                    int y = sy + cy * 8 + r;
-                    if (y < top || y >= bot) continue;
-                    pattern_row(tile, vf ? 7 - r : r, hf, px);
-                    uint8_t *o = t->spr_live + (size_t)y * MAPW;
-                    for (int c = 0; c < 8; c++) {
-                        int x = sx + cx * 8 + c + dx;
-                        if (px[c] && x >= 0 && x < (p->wx1 ? cols : sw)) o[x] = (uint8_t)(hi | pal | px[c]);
-                    }
-                }
-            }
+        put_sprite(t->spr_live, sx + dx, sy, size, attr, top, bot, p->wx1 ? cols : sw);
     }
     for (int y = top; rec && y < bot; y++) {               /* the lines in the camera's sight, recorded */
         int wl = cam + y - t->wy0;
@@ -528,54 +620,6 @@ static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
         int x0 = dx < 0 ? 0 : dx, x1 = dx + 320 > cols ? cols : dx + 320;    /* and its columns: beside them, as last seen */
         memcpy(t->spr_map + (size_t)wl * MAPW + x0, t->spr_live + (size_t)y * MAPW + x0, (size_t)(x1 - x0));
         t->spr_known[wl] = 1;
-    }
-}
-
-/* 3.2: Devil Crash's flippers, three pairs up its table. The game draws them as sprites, only the ones in the camera's sight:
- * out of it the lines kept what they showed last, a flipper that moved as the camera left it cut into smeared lines, and before
- * the ball had been there none at all. Their tiles are always in the video memory: each look (0 at rest to 3 up) 4 x 3 cells
- * and beside them 1 x 3, 15 tiles; the right flipper the same, turned over; a flipper off its rest is 8 lines higher. Drawn
- * into the lines kept, over whatever was there (the ball passing too), each frame: as the pair in sight is now, or with none in
- * sight as the keys are */
-#define FLIP_TILE 0x80
-static const struct { int16_t xl, xr, y; } FLIPS[3] = { { 80, 152, 212 }, { 64, 128, 432 }, { 64, 128, 664 } };
-static void draw_flippers(MdTall *t, const Vdp *v)
-{
-    int seen[2] = { -1, -1 };
-    for (int k = 0, n = 0, max = v->h40 ? 80 : 64; k < max; k++) {              /* the game's own in the sprite list */
-        uint32_t a = v->sat + (uint32_t)n * 8;
-        int y = (md_vram16(a) & 0x1FF) - 128 + v->vs_a, x = (md_vram16(a + 6) & 0x1FF) - 128, tile = md_vram16(a + 4) & 0x7FF;
-        if (md_vram8(a + 2) == 0x0E && tile >= FLIP_TILE && tile < FLIP_TILE + 60 && (tile - FLIP_TILE) % 15 == 0)
-            for (int i = 0; i < 3; i++)
-                if (y == FLIPS[i].y - (tile == FLIP_TILE ? 0 : 8)) {
-                    if (x == FLIPS[i].xl) seen[0] = (tile - FLIP_TILE) / 15;
-                    if (x == FLIPS[i].xr + 8) seen[1] = (tile - FLIP_TILE) / 15;
-                }
-        n = md_vram8(a + 3) & 0x7F;
-        if (!n || n >= max) break;
-    }
-    for (int s = 0; s < 2; s++) {
-        if (seen[s] >= 0) t->flip[s] = seen[s];
-        else if (t->key[s]) { if (t->flip[s] < 3) t->flip[s]++; }
-        else if (t->flip[s] > 0) t->flip[s]--;
-        int look = t->flip[s];
-        for (int i = 0; i < 3; i++) {
-            int x0 = s ? FLIPS[i].xr : FLIPS[i].xl, y0 = FLIPS[i].y - 8 - t->wy0;
-            if (t->alive[y0] && t->alive[y0 + 31]) continue;
-            for (int r = 0; r < 32; r++) {                  /* the lines of the flipper, at rest and up: nothing else kept there */
-                uint8_t *o = t->spr_map + (size_t)(y0 + r) * MAPW;
-                if (!t->spr_known[y0 + r]) { memset(o, 0, MAPW); t->spr_known[y0 + r] = 1; }
-                memset(o + x0, 0, 40);
-                int py = look ? r : r - 8;
-                if (py < 0 || py >= 24) continue;
-                for (int c = 0; c < 5; c++) {
-                    uint8_t px[8];
-                    pattern_row((uint32_t)(FLIP_TILE + look * 15 + c * 3 + py / 8), py & 7, s, px);
-                    uint8_t *q = o + x0 + (s ? 4 - c : c) * 8;
-                    for (int b = 0; b < 8; b++) if (px[b]) q[b] = (uint8_t)(0x20 | px[b]);   /* palette 2 */
-                }
-            }
-        }
     }
 }
 
@@ -889,6 +933,10 @@ bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o
     skip_n = nskip;
     sprite_layer(&t, &v, false);
     skip_n = lines_top = 0;
+    if (p->id == MDT_DEVIL) {
+        objects_read(o->obj);
+        if (o->pat) md_vram_copy(o->pat, MDT_BANK_TILE * 32, MDT_BANK_SIZE);
+    }
     o->table = true;
     return true;
 }
@@ -938,12 +986,83 @@ static void merge_echoes(MdTall *t)
     }
 }
 
+/* 3.9: Devil Crash keeps all its objects in a table of its memory, $60 bytes each from $FFB9A0 (the first, the ball), and works
+ * out for each, seen or not, the sprite it is: +$20 y and +$26 x on the screen (as in the sprite list), +$22 its size, +$24 its
+ * tile and colours. So the creatures out of the camera's sight are drawn from there: the same ones, where they are. (An echo's
+ * went their own way, and jumped each time the camera came to them or left them: the user's video.)
+ * +$02: the parts of the table where it keeps moving, one bit each; $F everywhere (the skeletons, the flippers). Elsewhere it
+ * waits as it is; one of a part where the ball has not been yet has no look */
+static void objects_read(MdtObj *o)
+{
+    for (int i = 0; i < MDT_OBJS; i++, o++) {
+        uint32_t a = 0xFFB9A0 + (uint32_t)i * 0x60;
+        uint8_t kind = md_ram8(a + 3);
+        o->kind = md_ram16(a) ? kind : 0xFF;
+        o->parts = md_ram8(a + 2) & 15;
+        o->y = (int16_t)(md_ram16(a + 0x20) - 128);
+        o->size = md_ram8(a + 0x22) & 15;
+        o->attr = md_ram16(a + 0x24);
+        o->x = (int16_t)((md_ram16(a + 0x26) & 0x1FF) - 128);
+    }
+}
+
+/* how many of the screen's sprites these objects are */
+static int objects_fit(const Vdp *v, const MdtObj *o)
+{
+    int n = 0;
+    for (int k = 0, link = 0; k < 80; k++) {
+        uint32_t a = v->sat + (uint32_t)link * 8;
+        int y = (md_vram16(a) & 0x3FF) - 128, x = (md_vram16(a + 6) & 0x1FF) - 128, attr = md_vram16(a + 4);
+        for (int i = 0; attr && i < MDT_OBJS; i++) if (o[i].attr == attr && o[i].x == x && o[i].y == y && o[i].kind != 0xFF) { n++; break; }
+        link = md_vram8(a + 3) & 0x7F;
+        if (!link) break;
+    }
+    return n;
+}
+
+/* the objects of the whole table; those in the camera's sight as the sprite list has them */
+static void draw_objects(MdTall *t, const Vdp *v)
+{
+    const MdtProfile *p = t->p;
+    int lines = t->wy1 - t->wy0, top = table_top(p), bot = scr_end(p);
+    memset(t->spr_map, 0, (size_t)lines * MAPW);
+    memset(t->spr_known, 1, (size_t)lines);
+    /* a frame the game was too slow for: its sprites are still those of the objects two frames before */
+    const MdtObj *obj = objects_fit(v, t->obj_old) > objects_fit(v, t->obj) ? t->obj_old : t->obj;
+    for (int i = MDT_OBJS - 1; i >= 0; i--) {
+        const MdtObj *o = &obj[i];
+        if (o->kind == 0xFF) continue;
+        int cam = t->cam, h = ((o->size & 3) + 1) * 8;
+        bool seen = o->y + h > top && o->y < bot;
+        /* the lamps (their colours go round) and what turns at the top wait where the ball is not, and what the ball has never been
+         * near has no look: an echo's are awake there. They do not go from place to place, so nothing jumps */
+        if (!seen && o->parts != 15 && (!o->attr || o->kind == 0x2F || o->kind == 0x24))
+            for (int e = 0; e < t->nechoes; e++) {
+                const MdtLines *l = t->echo[e];
+                const MdtObj *q = &l->obj[i];
+                if (q->kind != o->kind || q->y + h <= l->top || q->y >= l->bot) continue;
+                o = q;
+                cam = l->cam;
+                break;
+            }
+        if (!o->attr) continue;
+        pat_bank = seen ? NULL : bank_of(t, o->y + cam, h);
+        if (!seen && !pat_bank && (o->attr & 0x7FF) >= MDT_BANK_TILE) continue;     /* its patterns not known yet: not wrong ones */
+        put_sprite(t->spr_map, o->x, o->y + cam - t->wy0, o->size, o->attr, 0, lines, 320);
+    }
+    pat_bank = NULL;
+    for (int y = top; y < bot; y++) {
+        int wl = t->cam + y - t->wy0;
+        if (wl >= 0 && wl < lines) memcpy(t->spr_map + (size_t)wl * MAPW, t->spr_live + (size_t)y * MAPW, 320);
+    }
+}
+
 void mdt_frame(MdTall *t)
 {
     const MdtProfile *p = t->p;
     if (!t->pic) return;
     if (!p || !on_table(p)) {
-        t->table = false;
+        t->table = t->have_obj = false;
         t->settle = 0;
         screen_picture(t);
         return;
@@ -977,11 +1096,18 @@ void mdt_frame(MdTall *t)
     uint32_t *o = t->pic;
     for (size_t i = 0, n = (size_t)t->w * t->h; i < n; i++) o[i] = v.backdrop;
     sprite_layer(t, &v, rec);
-    merge_echoes(t);
+    if (p->id != MDT_DEVIL) merge_echoes(t);
+    else {
+        if (!t->have_obj) { objects_read(t->obj); memcpy(t->obj_old, t->obj, sizeof t->obj); }
+        banks_keep(t);
+        draw_objects(t, &v);
+        memcpy(t->obj_old, t->obj, sizeof t->obj);
+        objects_read(t->obj);                               /* (of the next frame: the list is sent as the screen ends) */
+        t->have_obj = true;
+    }
     void (*plane)(MdTall *, const Vdp *, int, bool) = p->streamed ? draw_cached : draw_plane;
     if (p->plane_b) plane(t, &v, 1, false);
     if (p->plane_a) plane(t, &v, 0, false);
-    if (p->id == MDT_DEVIL) draw_flippers(t, &v);
     if (flip_set(p)) draw_flip_set(t, &v, flip_set(p));
     int mid = cam + (table_top(p) + scr_end(p)) / 2 - t->wy0;
     bool bare = p->streamed && mid >= 0 && mid < cache_lines(t) && !t->known[mid];   /* 3.4: no sprites over no table */

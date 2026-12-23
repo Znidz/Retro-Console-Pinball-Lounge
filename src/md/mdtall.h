@@ -13,7 +13,7 @@
  *    shows its change when the camera comes back to it;
  *  - the sprites are placed on the table where the game put them on the screen; out of the camera's sight (where the
  *    game draws none) they stay as last seen there, but the flippers, which must move with their
- *    keys everywhere: Devil Crash's drawn from their tiles (draw_flippers), the others' from looks recorded (pinball.c, flip_keep);
+ *    keys everywhere: Devil Crash's drawn with all its objects (draw_objects), the others' from looks recorded (pinball.c, flip_keep);
  *  - the game's fixed displays (score, balls, panels) are copied from the screen around the table.
  *
  * Outside a table (menus, bonus screens the game shows whole) the picture is the console's screen.
@@ -32,12 +32,29 @@ enum { MDT_NONE = 0, MDT_PSYCHO, MDT_DEVIL, MDT_DRAGON, MDT_CRUE };
 
 typedef struct MdtProfile MdtProfile;
 
+/* 3.9: Devil Crash's patterns that change with the part of the table where the ball is (mdtall.c, bank_of) */
+#define MDT_BANKS 4
+#define MDT_BANK_TILE 0x2F0
+#define MDT_BANK_SIZE ((0x600 - MDT_BANK_TILE) * 32)
+
+/* 3.9: Devil Crash's objects (its creatures, flippers, lamps), all of them wherever the camera is: mdtall.c, objects_read */
+#define MDT_OBJS 152
+typedef struct {
+    uint8_t kind, parts;            /* 0: no object; the parts of the table (bits) where the game keeps it moving */
+    int16_t x, y;                   /* on the screen */
+    uint8_t size;
+    uint16_t attr;                  /* as in the sprite list; 0: not shown */
+} MdtObj;
+
 /* 3.6: the lines of a table as another machine's screen shows them (mdecho.h): a screen's lines, MDT_W_MAX columns of the table's
  * record each; planes A and B, the sprites (without the ball) */
 typedef struct {
     bool table;
+    int born;                       /* when it was copied from the game (MdTall.clock) */
     int slot, cam, camx, top, bot;  /* which table; its camera; the screen's lines that are table */
     uint8_t *a, *b, *s;
+    MdtObj obj[MDT_OBJS];           /* Devil Crash */
+    uint8_t *pat;                   /* Devil Crash (NULL: not wanted): MDT_BANK_SIZE bytes, its patterns there */
 } MdtLines;
 
 typedef struct {
@@ -63,7 +80,7 @@ typedef struct {
                                        over a few frames: nothing is recorded meanwhile) */
     int w, h;                       /* the picture */
     bool key[2];                    /* the flippers' keys now, left and right (pb_run_frame) */
-    int flip[2];                    /* Devil Crash: how far its flippers are up, 0 to 3 (draw_flippers) */
+    int flip[2];                    /* how far the flippers are up (draw_flip_set) */
     bool wide;                      /* FULL WIDTH (mdt_set_wide): the table alone, its panel in a row under the score */
     bool swept;                     /* this table's unseen lines were fetched (or none were missing) */
     int slot;                       /* the table played (its map: slot_*; Psycho Pinball: $FF0509) */
@@ -75,6 +92,13 @@ typedef struct {
     const uint16_t *ball;           /* the ball's tiles (mde_open), and the screen's lines near it now */
     int nball;
     bool by_ball[224];
+    MdtObj obj[MDT_OBJS], obj_old[MDT_OBJS];    /* 3.9: Devil Crash's objects at the end of the frame before (the sprites of
+                                                 * this one), and of the one before it */
+    bool have_obj;
+    uint8_t *bank[MDT_BANKS];       /* and the patterns of each part of its table, as last seen */
+    bool bank_known[MDT_BANKS];
+    int bank_at, bank_for;          /* the part whose patterns the video memory has, and for how many frames */
+    int clock, bank_seen[MDT_BANKS];    /* frames on the table; when each part's were last the game's own */
 } MdTall;
 
 /* the game's profile by its ROM (NULL: an ordinary Mega Drive game, its screen as it is) */

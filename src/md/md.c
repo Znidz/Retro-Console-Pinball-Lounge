@@ -219,6 +219,11 @@ uint8_t md_vdp_reg(int r) { return reg[r & 0x1F]; }
 uint8_t md_vram8(uint32_t addr) { return vram[(addr & 0xFFFF) ^ 1]; }
 uint16_t md_vram16(uint32_t addr) { return *(uint16_t *)&vram[addr & 0xFFFE]; }
 
+void md_vram_copy(uint8_t *dst, uint32_t addr, size_t n)
+{
+    for (size_t i = 0; i + 1 < n; i += 2) { uint16_t w = md_vram16(addr + (uint32_t)i); dst[i] = (uint8_t)(w >> 8); dst[i + 1] = (uint8_t)w; }
+}
+
 uint32_t md_cram_rgb(int index)
 {
     unsigned c = *(uint16_t *)&cram[(index & 63) << 1];      /* BBBGGGRRR */

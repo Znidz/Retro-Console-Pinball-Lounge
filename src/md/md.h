@@ -52,6 +52,7 @@ void     md_ram_write16(uint32_t addr, uint16_t v);
 uint8_t  md_vdp_reg(int r);
 uint8_t  md_vram8(uint32_t addr);
 uint16_t md_vram16(uint32_t addr);
+void     md_vram_copy(uint8_t *dst, uint32_t addr, size_t n);     /* n bytes, both even */
 uint32_t md_cram_rgb(int index);        /* 0-63 */
 uint16_t md_vsram16(int index);         /* 0-39 */
 

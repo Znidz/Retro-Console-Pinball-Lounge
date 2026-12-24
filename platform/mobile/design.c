@@ -1379,6 +1379,7 @@ static bool wall_bricks(Canvas *c, const NdLayout *L, const uint32_t *game, int 
 #define BLUR_GH (1200 / BLUR_B + 2)
 static void blur_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int stride)
 {
+    if (L->holes) return;
     static float g[3][BLUR_GH][BLUR_GW], tmp[3][BLUR_GH][BLUR_GW];
     int gw = (L->gw + BLUR_B - 1) / BLUR_B, gh = (L->gh + BLUR_B - 1) / BLUR_B;
     if (gw < 1 || gh < 1 || gw > BLUR_GW || gh > BLUR_GH) return;
@@ -1577,7 +1578,7 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
 {
     Canvas c = { bg, L->cw, L->ch, 0, 0 };
     font_init();
-    for (int i = 0; i < c.w * c.h; i++) bg[i] = C_BLACK;
+    for (int i = 0; i < c.w * c.h; i++) bg[i] = L->holes ? ND_HOLE : C_BLACK;
     if (game) game_fade(game, game_stride, L->gw, L->gh, &c.to_white, &c.to_black);
     fade[0] = c.to_white;
     fade[1] = c.to_black;
@@ -1603,7 +1604,7 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
         bool off = !(pb && pb_table_edges(pb, &e0, &e1, &l0, &r0)), all = L->sides != ND_SIDES_BLANK && off;
         /* 3.4: one colour all around a cutscene or a menu (the user's wish: not violet above and black under it): the top's,
          * else the bottom's */
-        if (off) above = below = fill = above != C_BLACK ? above : below;
+        if (off) above = below = fill = above != C_BLACK ? above : below != C_BLACK || !L->holes ? below : ND_HOLE;
         uint32_t rows[ND_MAX_H > ND_MAX_W ? ND_MAX_H : ND_MAX_W];
         int bw, bh;
         const uint32_t *back = off && game && pb ? pb_backdrop(pb, &bw, &bh) : NULL;
@@ -1667,7 +1668,8 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
         uint32_t lc, rc;
         if (L->sides != ND_SIDES_BLANK && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE && !(pb && pb_table_edges(pb, &e0, &e1, &l0, &r0)) &&
             side_colour(game, game_stride, L->gw, L->gh, false, &lc) && side_colour(game, game_stride, L->gw, L->gh, true, &rc)) {
-            if (fill != C_BLACK) lc = rc = fill;             /* 3.4: the colour above and below it */
+            if (L->holes && fill == ND_HOLE && lc != rc) return;    /* (a table's walls cut by the edge: white on one side, grey on the other) */
+            if (fill != C_BLACK && fill != ND_HOLE) lc = rc = fill;             /* 3.4: the colour above and below it */
             for (int y = L->gy; y < L->gy + L->gh; y++)
                 for (int x = 0; x < c.w; x++)
                     if (x < L->gx || x >= L->gx + L->gw) put_raw(&c, x, y, x < L->gx ? lc : rc);

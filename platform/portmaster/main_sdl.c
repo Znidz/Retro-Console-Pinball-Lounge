@@ -1,0 +1,1084 @@
+/*
+ * main_sdl.c - the version for handhelds with buttons and a wide screen (PortMaster), with SDL2.
+ *
+ *   pinball-lounge [-data DIR] [-roms DIR]... [-look DIR]... [-size WxH] [-script FILE]
+ *
+ * The app is the phone's (platform/mobile/app.c: the ROMs, the saves, the settings), without its picture: no phone around the
+ * game, no controls on the screen. Two views, each game remembers its own (the user's design):
+ *   WHOLE TABLE   all of it, as high as the screen; the first one of the small tables
+ *   CLOSE-UP      as wide as the screen in whole pixels, following the ball; the first one of the big ones
+ * and the picture can be turned a quarter, for a device held upright. Nothing here knows the size of the screen: 640 x 480 is
+ * only the most usual one.
+ *
+ * -roms: a folder of games, every file tried; -look: one of a whole console's games, only those with a name we know.
+ * -size, -script: tests on a PC (see script_run).
+ */
+#define _GNU_SOURCE
+#include "sdl_dyn.h"
+#include "../mobile/app.h"
+#include "../../src/front/pacing.h"
+#include "../../src/front/font5x7.h"
+#include <dirent.h>
+#include <math.h>
+#include <pthread.h>
+#include <semaphore.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#define AUDIO_RATE   48000
+#define AUDIO_TARGET 2048
+#define VERSION      "4.0"
+
+static MobileApp app;
+static SDL_Window *win;
+static SDL_Renderer *ren;
+static int out_w, out_h;                /* the screen */
+static int scr_w, scr_h;                /* the picture made for it: turned, its sides change places */
+static volatile sig_atomic_t stop;
+
+static struct { int turn, sides, swap_ab, fps; } set = { 0, 1, 0, 1 };      /* turn: 0, 1 (its top to the right), 2 (to the left) */
+
+static double now_s(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + t.tv_nsec / 1e9;
+}
+
+static void on_signal(int s) { (void)s; stop = 1; }
+
+/* ------------------------------------------------------------------ settings of this version */
+
+static void port_path(char *out, size_t n) { snprintf(out, n, "%s/handheld.txt", app.dir); }
+
+static void port_load(void)
+{
+    char p[600], k[32];
+    int v;
+    port_path(p, sizeof p);
+    FILE *f = fopen(p, "r");
+    if (!f) return;
+    while (fscanf(f, "%31s %d", k, &v) == 2) {
+        if (!strcmp(k, "turn") && v >= 0 && v < 3) set.turn = v;
+        if (!strcmp(k, "sides")) set.sides = v != 0;
+        if (!strcmp(k, "swap_ab")) set.swap_ab = v != 0;
+        if (!strcmp(k, "fps")) set.fps = v != 0;
+    }
+    fclose(f);
+}
+
+static void port_save(void)
+{
+    char p[600];
+    port_path(p, sizeof p);
+    FILE *f = fopen(p, "w");
+    if (!f) return;
+    fprintf(f, "turn %d\nsides %d\nswap_ab %d\nfps %d\n", set.turn, set.sides, set.swap_ab, set.fps);
+    fclose(f);
+}
+
+/* ------------------------------------------------------------------ the writer thread, the sound */
+
+static sem_t io_sem;
+static atomic_bool io_quit;
+static void io_wake(void) { sem_post(&io_sem); }
+static void *io_main(void *u)
+{
+    (void)u;
+    while (!atomic_load(&io_quit)) { sem_wait(&io_sem); app_io_run(&app); }
+    return NULL;
+}
+
+static SDL_AudioDeviceID card;
+static _Atomic uint64_t pulled;
+static atomic_long gaps;
+static atomic_bool playing;
+static SoundPacer sound;
+static Pacer pacer;
+
+static void audio_cb(void *u, Uint8 *out, int bytes)
+{
+    (void)u;
+    int n = bytes / 4;
+    if (app_audio_pull(&app, (int16_t *)out, n) < n && atomic_load(&playing)) atomic_fetch_add(&gaps, 1);
+    atomic_fetch_add(&pulled, (uint64_t)n);
+}
+
+static void audio_open(void)
+{
+    SDL_AudioSpec want, have;
+    memset(&want, 0, sizeof want);
+    want.freq = AUDIO_RATE;
+    want.format = AUDIO_S16SYS;
+    want.channels = 2;
+    want.samples = 1024;
+    want.callback = audio_cb;
+    card = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);           /* (converted by SDL if the card wants another) */
+    if (!card) { printf("sound: none (%s)\n", SDL_GetError()); return; }
+    printf("sound: %d Hz, %d frames at once\n", have.freq, have.samples);
+    sound_reset(&sound, AUDIO_RATE, AUDIO_TARGET);
+    sound_restart(&sound, now_s());
+    SDL_PauseAudioDevice(card, 0);
+}
+
+static int audio_pace(double t, int left)
+{
+    if (!card) return SOUND_KEEP;
+    double rate, pad;
+    uint32_t queued = app_audio_queued(&app);
+    int act = sound_pace(&sound, &pacer, t, (double)atomic_load(&pulled), queued, left, &rate, &pad);
+    if (act == SOUND_PAD) app_audio_pad(&app, queued + (uint32_t)pad);
+    else if (act == SOUND_FLUSH) atomic_store(&app.ring_flush, true);
+    else if (act == SOUND_TRIM) app_audio_drop(&app, (uint32_t)pad);
+    app_set_audio_rate(&app, rate);
+    return act;
+}
+
+/* ------------------------------------------------------------------ the games' files */
+
+static uint8_t *read_file(const char *path, size_t *n)
+{
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 64 || st.st_size > (8 << 20)) return NULL;
+    FILE *f = fopen(path, "rb");
+    uint8_t *d = f ? malloc((size_t)st.st_size) : NULL;
+    if (d && fread(d, 1, (size_t)st.st_size, f) != (size_t)st.st_size) { free(d); d = NULL; }
+    if (f) fclose(f);
+    *n = (size_t)st.st_size;
+    return d;
+}
+
+static bool known_ext(const char *name)
+{
+    static const char *const EXT[] = { ".gb", ".gbc", ".sgb", ".md", ".gen", ".bin", ".smd", ".sfc", ".smc", ".zip", ".ips", ".bps" };
+    const char *e = strrchr(name, '.');
+    for (size_t i = 0; e && i < sizeof EXT / sizeof *EXT; i++) if (!strcasecmp(e, EXT[i])) return true;
+    return false;
+}
+
+static bool known_name(const char *name)
+{
+    static const char *const WORD[] = { "pinball", "gator", "devil", "psycho", "frenzy" };
+    for (size_t i = 0; i < sizeof WORD / sizeof *WORD; i++) if (strcasestr(name, WORD[i])) return true;
+    return false;
+}
+
+/* the ROMs first, the patches after them (a patch needs its ROM) */
+static void scan(const char *dir, bool all)
+{
+    for (int pass = 0; pass < 2; pass++) {
+        DIR *d = opendir(dir);
+        if (!d) return;
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            const char *x = strrchr(e->d_name, '.');
+            bool patch = x && (!strcasecmp(x, ".ips") || !strcasecmp(x, ".bps"));
+            if (e->d_name[0] == '.' || patch != (pass == 1) || !known_ext(e->d_name) || (!all && !known_name(e->d_name))) continue;
+            char p[1024];
+            snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+            size_t n;
+            uint8_t *data = read_file(p, &n);
+            if (!data) continue;
+            if (!app_has_rom(&app, data, n)) {
+                bool ok = app_import_rom_named(&app, data, n, e->d_name);
+                if (all || ok) printf("%s: %s\n", e->d_name, ok ? "added" : "not one of the games");
+            }
+            free(data);
+        }
+        closedir(d);
+    }
+}
+
+/* ------------------------------------------------------------------ text and boxes: a small picture over the game's */
+
+static uint32_t *ov;                    /* 0xAARRGGBB */
+static int ov_w, ov_h, ov_k;            /* its size; how many pixels of the screen one of its is */
+static bool ov_used;                    /* something is on it */
+static SDL_Texture *ov_tex;
+
+#define INK   0xFFF4F1E8u
+#define DIM   0xFF9A98A6u
+#define GOLD  0xFFFFC24Au
+#define PANEL 0xE0141420u
+
+static void box(int x, int y, int w, int h, uint32_t c)
+{
+    ov_used = true;
+    for (int j = y < 0 ? 0 : y; j < y + h && j < ov_h; j++) for (int i = x < 0 ? 0 : x; i < x + w && i < ov_w; i++) ov[j * ov_w + i] = c;
+}
+
+static int text_w(const char *s) { return utf8_len(s) * FONT_CELL_W - 1; }
+
+static void text(int x, int y, const char *s, uint32_t c)
+{
+    ov_used = true;
+    while (*s) {
+        const FontGlyph *g = font_glyph(utf8_next(&s));
+        for (int r = 0; r < FONT_ROWS; r++)
+            for (int b = 0; b < FONT_W; b++)
+                if (g->rows[r] >> (FONT_W - 1 - b) & 1) {
+                    int px = x + b, py = y + r;
+                    if (px >= 0 && px < ov_w && py >= 0 && py < ov_h) ov[py * ov_w + px] = c;
+                }
+        x += FONT_CELL_W;
+    }
+}
+
+/* ------------------------------------------------------------------ the picture */
+
+static SDL_Texture *tex, *big, *glow, *page;            /* the game's; it in whole pixels, larger; the light beside it; the screen, to turn */
+static int tex_w, tex_h, big_w, big_h;
+static bool tex_smooth, lost;          /* lost: the graphics chip has forgotten its pictures */
+
+static SDL_Texture *texture(int w, int h, int access, bool smooth)
+{
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, smooth ? "1" : "0");
+    SDL_Texture *t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, access, w, h);
+    if (!t) printf("no picture of %d x %d: %s\n", w, h, SDL_GetError());
+    return t;
+}
+
+static void drop(SDL_Texture **t) { if (*t) SDL_DestroyTexture(*t); *t = NULL; }
+
+/* the screen's size, or how it is turned, has changed */
+static void screen_size(void)
+{
+    SDL_GetRendererOutputSize(ren, &out_w, &out_h);
+    scr_w = set.turn ? out_h : out_w;
+    scr_h = set.turn ? out_w : out_h;
+    int least = scr_w < scr_h ? scr_w : scr_h;
+    ov_k = (least + 80) / 200;
+    if (ov_k < 1) ov_k = 1;
+    ov_w = scr_w / ov_k;
+    ov_h = scr_h / ov_k;
+    free(ov);
+    ov = calloc((size_t)ov_w * ov_h, 4);
+    drop(&ov_tex);
+    ov_tex = texture(ov_w, ov_h, SDL_TEXTUREACCESS_STREAMING, false);
+    if (ov_tex) SDL_SetTextureBlendMode(ov_tex, SDL_BLENDMODE_BLEND);
+    drop(&page);
+    if (set.turn) page = texture(scr_w, scr_h, SDL_TEXTUREACCESS_TARGET, false);
+    app_layout(&app, scr_w, scr_h);
+    app.ui.wcam = -1;
+}
+
+/* CLOSE-UP: how many pixels of the screen one of the game's is: whole, as wide as it goes with enough of the table in sight */
+static int close_zoom(int w)
+{
+    int rows = w >= 240 ? 200 : 140, z = scr_w / w;
+    while (z > 1 && scr_h / z < rows) z--;
+    return z < 1 ? 1 : z;
+}
+
+/* the walls of a table (Kirby, 'Gator) as wide as the screen, of the whole of it: chosen in the part that CLOSE-UP shows, the bricks changed
+ * as it moved. Made again only when the table's own edges change (its colours, a creature against a wall). The rows shown are cut from it */
+static uint32_t *walls;
+static bool walls_of(int cw, int gx)
+{
+    enum { EDGE = 32 };                     /* the columns that nd_render_game looks at */
+    static int was_w, was_h;
+    static uint64_t was;
+    const NdScreen *s = &app.scr;
+    int w = s->src_w, h = s->src_h;
+    if (!s->src_px || w < 2 * EDGE || h > ND_MAX_H) return false;
+    uint64_t sum = 14695981039346656037u;
+    for (int y = 0; y < h; y++) {
+        const uint32_t *p = s->src_px + (size_t)y * s->src_stride;
+        for (int x = 0; x < EDGE; x++) sum = (sum ^ ((uint64_t)(p[x] & 0xFFFFFFu) << 24 ^ (p[w - 1 - x] & 0xFFFFFFu))) * 1099511628211u;
+    }
+    if (walls && was_w == cw && was_h == h && was == sum) return true;
+    uint32_t *n = realloc(walls, (size_t)cw * h * 4);
+    if (!n) return false;
+    walls = n;
+    was_w = cw;
+    was_h = h;
+    was = sum;
+    NdLayout L;
+    memset(&L, 0, sizeof L);
+    L.cw = cw; L.ch = h; L.play_h = h;
+    L.gx = gx; L.gw = w; L.gh = h;
+    L.sides = ND_SIDES_WALLS;
+    L.holes = true;
+    int fade[2];
+    nd_render_game(&L, app.pb, s->src_px, s->src_stride, walls, fade);
+    return true;
+}
+
+/* what continues the picture up to the screen's edges, in its own pixels (the user's wish: the pattern goes on where there is one, else
+ * the blur): a wall of bricks (Kirby, 'Gator), the grid, the floor, the boards off the tables (pb_backdrop_beside), one colour, a gradient
+ * (design.c: as on a phone). Where nothing does, a hole: the light below is seen through it. NULL: nothing at all */
+static uint32_t *around;
+static int around_w, around_h, around_x, around_y;
+static bool continued(const uint32_t *px, int w, int h, int stride, float zoom, bool table)
+{
+    static size_t cap;
+    int cw = (int)ceilf(scr_w / zoom), ch = (int)ceilf(scr_h / zoom);
+    if (cw > ND_MAX_W) cw = ND_MAX_W;
+    if (ch > ND_MAX_H) ch = ND_MAX_H;
+    if ((cw - w) & 1) cw++;                 /* as much on either side: the picture stays in the middle */
+    if ((ch - h) & 1) ch++;
+    if (cw < w || ch < h || (cw <= w && ch <= h) || cw > ND_MAX_W || ch > ND_MAX_H) return false;
+    if (table && !app.ui.walls_ok) return false;
+    if (cap < (size_t)cw * ch) {
+        uint32_t *n = realloc(around, (size_t)cw * ch * 4);
+        if (!n) return false;
+        around = n;
+        cap = (size_t)cw * ch;
+    }
+    around_w = cw;
+    around_h = ch;
+    around_x = (cw - w) / 2;
+    around_y = (ch - h) / 2;
+    int bw, bh;
+    const uint32_t *back = table ? NULL : pb_backdrop(app.pb, &bw, &bh);
+    if (table) {
+        if (!walls_of(cw, around_x)) return false;
+        int y0, y1;
+        bool l, r;
+        pb_table_edges(app.pb, &y0, &y1, &l, &r);
+        int bottom = app.scr.src_h - y1, mid = h - y0 - bottom, cam = app.ui.wcam >= 0 ? app.ui.wcam_row : 0;
+        if (cam > y1 - y0 - mid) cam = y1 - y0 - mid;
+        if (cam < 0) cam = 0;
+        for (int y = 0; y < ch; y++) {
+            int v = y - around_y, from = v < y0 ? v : v < y0 + mid ? v + cam : y1 + (v - y0 - mid);        /* (full_width_view, screen.c) */
+            uint32_t *o = around + (size_t)y * cw;
+            if (v >= 0 && v < h && from < app.scr.src_h) memcpy(o, walls + (size_t)from * cw, (size_t)cw * 4);
+            else for (int x = 0; x < cw; x++) o[x] = ND_HOLE;
+        }
+    } else if (!back || !pb_backdrop_beside(app.pb, around, cw, ch, around_x, around_y)) {
+        if (back) {                         /* above and below it only */
+            for (int y = 0; y < ch; y++) {
+                uint32_t *o = around + (size_t)y * cw;
+                for (int x = 0; x < cw; x++) o[x] = ND_HOLE;
+                memcpy(o + around_x, back + (size_t)((((y - around_y) % bh) + bh) % bh) * bw, (size_t)(w < bw ? w : bw) * 4);
+            }
+        } else {
+            NdLayout L;
+            memset(&L, 0, sizeof L);
+            L.cw = cw; L.ch = ch; L.play_h = ch;
+            L.gx = around_x; L.gy = around_y; L.gw = w; L.gh = h;
+            L.sides = ND_SIDES_BLUR;
+            L.holes = true;
+            int fade[2];
+            nd_render_game(&L, app.pb, px, stride, around, fade);
+            /* lines that go to the edge (Pokemon's high scores) go on. What stands at one of the edges (its arrow) is not a line: there, the other's */
+            if (around_x > 0 && h <= ND_MAX_H && around[(size_t)(around_y + h / 2) * cw] == ND_HOLE) {
+                enum { EDGE = 3 };
+                static bool line[2][ND_MAX_H];
+                int bad[2] = { 0, 0 };
+                for (int side = 0; side < 2; side++)
+                    for (int y = 0; y < h; y++) {
+                        const uint32_t *p = px + (size_t)y * stride + (side ? w - EDGE : 0);
+                        line[side][y] = p[0] == p[1] && p[0] == p[2];
+                        bad[side] += !line[side][y];
+                    }
+                for (int y = 0; y < h && (!bad[0] || !bad[1]) && bad[0] + bad[1] < h / 6; y++)
+                    for (int side = 0; side < 2; side++) {
+                        uint32_t *o = around + (size_t)(around_y + y) * cw + (side ? around_x + w : 0);
+                        uint32_t c = px[(size_t)y * stride + (line[side][y] == (side == 1) ? w - 1 : 0)] & 0xFFFFFFu;
+                        for (int x = 0; x < (side ? cw - around_x - w : around_x); x++) o[x] = c;
+                    }
+            }
+        }
+    }
+    for (int i = 0; i < cw * ch; i++) around[i] = around[i] & 0xFF000000u ? 0 : around[i] | 0xFF000000u;
+    return true;
+}
+
+/* the screen's sides beside a picture narrower than it: its own light, soft and dim (a few points of it, spread by the graphics
+ * chip), following it slowly: what flashes on the table does not flash there */
+#define GLOW_W 16
+#define GLOW_H 12
+static void light(const uint32_t *px, int w, int h, int stride)
+{
+    static float was[GLOW_H][GLOW_W][3];
+    uint32_t out[GLOW_H][GLOW_W];
+    for (int y = 0; y < GLOW_H; y++)
+        for (int x = 0; x < GLOW_W; x++) {
+            uint32_t s[3] = { 0 };
+            for (int j = 0; j < 6; j++)
+                for (int i = 0; i < 6; i++) {
+                    uint32_t c = px[(size_t)((y * 6 + j) * h / (GLOW_H * 6)) * stride + (x * 6 + i) * w / (GLOW_W * 6)];
+                    s[0] += c >> 16 & 255; s[1] += c >> 8 & 255; s[2] += c & 255;
+                }
+            uint32_t v = 0;
+            for (int k = 0; k < 3; k++) {
+                float *o = &was[y][x][k];
+                *o += ((float)s[k] / 36.0f * 0.42f - *o) * 0.06f;
+                v = v << 8 | (uint32_t)*o;
+            }
+            out[y][x] = 0xFF000000u | v;
+        }
+    if (!glow) glow = texture(GLOW_W, GLOW_H, SDL_TEXTUREACCESS_STREAMING, true);
+    if (!glow) return;
+    SDL_UpdateTexture(glow, NULL, out, GLOW_W * 4);
+    SDL_RenderCopy(ren, glow, NULL, NULL);
+}
+
+static void draw_game(void)
+{
+    const NdScreen *s = &app.scr;
+    if (!app.pb || !s->view_px || s->view_w <= 0) return;
+    int w = s->view_w, h = s->view_h, stride = s->view_stride, y0, y1;
+    bool l, r;
+    const uint32_t *px = s->view_px;
+    bool table = pb_table_edges(app.pb, &y0, &y1, &l, &r);
+    float fit = (float)scr_w / w < (float)scr_h / h ? (float)scr_w / w : (float)scr_h / h;
+    /* whole pixels where they fill the screen nearly as well: always so in CLOSE-UP, and mostly for the menus. A whole table is as
+     * high as the screen */
+    int whole = (int)fit;
+    float zoom = whole >= 1 && (whole >= fit * (table ? 0.95f : 0.85f) || (table && app.ui.full_width && whole == close_zoom(w))) ? (float)whole : fit;
+    bool sharp = zoom == (float)whole, smooth = !sharp && zoom < 1;
+    if (!tex || tex_w != w || tex_h != h || tex_smooth != smooth) {
+        drop(&tex);
+        tex = texture(w, h, SDL_TEXTUREACCESS_STREAMING, smooth);
+        tex_w = w;
+        tex_h = h;
+        tex_smooth = smooth;
+    }
+    if (!tex) return;
+    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);           /* (the game's pixels have no alpha) */
+    SDL_UpdateTexture(tex, NULL, px, stride * 4);
+    SDL_Rect at = { 0, 0, (int)lroundf(w * zoom), (int)lroundf(h * zoom) };
+    at.x = (scr_w - at.w) / 2;
+    at.y = (scr_h - at.h) / 2;
+    if (set.sides && (at.w < scr_w - 1 || at.h < scr_h - 1)) {
+        static SDL_Texture *wall;
+        static int ww, wh;
+        light(px, w, h, stride);
+        if (continued(px, w, h, stride, zoom, table)) {
+            if (!wall || ww != around_w || wh != around_h || lost) {
+                if (!lost) drop(&wall);
+                lost = false;
+                wall = texture(ww = around_w, wh = around_h, SDL_TEXTUREACCESS_STREAMING, !sharp);
+                if (wall) SDL_SetTextureBlendMode(wall, SDL_BLENDMODE_BLEND);
+            }
+            SDL_Rect all = { at.x - (int)lroundf(around_x * zoom), at.y - (int)lroundf(around_y * zoom), (int)lroundf(around_w * zoom), (int)lroundf(around_h * zoom) };
+            if (wall) { SDL_UpdateTexture(wall, NULL, around, around_w * 4); SDL_RenderCopy(ren, wall, NULL, &all); }
+        }
+    }
+    SDL_Texture *from = tex;
+    if (!sharp && !smooth) {
+        /* between two whole sizes: made larger in whole pixels first, then brought down to size: even pixels, crisp edges */
+        int n = whole + 1;
+        if (!big || big_w != w * n || big_h != h * n) {
+            drop(&big);
+            big = texture(w * n, h * n, SDL_TEXTUREACCESS_TARGET, true);
+            big_w = w * n;
+            big_h = h * n;
+        }
+        if (big && SDL_SetRenderTarget(ren, big) == 0) {
+            SDL_RenderCopy(ren, tex, NULL, NULL);
+            SDL_SetRenderTarget(ren, set.turn ? page : NULL);
+            from = big;
+        }
+    }
+    SDL_RenderCopy(ren, from, NULL, &at);
+}
+
+/* ------------------------------------------------------------------ the buttons */
+
+enum { K_UP = 1, K_DOWN = 2, K_LEFT = 4, K_RIGHT = 8, K_A = 16, K_B = 32, K_X = 64, K_Y = 128, K_L1 = 256, K_R1 = 512, K_L2 = 1024,
+       K_R2 = 2048, K_START = 4096, K_SELECT = 8192, K_STICK = 16384, K_GUIDE = 32768 };
+
+static SDL_GameController *pads[4];
+static uint32_t keyboard, scripted;     /* K_*, of the tests on a PC */
+static long tick;                       /* frames of the program */
+static bool trace;                      /* tests: what the game gets, printed as it changes */
+static float script_lx, script_ly, script_ry, key_lx, key_ly, key_ry;
+
+static struct {
+    uint32_t held, hit;                 /* K_* held; gone down since the last look */
+    uint32_t menus;                     /* pressed in a menu: not the game's until let go */
+    float lx, ly, ry;                   /* the left stick; the right one, down: 1 */
+    bool nudged;                        /* the left stick has not come back to its middle yet */
+    uint8_t dirs;                       /* the nudge going on (ND_DIR_*), and its frames left */
+    int left;
+    int pull, tap;                      /* the plunger: frames pulled; frames left of a tap of its key */
+    bool select_used;                   /* SELECT was held for another button */
+} in;
+
+static float axis(int i, SDL_GameControllerAxis a)
+{
+    float v = SDL_GameControllerGetAxis(pads[i], a) / 32767.0f;
+    return v < -1 ? -1 : v;
+}
+
+static void pads_read(void)
+{
+    static const struct { SDL_GameControllerButton b; uint32_t k; } MAP[] = {
+        { SDL_CONTROLLER_BUTTON_DPAD_UP, K_UP }, { SDL_CONTROLLER_BUTTON_DPAD_DOWN, K_DOWN }, { SDL_CONTROLLER_BUTTON_DPAD_LEFT, K_LEFT },
+        { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, K_RIGHT }, { SDL_CONTROLLER_BUTTON_A, K_A }, { SDL_CONTROLLER_BUTTON_B, K_B },
+        { SDL_CONTROLLER_BUTTON_X, K_X }, { SDL_CONTROLLER_BUTTON_Y, K_Y }, { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, K_L1 },
+        { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, K_R1 }, { SDL_CONTROLLER_BUTTON_START, K_START }, { SDL_CONTROLLER_BUTTON_BACK, K_SELECT },
+        { SDL_CONTROLLER_BUTTON_LEFTSTICK, K_STICK }, { SDL_CONTROLLER_BUTTON_RIGHTSTICK, K_STICK }, { SDL_CONTROLLER_BUTTON_GUIDE, K_GUIDE } };
+    uint32_t k = keyboard | scripted;
+    float lx = key_lx + script_lx, ly = key_ly + script_ly, ry = key_ry + script_ry;
+    for (int i = 0; i < 4; i++) {
+        if (!pads[i]) continue;
+        for (size_t j = 0; j < sizeof MAP / sizeof *MAP; j++) if (SDL_GameControllerGetButton(pads[i], MAP[j].b)) k |= MAP[j].k;
+        if (axis(i, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 0.3f) k |= K_L2;
+        if (axis(i, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 0.3f) k |= K_R2;
+        float x = axis(i, SDL_CONTROLLER_AXIS_LEFTX), y = axis(i, SDL_CONTROLLER_AXIS_LEFTY), r = axis(i, SDL_CONTROLLER_AXIS_RIGHTY);
+        if (fabsf(x) > fabsf(lx)) lx = x;
+        if (fabsf(y) > fabsf(ly)) ly = y;
+        if (r > ry) ry = r;
+    }
+    if (set.swap_ab) k = (k & ~(uint32_t)(K_A | K_B)) | (k & K_A ? K_B : 0) | (k & K_B ? K_A : 0);
+    in.hit |= k & ~in.held;
+    in.held = k;
+    in.menus &= k;
+    if (app.ui.menu_open || app.ui.picker) in.menus = k;
+    in.lx = lx;
+    in.ly = ly;
+    in.ry = ry;
+}
+
+/* what the game gets for its next frame. The buttons are those of a gamepad on the phone: the directions, A, B, START as they are,
+ * L1 L2 and the left arrow the left flipper, R1 R2 and A the right one, Y SELECT. On a table the sticks too: the left one
+ * nudges the way it is pushed, one nudge a push (held, it would tilt the table); the right one pulled down is the plunger,
+ * in the games that have one */
+static uint8_t game_buttons(void)
+{
+    uint32_t k = in.held & ~in.menus;
+    uint8_t b = 0;
+    if (k & (K_L1 | K_L2 | K_LEFT)) b |= GBC_LEFT;
+    if (k & (K_R1 | K_R2 | K_A)) b |= GBC_A;
+    if (k & (K_B | K_X)) b |= GBC_B;
+    if (k & K_UP) b |= GBC_UP;
+    if (k & K_DOWN) b |= GBC_DOWN;
+    if (k & K_RIGHT) b |= GBC_RIGHT;
+    if (k & K_START && !(k & K_SELECT)) b |= GBC_START;
+    if (k & K_Y) b |= GBC_SELECT;
+    bool pull = false;
+    if (app.ui.field) {
+        float far = fabsf(in.lx) > fabsf(in.ly) ? fabsf(in.lx) : fabsf(in.ly);
+        if (far < 0.35f) in.nudged = false;
+        if (far > 0.6f && !in.nudged) {
+            in.nudged = true;
+            in.dirs = fabsf(in.lx) >= fabsf(in.ly) ? (in.lx < 0 ? ND_DIR_LEFT : ND_DIR_RIGHT) : in.ly < 0 ? ND_DIR_UP : 0;
+            in.left = 8;
+        }
+        if (in.left > 0) { in.left--; b |= ui_tilt_buttons(&app.ui, in.dirs); }
+        int kind = pb_plunger(app.pb);
+        if (in.ry > 0.35f && kind != PB_PLUNGER_NONE) { in.pull++; pull = kind == PB_PLUNGER_SPRING; }
+        else if (in.pull) {
+            if (kind == PB_PLUNGER_TAP) in.tap = 6;             /* one strength, as the key goes down: as the stick is let go */
+            in.pull = 0;
+        }
+        if (in.tap > 0) { in.tap--; pull = true; }
+    } else {
+        in.pull = in.tap = in.left = 0;
+        in.nudged = true;
+        if (in.lx < -0.5f) b |= GBC_LEFT;
+        if (in.lx > 0.5f) b |= GBC_RIGHT;
+        if (in.ly < -0.5f) b |= GBC_UP;
+        if (in.ly > 0.5f) b |= GBC_DOWN;
+    }
+    pb_set_plunger(app.pb, pull);
+    static int told = -1;
+    if (trace && told != (b | pull << 8)) printf("%ld: the game gets %02X%s\n", tick, b, pull ? ", its plunger pulled" : "");
+    told = b | pull << 8;
+    return b;
+}
+
+/* ------------------------------------------------------------------ the menu, the list of games */
+
+static const char *const GAMES[APP_GAMES] = { "Pokemon Pinball", "Pokemon Pinball Generations", "Super Robot Pinball", "Little Mermaid II",
+    "Kirby's Pinball Land", "Revenge of the 'Gator", "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crue Ball", "Battle Pinball",
+    "Jaki Crush", "Pinball Dreams", "Pinball Fantasies" };
+
+enum { M_RESUME, M_VIEW, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_FPS, M_RESTART, M_QUIT, M_N };
+static int menu_at, list_at;
+static bool sure;                       /* START AGAIN: chosen once, asked once more */
+
+/* a direction held: again after a while, then quickly; -1, 0 or 1 */
+static int step(double t)
+{
+    static double next;
+    static int was;
+    int d = in.held & K_UP || in.ly < -0.6f ? -1 : in.held & K_DOWN || in.ly > 0.6f ? 1 : 0;
+    if (d == 0) { was = 0; return 0; }
+    if (d == was && t < next) return 0;
+    next = t + (d == was ? 0.11 : 0.38);
+    was = d;
+    return d;
+}
+
+static void act(int a) { app.ui.pending_action = a; app_update(&app, now_s()); }
+
+static void open_menu(bool on)
+{
+    ui_open_menu(&app.ui, on);
+    menu_at = 0;
+    sure = false;
+    if (on) app_suspend(&app);              /* a handheld is switched off from anywhere: the game is safe from here */
+}
+
+static void turn(int by)
+{
+    set.turn = (set.turn + by + 3) % 3;
+    screen_size();
+    port_save();
+}
+
+static void menu_row(int i, char *out, size_t n)
+{
+    static const char *const TURN[] = { "OFF", "TOP TO THE RIGHT", "TOP TO THE LEFT" };
+    static const char *const NAME[M_N] = { "RESUME", NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, "QUIT" };
+    switch (i) {
+    case M_VIEW: snprintf(out, n, "VIEW: %s", app.ui.full_width ? "CLOSE-UP" : "WHOLE TABLE"); break;
+    case M_TURN: snprintf(out, n, "TURN THE PICTURE: %s", TURN[set.turn]); break;
+    case M_SIDES: snprintf(out, n, "SIDES: %s", set.sides ? "FILLED" : "BLACK"); break;
+    case M_SWAP: snprintf(out, n, "SWAP A AND B: %s", set.swap_ab ? "ON" : "OFF"); break;
+    case M_FPS: snprintf(out, n, "SPEED COUNTER: %s", set.fps ? "ON" : "OFF"); break;
+    case M_RESTART: snprintf(out, n, "%s", sure ? "START AGAIN: PRESS A ONCE MORE" : "START AGAIN"); break;
+    default: snprintf(out, n, "%s", NAME[i]); break;
+    }
+}
+
+static void menu_keys(double t)
+{
+    int d = step(t);
+    if (d) { menu_at = (menu_at + d + M_N) % M_N; sure = false; }
+    if (in.hit & (K_B | K_SELECT | K_GUIDE)) { open_menu(false); return; }
+    int side = in.hit & K_LEFT ? -1 : in.hit & K_RIGHT ? 1 : 0;
+    bool ok = in.hit & (K_A | K_START);
+    if (!ok && !(side && (menu_at == M_VIEW || (menu_at >= M_TURN && menu_at <= M_FPS)))) return;
+    switch (menu_at) {
+    case M_RESUME: open_menu(false); break;
+    case M_VIEW: act(UI_ACT_TOGGLE_VIEW); break;
+    case M_SAVE: act(UI_ACT_QUICKSAVE); break;
+    case M_LOAD: act(UI_ACT_QUICKLOAD); break;
+    case M_GAME: act(UI_ACT_NEXT_GAME); break;
+    case M_TURN: turn(side ? side : 1); break;
+    case M_SIDES: set.sides = !set.sides; port_save(); break;
+    case M_SWAP: set.swap_ab = !set.swap_ab; in.held = ~0u; port_save(); break;
+    case M_FPS: set.fps = !set.fps; port_save(); break;
+    case M_RESTART: if (sure) act(UI_ACT_RESET); sure = !sure; break;
+    case M_QUIT: act(UI_ACT_QUIT); break;
+    }
+}
+
+/* a panel with its title and n rows, the row `at` lit; its first row's place */
+static void panel(const char *title, int n, int wide, int *x, int *y, int *gap)
+{
+    int rows = n * FONT_CELL_H + 22, room = ov_h - 8;
+    *gap = FONT_CELL_H + (room - rows) / (n + 1);
+    if (*gap > FONT_CELL_H + 5) *gap = FONT_CELL_H + 5;
+    int h = *gap * n + 24, w = wide + 28;
+    if (w > ov_w) w = ov_w;
+    int x0 = (ov_w - w) / 2, y0 = (ov_h - h) / 2;
+    if (y0 < 0) y0 = 0;
+    box(x0 - 1, y0 - 1, w + 2, h + 2, GOLD);
+    box(x0, y0, w, h, 0xFF141420u);
+    text((ov_w - text_w(title)) / 2, y0 + 6, title, GOLD);
+    *x = x0 + 16;
+    *y = y0 + 20;
+}
+
+static void draw_menu(void)
+{
+    int x, y, gap;
+    panel(app.game >= 0 && app.game < APP_GAMES ? GAMES[app.game] : "", M_N, 186, &x, &y, &gap);
+    for (int i = 0; i < M_N; i++) {
+        char s[64];
+        menu_row(i, s, sizeof s);
+        if (i == menu_at) text(x - 10, y + i * gap, ">", GOLD);
+        text(x, y + i * gap, s, i == menu_at ? INK : DIM);
+    }
+}
+
+static int games_here(int *list)
+{
+    int n = 0;
+    for (int g = 0; g < APP_GAMES; g++) if (app.installed[g]) list[n++] = g;
+    return n;
+}
+
+static void pick_keys(double t)
+{
+    int list[APP_GAMES], n = games_here(list), d = step(t);
+    if (in.hit & (K_GUIDE | K_SELECT) || (n == 0 && in.hit & (K_A | K_B | K_START))) { app.quit = true; return; }
+    if (n == 0) return;
+    if (list_at >= n) list_at = n - 1;
+    list_at = (list_at + d + n) % n;
+    if (in.hit & (K_A | K_START)) act(UI_ACT_PICK_GAME + list[list_at]);
+}
+
+static void draw_picker(void)
+{
+    int list[APP_GAMES], n = games_here(list), x, y, gap;
+    if (n == 0) {
+        static const char *const SAY[] = { "NO GAMES YET", "", "Copy your own ROMs into", "the folder", "ports/pinball-lounge/roms", "then start again.", "", "Any button: quit" };
+        panel("RETRO CONSOLE PINBALL LOUNGE", 8, 180, &x, &y, &gap);
+        for (int i = 0; i < 8; i++) text((ov_w - text_w(SAY[i])) / 2, y + i * gap, SAY[i], i == 0 || i == 4 ? INK : DIM);
+        return;
+    }
+    panel("RETRO CONSOLE PINBALL LOUNGE", n + 1, 180, &x, &y, &gap);
+    for (int i = 0; i < n; i++) {
+        if (i == list_at) text(x - 10, y + i * gap, ">", GOLD);
+        text(x, y + i * gap, GAMES[list[i]], i == list_at ? INK : DIM);
+    }
+    text(x, y + n * gap + 1, "A: play   SELECT: quit", DIM);
+}
+
+/* ------------------------------------------------------------------ what it takes, for the counter and for log.txt */
+
+static struct { double t0, sum, max; int refreshes, frames; long gaps0; double fps, mean, worst; } stat_;
+
+static void measure(double t, double work, int frames)
+{
+    static double told, sum10, max10;
+    static long n10, f10;
+    if (frames < 0) { stat_.t0 = 0; told = 0; return; }           /* a pause */
+    if (stat_.t0 <= 0) { memset(&stat_, 0, sizeof stat_); stat_.t0 = t; }
+    if (told <= 0) { told = t; sum10 = max10 = 0; n10 = f10 = 0; }
+    stat_.sum += work;
+    if (work > stat_.max) stat_.max = work;
+    stat_.refreshes++;
+    stat_.frames += frames;
+    double dt = t - stat_.t0;
+    if (dt < 1) return;
+    stat_.fps = stat_.frames / dt;
+    stat_.mean = stat_.sum / stat_.refreshes * 1000;
+    stat_.worst = stat_.max * 1000;
+    sum10 += stat_.sum;
+    if (stat_.max > max10) max10 = stat_.max;
+    n10 += stat_.refreshes;
+    f10 += stat_.frames;
+    stat_.t0 = t;
+    stat_.sum = stat_.max = 0;
+    stat_.refreshes = stat_.frames = 0;
+    if (t - told < 10) return;
+    printf("%-28s %-11s %5.2f pictures a second, %5.2f frames of the game; work %5.2f ms, at most %5.2f; %ld gaps in the sound\n",
+           GAMES[app.game], app.ui.full_width ? "close-up" : "whole", n10 / (t - told), f10 / (t - told), sum10 / n10 * 1000, max10 * 1000,
+           atomic_load(&gaps));
+    fflush(stdout);
+    told = t;
+    sum10 = max10 = 0;
+    n10 = f10 = 0;
+}
+
+static void draw_over(double t)
+{
+    static bool shown;
+    if (shown) memset(ov, 0, (size_t)ov_w * ov_h * 4);
+    ov_used = false;
+    if (app.ui.picker || !app.pb) draw_picker();
+    else if (app.ui.menu_open) draw_menu();
+    else {
+        if (in.pull && app.ui.field) {                              /* the plunger pulled: how far, in a second */
+            int h = ov_h / 3, y = ov_h - h - 10, x = ov_w - 14, d = in.pull > 60 ? 60 : in.pull;
+            if (pb_plunger(app.pb) == PB_PLUNGER_TAP) d = in.pull > 10 ? 60 : in.pull * 6;
+            box(x - 1, y - 1, 8, h + 2, PANEL);
+            box(x, y, 6, h * d / 60, d >= 60 ? 0xFFFF5A4Au : GOLD);
+            box(x - 2, y + h * d / 60, 10, 3, INK);
+        }
+        if (set.fps && stat_.fps > 0) {
+            char s[64];
+            snprintf(s, sizeof s, "%.0f  %.1f/%.0f ms", stat_.fps, stat_.mean, stat_.worst);
+            box(0, 0, text_w(s) + 5, FONT_CELL_H + 2, PANEL);
+            text(2, 2, s, stat_.fps > 58.5 ? 0xFF8CE08Cu : 0xFFFF8A6Au);
+        }
+    }
+    if (app.ui.toast[0] && t < app.ui.toast_until) {
+        char s[160];
+        snprintf(s, sizeof s, "%s", app.ui.toast);
+        int most = (ov_w - 12) / FONT_CELL_W;
+        while (utf8_len(s) > most && strrchr(s, ' ')) *strrchr(s, ' ') = 0;      /* a small screen: whole words */
+        int w = text_w(s) + 12, x = (ov_w - w) / 2, y = ov_h - 24;
+        box(x, y, w, 16, PANEL);
+        text(x + 6, y + 4, s, INK);
+    }
+    shown = ov_used;
+    if (!ov_used || !ov_tex) return;
+    SDL_UpdateTexture(ov_tex, NULL, ov, ov_w * 4);
+    SDL_Rect at = { 0, 0, ov_w * ov_k, ov_h * ov_k };
+    SDL_RenderCopy(ren, ov_tex, NULL, &at);
+}
+
+/* ------------------------------------------------------------------ tests on a PC: a script, one order a line, by the game's frames */
+
+/*   F down K     from the frame F of the program on: the button K held (K_*: up down left right a b x y l1 r1 l2 r2 start select stick)
+ *   F up K       let go
+ *   F lx V, F ly V, F ry V    a stick
+ *   F shot FILE  the screen as it is, a PPM
+ *   F game N     the game N (APP_GAME_*); F state FILE   a snapshot of it (pb_snapshot_load); F act N   a menu's action (UI_ACT_*)
+ *   F turn N
+ *   F quit */
+static FILE *script;
+static char shot[300];
+
+static void script_run(void)
+{
+    static long at = -1;
+    static char cmd[16], arg[280];
+    static const char *const NAME[] = { "up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2", "start", "select", "stick" };
+    while (script) {
+        if (at < 0) {
+            char line[320];
+            if (!fgets(line, sizeof line, script)) { fclose(script); script = NULL; return; }
+            arg[0] = 0;
+            if (sscanf(line, "%ld %15s %279s", &at, cmd, arg) < 2) { at = -1; continue; }
+        }
+        if (tick < at) return;
+        at = -1;
+        for (int i = 0; i < 15; i++) if (!strcmp(arg, NAME[i])) {
+            if (!strcmp(cmd, "down")) scripted |= 1u << i;
+            if (!strcmp(cmd, "up")) scripted &= ~(1u << i);
+        }
+        if (!strcmp(cmd, "lx")) script_lx = (float)atof(arg);
+        if (!strcmp(cmd, "ly")) script_ly = (float)atof(arg);
+        if (!strcmp(cmd, "ry")) script_ry = (float)atof(arg);
+        if (!strcmp(cmd, "shot")) snprintf(shot, sizeof shot, "%s", arg);
+        if (!strcmp(cmd, "game")) act(UI_ACT_PICK_GAME + atoi(arg));
+        if (!strcmp(cmd, "act")) act(atoi(arg));
+        if (!strcmp(cmd, "turn")) turn(atoi(arg));
+        if (!strcmp(cmd, "state") && app.pb) {
+            size_t n = pb_snapshot_size(app.pb);
+            FILE *f = fopen(arg, "rb");
+            uint8_t *d = malloc(n);
+            if (f && d && fread(d, 1, n, f) == n) printf("%s: %s\n", arg, pb_snapshot_load(app.pb, d, n) == 0 ? "loaded" : "not for this game");
+            free(d);
+            if (f) fclose(f);
+        }
+        if (!strcmp(cmd, "trace")) trace = atoi(arg) != 0;
+        if (!strcmp(cmd, "quit")) stop = 1;
+    }
+}
+
+static void take_shot(void)
+{
+    if (!shot[0]) return;
+    uint8_t *d = malloc((size_t)out_w * out_h * 3);
+    if (d && SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_RGB24, d, out_w * 3) == 0) {
+        FILE *f = fopen(shot, "wb");
+        if (f) { fprintf(f, "P6 %d %d 255\n", out_w, out_h); fwrite(d, 3, (size_t)out_w * out_h, f); fclose(f); }
+    }
+    free(d);
+    shot[0] = 0;
+}
+
+/* ------------------------------------------------------------------ */
+
+static void key(SDL_Keycode c, bool down)
+{
+    static const struct { SDL_Keycode c; uint32_t k; } MAP[] = { { SDLK_UP, K_UP }, { SDLK_DOWN, K_DOWN }, { SDLK_LEFT, K_LEFT }, { SDLK_RIGHT, K_RIGHT },
+        { SDLK_x, K_A }, { SDLK_c, K_B }, { SDLK_s, K_X }, { SDLK_d, K_Y }, { SDLK_z, K_L1 }, { SDLK_m, K_R1 }, { SDLK_LSHIFT, K_L2 },
+        { SDLK_RSHIFT, K_R2 }, { SDLK_RETURN, K_START }, { SDLK_ESCAPE, K_SELECT }, { SDLK_TAB, K_STICK } };
+    for (size_t i = 0; i < sizeof MAP / sizeof *MAP; i++) if (MAP[i].c == c) keyboard = down ? keyboard | MAP[i].k : keyboard & ~MAP[i].k;
+    float v = down ? 1.0f : 0.0f;
+    if (c == SDLK_j) key_lx = -v;
+    if (c == SDLK_l) key_lx = v;
+    if (c == SDLK_i) key_ly = -v;
+    if (c == SDLK_SPACE) key_ry = v;
+}
+
+static void events(void)
+{
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        switch (e.type) {
+        case SDL_QUIT: stop = 1; break;
+        case SDL_WINDOWEVENT: if (e.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) screen_size(); break;
+        case SDL_KEYDOWN: if (!e.key.repeat) key(e.key.keysym.sym, true); break;
+        case SDL_KEYUP: key(e.key.keysym.sym, false); break;
+        case SDL_CONTROLLERDEVICEADDED:
+            for (int i = 0; i < 4; i++) if (!pads[i]) {
+                pads[i] = SDL_GameControllerOpen(e.cdevice.which);
+                if (pads[i]) printf("buttons: %s\n", SDL_GameControllerName(pads[i]));
+                break;
+            }
+            break;
+        case SDL_CONTROLLERDEVICEREMOVED:
+            for (int i = 0; i < 4; i++) if (pads[i] && !SDL_GameControllerGetAttached(pads[i])) { SDL_GameControllerClose(pads[i]); pads[i] = NULL; }
+            break;
+        case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET:
+            drop(&tex); drop(&big); drop(&glow);
+            lost = true;
+            screen_size();
+            break;
+        default: break;
+        }
+    }
+}
+
+static bool video_open(int w, int h)
+{
+    SDL_DisplayMode m;
+    Uint32 flags = 0;
+    if (!w) {
+        flags = SDL_WINDOW_FULLSCREEN_DESKTOP;
+        w = 640;
+        h = 480;
+        if (SDL_GetCurrentDisplayMode(0, &m) == 0 && m.w > 0) { w = m.w; h = m.h; printf("screen: %d x %d, %d Hz\n", m.w, m.h, m.refresh_rate); }
+    }
+    win = SDL_CreateWindow("Retro Console Pinball Lounge", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, flags);
+    if (!win) { fprintf(stderr, "no window: %s\n", SDL_GetError()); return false; }
+    ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE);
+    if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_PRESENTVSYNC | SDL_RENDERER_TARGETTEXTURE);
+    if (!ren) ren = SDL_CreateRenderer(win, -1, 0);
+    if (!ren) { fprintf(stderr, "no renderer: %s\n", SDL_GetError()); return false; }
+    SDL_RendererInfo i;
+    if (SDL_GetRendererInfo(ren, &i) == 0) printf("drawn by: %s (%s)%s\n", i.name, SDL_GetCurrentVideoDriver(), i.flags & SDL_RENDERER_PRESENTVSYNC ? ", with the screen" : "");
+    SDL_ShowCursor(0);
+    screen_size();
+    printf("picture: %d x %d\n", out_w, out_h);
+    return true;
+}
+
+/* before each frame of the game: its view. A game started since the last one (the picker, START AGAIN): what this version wants of it */
+static void game_ready(void)
+{
+    static const Pinball *was;
+    if (app.pb != was) {
+        was = app.pb;
+        pb_set_narrow(app.pb, false);           /* Pokemon's launch lane in its picture: there is room */
+        app.ui.wcam = -1;
+        measure(0, 0, -1);
+        memset(&in.nudged, 0, sizeof in - offsetof(__typeof__(in), nudged));
+        in.nudged = true;
+    }
+    /* the picture of FULL WIDTH in both views: Pokemon's can be followed, Devil Crash's has its panel in a row over the table (beside it,
+     * the whole table was off the middle) */
+    pb_set_full_width(app.pb, true);
+    int w, h, stride;
+    pb_frame(app.pb, &w, &h, &stride);
+    app.ui.view_rows = w > 0 ? scr_h / close_zoom(w) : 0;
+}
+
+int main(int argc, char **argv)
+{
+    const char *data = "data", *dirs[24];
+    bool all[24];
+    int nd = 0, w = 0, h = 0;
+    for (int i = 1; i + 1 < argc; i += 2) {
+        if (!strcmp(argv[i], "-data")) data = argv[i + 1];
+        else if ((!strcmp(argv[i], "-roms") || !strcmp(argv[i], "-look")) && nd < 24) { all[nd] = argv[i][1] == 'r'; dirs[nd++] = argv[i + 1]; }
+        else if (!strcmp(argv[i], "-size")) sscanf(argv[i + 1], "%dx%d", &w, &h);
+        else if (!strcmp(argv[i], "-script")) script = fopen(argv[i + 1], "r");
+    }
+    mkdir(data, 0755);
+    printf("Retro Console Pinball Lounge " VERSION ", handheld\n");
+    if (!sdl_load()) return 1;
+    SDL_version v;
+    SDL_GetVersion(&v);
+    SDL_SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0");       /* PortMaster's own table of buttons says what is where */
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 1; }
+    printf("SDL %d.%d.%d\n", v.major, v.minor, v.patch);
+    signal(SIGTERM, on_signal);
+    signal(SIGINT, on_signal);
+    signal(SIGHUP, on_signal);
+
+    app_init(&app, data, AUDIO_RATE);
+    /* the phone's picture is not made: only the part of the game's to show (screen.c: view_px) */
+    free(app.scr.canvas);
+    free(app.scr.bg);
+    app.scr.canvas = app.scr.bg = NULL;
+    app.ui.hide_controls = true;
+    app.ui.flippad = false;
+    app.ui.sound = true;                        /* the device has its own buttons for it */
+    app.ui.vibration = true;
+    if (!(app.wide_set >> APP_GAME_GATOR & 1)) {    /* a tall one: CLOSE-UP at first */
+        app.wide |= 1u << APP_GAME_GATOR;
+        if (app.pb && app.game == APP_GAME_GATOR) { app.ui.full_width = true; pb_set_full_width(app.pb, true); }
+    }
+    port_load();
+    if (!video_open(w, h)) return 1;
+    for (int i = 0; i < SDL_NumJoysticks(); i++)
+        if (!SDL_IsGameController(i)) printf("buttons: %s is not in the table of buttons\n", SDL_JoystickNameForIndex(i) ? SDL_JoystickNameForIndex(i) : "?");
+    app_batch_begin(&app, true);
+    for (int i = 0; i < nd; i++) scan(dirs[i], all[i]);
+    app_batch_end(&app);
+
+    sem_init(&io_sem, 0, 0);
+    pthread_t io;
+    app.io_wake = io_wake;
+    app.io_async = pthread_create(&io, NULL, io_main, NULL) == 0;
+    bool io_on = app.io_async;
+    audio_open();
+    pacer_reset(&pacer);
+    bool was = false, buzz = false;
+    double vsync = now_s();
+    for (int g = 0, n = 0; g < APP_GAMES; g++) if (app.installed[g]) { if (g == app.game) list_at = n; n++; }
+
+    while (!stop && !app.quit) {
+        double t = now_s();
+        script_run();
+        events();
+        pads_read();
+        if (app.ui.picker || !app.pb) pick_keys(t);
+        else if (app.ui.menu_open) menu_keys(t);
+        else {
+            /* SELECT alone: the menu, as it is let go; with START: quit, as in every port; a stick pressed: the other view */
+            static bool sel;
+            if (in.hit & K_SELECT) in.select_used = false;
+            if (in.held & K_SELECT && in.held & K_START) { app.quit = true; break; }
+            if (in.held & K_SELECT && in.hit & ~(uint32_t)K_SELECT) in.select_used = true;
+            if ((sel && !(in.held & K_SELECT) && !in.select_used) || in.hit & K_GUIDE) open_menu(true);
+            sel = in.held & K_SELECT;
+            if (in.hit & K_STICK) { act(UI_ACT_TOGGLE_VIEW); if (app.ui.view_ok) ui_toast(&app.ui, app.ui.full_width ? "Close-up" : "Whole table", 1.5); }
+        }
+        in.hit = 0;
+        bool run = app_running(&app) && !app.ui.picker;
+        atomic_store(&playing, run);
+        int n = 0;
+        if (run) {
+            if (!was) { pacer_restart(&pacer); if (card) sound_restart(&sound, t); }
+            n = pacer_frames(&pacer, vsync, 2);
+            bool extra = false;
+            for (int i = 0; i < n; i++) {
+                if (audio_pace(t, n - i) == SOUND_EXTRA && !extra) { extra = true; n++; }
+                game_ready();
+                app_set_pad(&app, game_buttons());
+                app_run_frame(&app);
+            }
+        }
+        app_update(&app, t);
+        app_take_haptic(&app);
+        if (dyn_rumble && (app.rumble && run) != buzz) {
+            buzz = app.rumble && run;
+            for (int i = 0; i < 4; i++) if (pads[i]) dyn_rumble(pads[i], buzz ? 0x9000 : 0, buzz ? 0x9000 : 0, buzz ? 500 : 0);
+        }
+        if (set.turn && page) SDL_SetRenderTarget(ren, page);
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+        SDL_RenderClear(ren);
+        if (!app.ui.picker) draw_game();
+        draw_over(t);
+        if (set.turn && page) {
+            SDL_SetRenderTarget(ren, NULL);
+            SDL_RenderClear(ren);
+            SDL_Rect at = { (out_w - scr_w) / 2, (out_h - scr_h) / 2, scr_w, scr_h };
+            SDL_RenderCopyEx(ren, page, NULL, &at, set.turn == 1 ? 90 : -90, NULL, SDL_FLIP_NONE);
+        }
+        take_shot();
+        measure(t, now_s() - t, run ? n : -1);
+        SDL_RenderPresent(ren);
+        vsync = now_s();
+        if (vsync - t < 0.004) {                                    /* no refresh to wait for: 60 a second by the clock */
+            double left = 1.0 / 60 - (vsync - t);
+            struct timespec ts = { 0, (long)(left * 1e9) };
+            nanosleep(&ts, NULL);
+            vsync = now_s();
+        }
+        was = run;
+        tick++;
+    }
+
+    atomic_store(&playing, false);
+    if (card) SDL_CloseAudioDevice(card);
+    if (io_on) { app_io_wait(&app); atomic_store(&io_quit, true); sem_post(&io_sem); pthread_join(io, NULL); app.io_async = false; }
+    app_suspend(&app);
+    port_save();
+    printf("saved, bye\n");
+    app_free(&app);
+    SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+    return 0;
+}

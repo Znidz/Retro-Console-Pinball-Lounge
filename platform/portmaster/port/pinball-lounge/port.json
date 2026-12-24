@@ -1,0 +1,24 @@
+{
+  "version": 4,
+  "name": "pinball-lounge.zip",
+  "items": ["Retro Console Pinball Lounge.sh", "pinball-lounge"],
+  "items_opt": [],
+  "attr": {
+    "title": "Retro Console Pinball Lounge",
+    "porter": ["Znidz"],
+    "desc": "Console pinball games from your own ROMs, the whole table on the screen at once or a close-up that follows the ball. Game Boy, Mega Drive and Super Nintendo tables.",
+    "desc_md": null,
+    "inst": "Copy your own ROMs into ports/pinball-lounge/roms. Those already in the folders of the consoles are found by their names.",
+    "inst_md": null,
+    "genres": ["arcade"],
+    "image": null,
+    "rtr": false,
+    "exp": true,
+    "runtime": [],
+    "store": [],
+    "availability": "free",
+    "reqs": [],
+    "arch": ["aarch64"],
+    "min_glibc": "2.27"
+  }
+}

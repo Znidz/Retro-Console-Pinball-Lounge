@@ -15,6 +15,8 @@ typedef struct MdWall MdWall;
 bool mdw_frame(MdWall **w, const MdTall *t);
 /* that background: *w columns, repeated every *h lines, its first line the picture's first (NULL: none) */
 const uint32_t *mdw_picture(const MdWall *w, int *pw, int *ph);
+/* 4.0: around the picture, 256 wide, of a bonus stage of Devil Crash: out, w x h, the stage at gx, gy (left as it is); false: the others have no sides */
+bool mdw_beside(const MdWall *w, uint32_t *out, int ow, int oh, int gx, int gy);
 void mdw_free(MdWall **w);
 
 #endif

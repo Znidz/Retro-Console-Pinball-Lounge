@@ -31,6 +31,7 @@
 #include <stdint.h>
 #include "../../src/game/pinball.h"
 
+#define ND_HOLE   0x01000000u
 #define ND_W      160                  /* width of the game: the canvas is as wide as it */
 /* SIDES: beside a picture narrower than the screen (3.0): black, its walls continued (the tables whose walls tile: Kirby,
  * Gator), a frame made in its colours (the others), a blurred copy of it */
@@ -91,6 +92,8 @@ typedef struct {
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
     int sides;                         /* beside a picture narrower than the screen (3.0): ND_SIDES_*, as this game has it */
+    bool holes;                        /* 4.0: a front-end that makes BLUR itself (handhelds: by the graphics chip): what it would be on, and what
+                                        * nothing continues, is ND_HOLE */
     NdRect btn[ND_NBTN];               /* controls (their own pixels: cs), from the top left of the screen; the pad: the box
                                         * of its cross */
 } NdLayout;

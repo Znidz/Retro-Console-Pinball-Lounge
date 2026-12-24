@@ -146,6 +146,8 @@ static void compose_game(NdScreen *s, Pinball *pb, Ui *ui)
     int scene = scene_of(pb, ui, h);
     s->src_w = w;
     s->src_h = h;
+    s->src_px = px;
+    s->src_stride = stride;
     px = full_width_view(pb, ui, px, &w, &h, &stride);
     s->view_w = w;
     s->view_h = h;

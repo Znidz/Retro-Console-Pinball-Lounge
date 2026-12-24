@@ -74,7 +74,7 @@ If something looks wrong, open an issue with the game's name and what was happen
 
 - The nine games above, made as good as they can be. Dragon's Revenge, Crüe Ball, Jaki Crush, Pinball Dreams and Pinball Fantasies were in version 3.7 and are put aside for now: their code is kept ([what is wrong with them](docs/GAMES.md#put-aside)).
 - Later, perhaps: Sonic Spinball (Mega Drive)
-- A PortMaster build for 640 × 480 handhelds such as the R36S ([notes](platform/portmaster/NOTES.md))
+- A PortMaster build for 640 × 480 handhelds such as the R36S: written, and being tried on a device ([notes](platform/portmaster/NOTES.md))
 
 The Game Boy Advance Pokémon pinball games are left out on purpose: another project covers them.
 

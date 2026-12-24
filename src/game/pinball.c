@@ -1511,6 +1511,11 @@ bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->sr
 
 const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ? mdw_picture(pb->wall, w, h) : bd_picture(pb->back, w, h); }
 
+bool pb_backdrop_beside(Pinball *pb, uint32_t *out, int w, int h, int gx, int gy)
+{
+    return pb->md ? mdw_beside(pb->wall, out, w, h, gx, gy) : pb->sn ? false : bd_beside(pb->back, &pb->g, out, w, h, gx, gy);
+}
+
 /* the picture behind a title, after a frame of a Game Boy game */
 static void back_now(Pinball *pb)
 {

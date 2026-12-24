@@ -1,9 +1,9 @@
 /*
  * backdrop.c - see backdrop.h
  */
+#include <stdlib.h>
 #include "backdrop.h"
 #include <math.h>
-#include <stdlib.h>
 #include <string.h>
 
 /* a bubble of the Little Mermaid's menus gone out of the console's screen, or on its way to it */
@@ -13,8 +13,16 @@ typedef struct {
 } Bubble;
 #define BUBBLES 40
 
+/* 4.0: what it is, for its sides (bd_beside) */
+enum { NONE, TITLE, FLOOR, NIGHT, TILES, SEA, FLAT };
+
 struct Backdrop {
     bool on;
+    int kind;
+    bool wide;                      /* bd_beside is asked for: what it alone needs is made too */
+    int scy;                        /* TITLE: the line of its map at the top of the picture (the game has the next screen's sooner) */
+    uint32_t two[2], air;           /* FLOOR, NIGHT: the floor's two colours, that of the air */
+    uint32_t meadow[144][BD_W], sky[256][BD_W];     /* TITLE: the meadow without what stands on it; the sky over the console's, its last line the nearest */
     Bubble bub[BUBBLES];
     int nbub, wait, still;
     uint32_t dice, sea;
@@ -131,6 +139,10 @@ static bool floor_on(Backdrop *b, const GBC *g)
             int i = y - low - FLOOR_FROM;
             for (int x = 0; x < BD_W; x++) b->pic[y][x] = two[b->check[i < rows ? i : rows - 1][x]];
         }
+        b->kind = low ? NIGHT : FLOOR;
+        b->two[0] = two[0];
+        b->two[1] = two[1];
+        b->air = g->fb[low ? 0 : 40][0];
         if (!low) {                                         /* the ceiling */
             for (int y = 1; y <= BD_H / 2; y++) memcpy(b->pic[BD_H - y], b->pic[143 + y < BD_H / 2 ? 143 + y : BD_H / 2 - 1], sizeof b->pic[0]);
             return true;
@@ -156,6 +168,7 @@ static bool board_on(Backdrop *b, const GBC *g)
     int attr, other, t = cell(g, 0, 16, &attr);
     if (t != cell(g, 19, 16, &other) || !pattern(g, t, attr, true)) return false;
     tiled(b, g, t, attr, attr);
+    b->kind = TILES;
     int same = 0;                                           /* the console shows it there */
     for (int x = 0; x < 8; x++) for (int y = 0; y < 8; y++) same += g->fb[128 + y][x] == b->pic[144 + y][x];
     return same > 56;
@@ -228,6 +241,11 @@ static bool kirby_now(Backdrop **pb, const GBC *g)
     }
     if (!made(pb)) return false;
     Backdrop *b = *pb;
+    b->kind = TITLE;
+    for (int y = 0; y < 144 && b->wide; y++) {
+        for (int x = 0; x < BD_W; x += 8) tile_line(b, g, t[(14 + y / 8) * 32 + x / 8], dmg ? 0 : a[(14 + y / 8) * 32 + x / 8], y & 7, x, y, false);
+        memcpy(b->meadow[y], b->pic[y], sizeof b->pic[y]);
+    }
     for (int y = -BD_H / 2; y < BD_H / 2; y++) {
         int row = scy + y;                                  /* of the picture of 256 lines */
         if (y < 0) row = 14 * 8 + (y & 7);                  /* the sky: a row of the picture with nothing on it */
@@ -242,6 +260,8 @@ static bool kirby_now(Backdrop **pb, const GBC *g)
     for (int i = 0; i < (int)(sizeof SKY / sizeof *SKY); i++)
         for (int y = 0; y < 16; y++)
             for (int c = 0; c < 3; c++) tile_line(b, g, CLOUD[y >> 3][c], dmg ? 0 : a[18 * 32 + 4 + c], y & 7, SKY[i].x + c * 8, SKY[i].y + y, false);
+    b->scy = scy;
+    if (b->wide) memcpy(b->sky, b->pic[BD_H - 256], sizeof b->sky);
     if (scy == 112) king_flies(b, g);
     if (scy < 112) {                                        /* the name, above the console's view */
         int in = (112 - scy) * 256 / 28;                    /* how much of it has come (of 256) */
@@ -286,6 +306,7 @@ bool bd_gator(Backdrop **pb, const GBC *g)
     for (int r = eater ? 16 : 1; r < (eater ? 17 : 6) && same; r++) same = cell(g, 0, r, &a[1]) == t && cell(g, 19, r, &a[1]) == t;
     if (!same || !made(pb)) { bd_none(*pb); return false; }
     Backdrop *b = *pb;
+    b->kind = TILES;
     if (!eater) { cell(g, 0, 1, &a[1]); cell(g, 0, 2, &a[0]); }
     int from = 0, to = 0;                                   /* the shaft at the top of the console's screen */
     uint32_t in = g->fb[0][80], edge = g->fb[14][64];
@@ -337,6 +358,7 @@ static bool plain(const GBC *g, int y)
 
 static void flat(Backdrop *b, uint32_t above, uint32_t below)
 {
+    b->kind = FLAT;
     for (int y = 0; y < BD_H; y++) for (int x = 0; x < BD_W; x++) b->pic[y][x] = y < BD_H / 2 ? below : above;
 }
 
@@ -352,6 +374,7 @@ static bool grid(Backdrop **pb, const GBC *g)
     int up = top[best], down = up;
     for (int r = 0; r < 18; r++) for (int c = 0; c < 20; c++) if (cell(g, c, r, &a) == best) down = a;
     (*pb)->grid = best;
+    (*pb)->kind = TILES;
     tiled(*pb, g, best, up, down);
     return true;
 }
@@ -435,6 +458,7 @@ bool bd_mermaid(Backdrop **pb, const GBC *g)
     b->on = true;
     b->sea = sea;
     flat(b, sea, sea);
+    b->kind = SEA;
     for (int i = 0; i < 40; i++) {                          /* the game's own, the parts of them out of its screen */
         const uint8_t *o = p->oam + i * 4, *q = was + i * 4;
         if (o[0] && o[0] < 176 && !o[3]) bubble(b, g, p->vram[0] + (o[2] & 0xFE) * 16, o[1] - 8, o[0] - 16);
@@ -475,6 +499,55 @@ const uint32_t *bd_picture(const Backdrop *b, int *w, int *h)
     *w = BD_W;
     *h = BD_H;
     return b->pic[0];
+}
+
+/* the edge of the console's picture is one colour, or one over another: it goes on outwards */
+static bool still_edge(const GBC *g, int x)
+{
+    int turns = 0;
+    for (int y = 1; y < 144; y++) turns += g->fb[y][x] != g->fb[y - 1][x];
+    return turns <= 2;
+}
+
+bool bd_beside(Backdrop *b, const GBC *g, uint32_t *out, int w, int h, int gx, int gy)
+{
+    if (!b) return false;
+    b->wide = true;                                         /* (TITLE: its parts are there from the next picture on) */
+    if (!b->on || b->kind == NONE) return false;
+    if (b->kind == TITLE && !b->meadow[0][0] && !b->meadow[143][0]) return false;
+    if (b->kind == FLAT && (!still_edge(g, 0) || !still_edge(g, BD_W - 1))) return false;
+    for (int Y = 0; Y < h; Y++) {
+        int y = Y - gy;
+        uint32_t *o = out + (size_t)Y * w;
+        const uint32_t *own = b->pic[((y % BD_H) + BD_H) % BD_H], *from = own;
+        bool beside = y >= 0 && y < 144;
+        switch (b->kind) {
+        case TITLE: {                                       /* by the lines of its map: the sky, to 143 (the makers' names stand there), the meadow */
+            int m = b->scy + y;
+            from = m < -256 ? b->sky[0] : m < 0 ? b->sky[256 + m] : m < 136 ? b->sky[120 + m] : m < 144 ? b->sky[255] :
+                   m < 256 ? b->meadow[m - 112] : b->meadow[136 + (m & 7)];
+            break;
+        }
+        case TILES: from = b->pic[144 + (y & 127)]; break;  /* (16 lines, 16 columns at most before it repeats) */
+        case NIGHT: if (beside) from = b->pic[BD_H - 160 + y]; break;
+        case SEA: if (beside) from = b->pic[BD_H / 2 - 1]; break;
+        default: break;
+        }
+        for (int X = 0; X < w; X++) {
+            int x = X - gx;
+            if (x >= 0 && x < BD_W) {
+                if (beside) { X = gx + BD_W - 1; continue; }
+                o[X] = own[x];
+            } else if (b->kind == FLOOR || (b->kind == NIGHT && y >= 120)) {
+                int line = b->kind == NIGHT ? y - 8 : y > 71 ? y : 143 - y;         /* the ceiling is the floor upside down */
+                if (line < 112) { o[X] = b->air; continue; }
+                float d = (float)(line - 95), u = ((float)x - 79.5f) / d, z = 126.0f / d;
+                o[X] = b->two[((int)floorf(u * 2.06f) + (int)floorf(sqrtf(z * z + u * u * 0.64f) + 0.6f)) & 1];
+            } else if (b->kind == FLAT && beside) o[X] = g->fb[y][x < 0 ? 0 : BD_W - 1];
+            else o[X] = from[((x % BD_W) + BD_W) % BD_W];
+        }
+    }
+    return true;
 }
 
 void bd_free(Backdrop **b) { free(*b); *b = NULL; }

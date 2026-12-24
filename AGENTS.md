@@ -56,6 +56,7 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 | `platform/mobile/screen.c` | the picture of the whole screen; FULL WIDTH scrolling |
 | `platform/mobile/design.c` | layout and drawing of the game, its surroundings and the controls |
 | `platform/mobile/ui.c` | touches, menu, game picker; makes the display list |
+| `platform/portmaster/` | the version for handhelds with buttons (SDL2): `main_sdl.c`, `build.sh`, [NOTES.md](platform/portmaster/NOTES.md) |
 | `platform/android/`, `ios/`, `linux/`, `macos/`, `windows/` | each system's own part |
 | `tools/uisim.c` | the simulated phone; `tools/mdprobe.c`: looking inside a Mega Drive game |
 
@@ -89,4 +90,5 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.
 - **A call for each pixel of a whole table is most of the frame** (3.10: Psycho Pinball, 260,000 pixels, six layers, and each echo's own): read patterns 8 pixels at once, mix layers 16 at once, copy rows. Check with a sum of every picture of a long game, before and after: it must be the same.
 - **Work saved for a moment is a hitch at that moment.** An echo 12 to 24 frames behind caught up in the one frame where the ball changed floor: a few frames at a time is not seen (Kirby).
+- **A choice made in the part of a table shown changes as that part moves** (4.0: the bricks beside a close-up): make it for the whole table, then cut it.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./Retro Console Pinball Lounge.sh</path>
+    <name>Retro Console Pinball Lounge</name>
+    <desc>Console pinball games from your own ROMs: the whole table on the screen at once, or a close-up that follows the ball.</desc>
+    <genre>Pinball</genre>
+  </game>
+</gameList>

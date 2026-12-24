@@ -147,6 +147,9 @@ bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right
 /* 3.8: a title or a menu whose background goes on beyond the picture: *w columns by *h lines, repeated both ways from the
  * picture's corner, moving with it (NULL: none) */
 const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h);
+/* 4.0: the same for a screen wider than the picture: all around it in out (w x h, no margin; the picture's corner at gx, gy, its own place not
+ * touched), its sides too: tiles that go on, a floor in perspective as wide as the screen. False: nothing done, this one has no sides */
+bool pb_backdrop_beside(Pinball *pb, uint32_t *out, int w, int h, int gx, int gy);
 /* the row of the picture (pb_frame) the ball is at, -1 when the picture has no ball to follow */
 int  pb_focus_y(Pinball *pb);
 

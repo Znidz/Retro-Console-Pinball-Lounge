@@ -27,6 +27,8 @@ typedef struct {
     int src_w, src_h, view_w, view_h;  /* FULL WIDTH: the game's picture and the part of it shown (screen.c) */
     const uint32_t *view_px;            /* the part shown (FULL WIDTH: the view; else the picture), stride view_w */
     int view_stride;
+    const uint32_t *src_px;             /* 4.0: the whole picture that view is cut from, src_w x src_h */
+    int src_stride;
     NdLayout bg_layout;             /* the layout it was made for */
     bool disp_in_game, disp_field;  /* the controls of that picture (ui_nd_state) */
     int disp_table;

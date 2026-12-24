@@ -29,6 +29,7 @@
 
 struct MdWall {
     bool on;
+    int kind;                       /* what it is (below) */
     int h;                          /* the lines before it repeats */
     uint32_t pic[4 * H][W];
     uint8_t a[H][W], b[H][W];       /* the planes' colour numbers on the screen (0-63; the low 4 bits 0: nothing) */
@@ -236,7 +237,7 @@ static void stage_floor(MdWall *w, const uint32_t *col)
     w->h = 4 * H;
     for (int y = H; y < 4 * H; y++) {
         int d = y < 2 * H + H / 2 ? y - H : 4 * H - 1 - y;      /* lines away from the stage, below or above it */
-        int v = d % (2 * PH), k = 120 - d / 3;                  /* its light, of 256 */
+        int v = (y < 2 * H + H / 2 ? d : d + H) % (2 * PH), k = 120 - d / 3;                  /* its light, of 256 */
         if (v >= PH) v = 2 * PH - 1 - v;
         if (k < 56) k = 56;
         for (int x = 0; x < W; x++) {
@@ -257,6 +258,7 @@ bool mdw_frame(MdWall **pw, const MdTall *t)
     MdWall *w = *pw;
     int kind = mdt_id(t->p) == MDT_PSYCHO ? which(w) : bricks(w) ? BRICKS : t->stage ? STAGE : pillars(w) ? PILLARS : NOTHING;
     w->on = kind != NOTHING;
+    w->kind = kind;
     if (!w->on) return false;
     uint32_t col[64], none = md_cram_rgb(md_vdp_reg(7) & 63);
     for (int i = 0; i < 64; i++) col[i] = i & 15 ? md_cram_rgb(i) : none;
@@ -298,6 +300,22 @@ const uint32_t *mdw_picture(const MdWall *w, int *pw, int *ph)
     *pw = W;
     *ph = w->h;
     return w->pic[0];
+}
+
+/* (the pattern is its own mirror every 96 columns; beside the stage, its lines from the bottom's up: they meet those above it) */
+bool mdw_beside(const MdWall *w, uint32_t *out, int ow, int oh, int gx, int gy)
+{
+    if (!w || !w->on || w->kind != STAGE) return false;
+    for (int Y = 0; Y < oh; Y++) {
+        int y = Y - gy;
+        const uint32_t *from = y >= 0 && y < H ? w->pic[H + (H - 1 - y) % 80] : w->pic[((y % w->h) + w->h) % w->h];
+        for (int X = 0; X < ow; X++) {
+            int x = X - gx;
+            if (x >= 0 && x < 256 && y >= 0 && y < H) { X = gx + 255; continue; }
+            out[(size_t)Y * ow + X] = from[((x % 192) + 192) % 192];
+        }
+    }
+    return true;
 }
 
 void mdw_free(MdWall **w) { free(*w); *w = NULL; }

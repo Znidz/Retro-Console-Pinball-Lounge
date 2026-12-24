@@ -18,6 +18,9 @@ bool bd_srp(Backdrop **b, const GBC *g);
 bool bd_mermaid(Backdrop **b, const GBC *g);
 void bd_none(Backdrop *b);          /* this screen has none */
 const uint32_t *bd_picture(const Backdrop *b, int *w, int *h);
+/* 4.0: the same around a picture narrower than the screen: out, w x h, the console's picture at gx, gy (its place is left as it is); false: this
+ * one does not go on to the sides */
+bool bd_beside(Backdrop *b, const GBC *g, uint32_t *out, int w, int h, int gx, int gy);
 void bd_free(Backdrop **b);
 
 #endif

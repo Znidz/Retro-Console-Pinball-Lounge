@@ -17,7 +17,7 @@ Read this page first, then the one you need:
 
 1. **No ROM, patch, save or picture of a game in the repository**, its history, its issues or its releases. Mega Drive ROMs are often named `.md`: look at `git status` before each commit.
 2. **No signing key or password** in the repository or in a log. The Android key is in the repository's secrets.
-3. **The ROM is never modified and the game's rules never change.** Physics, scoring and timing are the original's: only what is shown changes. Hooks and copies of the machine's state are fine; writing to the game's memory is only for a run that is thrown away afterwards (a *sweep*).
+3. **The ROM is never modified and the game's rules never change.** Physics, scoring and timing are the original's: only what is shown changes (and the console's loading in the middle of play, which takes no time). Hooks and copies of the machine's state are fine; writing to the game's memory is only for a run that is thrown away afterwards (a *sweep*).
 4. **Every game goes through the same `pb_*` calls** (`src/game/pinball.h`). Front-ends know nothing of a game.
 5. **Look at the result.** Most bugs here are wrong pictures that no assertion sees. Make a picture with `build/uisim`, open it, and look at several moments of play, not one.
 6. Do not reformat `src/md/gpgx` (Genesis Plus GX) or the generated `src/core/cpu_*.asm/.S`.
@@ -84,4 +84,5 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **An echo that arrives still holding the plunger's key ignores the player's**: its flippers are dead for a second. It lives only once that key is let go.
 - **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.
 - **A call for each pixel of a whole table is most of the frame** (3.10: Psycho Pinball, 260,000 pixels, six layers, and each echo's own): read patterns 8 pixels at once, mix layers 16 at once, copy rows. Check with a sum of every picture of a long game, before and after: it must be the same.
+- **Work saved for a moment is a hitch at that moment.** An echo 12 to 24 frames behind caught up in the one frame where the ball changed floor: a few frames at a time is not seen (Kirby).
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

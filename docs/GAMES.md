@@ -50,7 +50,8 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 
 ## Kirby's Pinball Land, Revenge of the 'Gator (`kirby.c`, two profiles)
 
-- The same engine by HAL. The camera has stops every 72 rows: `$FFCD` (Kirby, 2 to 6), `$FFCE` (Gator, 0 to 6). The screen is off while it moves, and the first picture after it comes on still has the old sprites.
+- The same engine by HAL. The camera has stops every 72 rows: `$FFCD` (Kirby, 2 to 6), `$FFCE` (Gator, 0 to 6). The screen is off while it moves (5 to 14 frames: the next part is unpacked, the ball waits, the timer's interrupt keeps the music going).
+- **That wait is taken out** (3.13): on a table, `gbc_run_frame` runs what is done with the screen off out of time (`quick_off`, `run_screen_off` in `gbc.c`), so the ball does not stop between floors. The first picture then still has the sprites placed for the view before, and not yet its numbers and score; Gator's ball comes one picture later than the rest, two when the game is late. They are drawn where they belong (`stale`, `draw_stale`). The ball's row (`$FF8D`) changes a frame before the stop.
 - **Is it a table?** Kirby: `$C2ED`, read as the screen comes on: 0, 1 and 12 are the tables, 5 the hub, 2 and 9 bosses, 6 the ranking, 255 the title and the score. Gator: `$FFD7` is 0 **and** the stop is 6 or less; stop 8 is the first bonus stage, 16 the gator that eats the lost ball, 18 the title, 20 the score, 22 the best scores.
 - `$DE11` (Kirby) is the music asked for last, not the screen: it keeps the number of the screen before.
 - Tables: Kirby's world rows 144 to 567 (three floors), Gator's 0 to 567 (four). At the even stops the last 8 rows of the view are the score bar; at the odd ones they are table.

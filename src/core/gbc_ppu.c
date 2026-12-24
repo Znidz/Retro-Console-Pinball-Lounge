@@ -181,8 +181,10 @@ void gbc_ppu_lcdc_write(GBC *g, uint8_t v)
         s->ppu.ly = 0;
         s->ppu.next = NEVER;
         s->ppu.stat_line = false;
+        if (g->quick_off && !g->frozen) g->frame_done = true;      /* gbc_run_frame goes on out of time */
     } else if (!(old & 0x80) && (v & 0x80)) {
         gbc_ppu_reset(g);
+        if (g->quick_run) g->frame_done = true;                    /* and in time again */
     }
 }
 

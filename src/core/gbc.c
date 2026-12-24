@@ -554,6 +554,7 @@ int gbc_exec(GBC *g, int mode, uint16_t stop_pc, uint16_t stop_sp, int64_t *budg
     for (;;) {
         if (mode == GBC_EXEC_CALL) {
             if (s->pc == stop_pc && s->sp == stop_sp) return GBC_EXEC_DONE;
+            if (g->quick_run && g->frame_done) return GBC_EXEC_DONE;
             if (--*budget < 0) return GBC_EXEC_BUDGET;
         } else if (g->frame_done) {
             return GBC_EXEC_DONE;
@@ -901,11 +902,46 @@ void gbc_set_buttons(GBC *g, uint8_t mask)
     if (newly) g->s.ifl |= 0x10;
 }
 
+/* The program run out of time from the screen off to the screen on. It waits for the timer now and then (HALT; with the
+ * screen off the timer's interrupt is what makes the music go on): given at once. False if it is not on again after far
+ * more than any loading: what is left is then run in time, as before. */
+#define QUICK_BUDGET 600000
+#define QUICK_WAITS 40
+static bool run_screen_off(GBC *g)
+{
+    GBCState *s = &g->s;
+    g->quick_run = true;
+    g->frozen++;
+    for (int n = 0; n < QUICK_WAITS && !(s->io[0x40] & 0x80); n++) {
+        int64_t budget = QUICK_BUDGET;
+        g->frame_done = false;
+        gbc_exec(g, GBC_EXEC_CALL, MAGIC_RET, 0, &budget, 0);
+        if ((s->io[0x40] & 0x80) || !s->halted) break;
+        if (!s->ime || !(s->ie & 0x04) || !(s->tac & 0x04)) break;
+        s->halted = false;
+        s->ime = false;
+        gbc_push(g, s->pc);
+        s->pc = 0x50;
+    }
+    g->frozen--;
+    g->quick_run = false;
+    g->frame_done = false;
+    return (s->io[0x40] & 0x80) != 0;
+}
+
 void gbc_run_frame(GBC *g)
 {
     GBCState *s = &g->s;
-    g->frame_done = false;
-    gbc_exec(g, GBC_EXEC_FRAME, 0, 0, NULL, s->cycles);
+    uint64_t start = s->cycles;
+    g->frame_done = g->quick_did = false;
+    gbc_exec(g, GBC_EXEC_FRAME, 0, 0, NULL, start);
+    if (g->quick_off && !(s->io[0x40] & 0x80)) {
+        g->quick_did = run_screen_off(g);
+        bool quick = g->quick_off;
+        g->quick_off = false;                              /* once a frame */
+        gbc_exec(g, GBC_EXEC_FRAME, 0, 0, NULL, start);
+        g->quick_off = quick;
+    }
     if (s->rumble) s->rumble_frames++;
     gbc_apu_end_frame(g);
 }

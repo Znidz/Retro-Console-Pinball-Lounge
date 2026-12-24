@@ -295,6 +295,9 @@ struct GBC {
     long call_late;
     bool dmg;                  /* the cartridge is an original Game Boy one (header 0143 bit 7 clear): its palettes are
                                   made from BGP/OBP0/OBP1 (gbc_dmg_palettes), sprites pick their palette with attribute bit 4 */
+    /* 3.13: what the program does with the screen off (the next part of a table unpacked: 5 to 14 frames) takes no time:
+     * gbc_run_frame runs it out of time until the screen is on again, then the frame goes on. quick_run: it is doing so */
+    bool quick_off, quick_run, quick_did;   /* quick_did: the last frame had such a part */
 };
 
 /* lifecycle */

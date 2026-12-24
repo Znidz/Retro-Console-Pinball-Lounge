@@ -83,7 +83,7 @@ void gbc_exec_prepare_time(GBC *g)
     bool frame = x->mode == GBC_EXEC_FRAME;
     x->frame_end = frame && !(s->io[0x40] & 0x80) ? x->start + ((uint64_t)GBC_FRAME_CYCLES << s->ds) : NEVER;
     x->special = s->halted || s->ei_pending || s->halt_bug || (s->ime && (s->ie & s->ifl & 0x1F) && !g->frozen) ||
-                 g->trace_fn || (frame && (g->frame_done || g->frozen));
+                 g->trace_fn || (frame && (g->frame_done || g->frozen)) || (g->quick_run && g->frame_done);
     x->limit = x->special ? 0 : x->dl24 < x->frame_end ? x->dl24 : x->frame_end;
 }
 
@@ -368,6 +368,7 @@ int gbc_exec_c(GBC *g, int mode, uint16_t stop_pc, uint16_t stop_sp, int64_t *bu
         /* the stop conditions, before each step (the loops of gbc_call / gbc_run_frame) */
         if (mode == GBC_EXEC_CALL) {
             if (pc == stop_pc && sp == stop_sp) break;
+            if (g->quick_run && g->frame_done) break;
             if (--*budget < 0) { result = GBC_EXEC_BUDGET; break; }
         } else if (g->frame_done) {
             break;

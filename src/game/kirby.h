@@ -90,6 +90,12 @@ typedef struct Kirby {
     int retry;                        /* frames before the stops are looked at again (a ride that missed some) */
     int rides;                        /* rides tried on this table (3 at most: a screen that is not one) */
     bool lcd_was_off;
+    int ball_was;                     /* the ball's row the frame before, as the game has it */
+    int stale, stale_vt;              /* 3.13: frames whose sprites are still placed for the view before (at stale_vt) */
+    KbObj last[40];                   /* the sprites of the last picture: their tiles are gone once the view has moved */
+    uint8_t last_id[40][2];           /* their tile and attributes */
+    int nlast;
+    int waited;                       /* pictures of a table just come without its sprites, not shown */
     GBCState *tmp;                    /* the saved state during a ride */
     uint32_t *tmp_fb;                 /* and the screen's picture (it is not in the state) */
     int entering;                    /* frames on a table not gathered yet */

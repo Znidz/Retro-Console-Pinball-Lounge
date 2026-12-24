@@ -23,6 +23,10 @@
 #define MER_HUD_H    8          /* the status bar: the window, the screen's last 8 lines */
 #define MER_H        (MER_TABLE_H + MER_HUD_H)
 
+/* 3.16: a sprite of the table (8 x 16), its corner in the table's columns and rows, its pixels (MER_NONE: clear) */
+#define MER_MAX_OBJ 64
+typedef struct { int16_t x, y; uint32_t px[16][8]; } MerObj;
+
 typedef struct {
     GBC *g;
     bool table;                 /* the screen shows the table (its window, its scroll) */
@@ -31,6 +35,9 @@ typedef struct {
     int last_x, last_y;         /* the scroll of the frame before */
     int steady;                 /* frames in a row with a small move of the scroll */
     int up, down;               /* frames left without the rows at the top, the bottom of the view (it moved that way) */
+    int nobj;                         /* 3.16: the moving things but the balls, as last seen (keep_objects) */
+    bool ball_seen;                   /* the look of a ball is known */
+    int light;                        /* the sum of the background's colours, but in a fade (mer_compose) */
     uint32_t bg[MER_TABLE_H][MER_W];   /* the table's background as last seen */
     uint32_t spr[MER_TABLE_H][MER_W];  /* the sprites as last seen (MER_NONE: none) */
     uint8_t known[MER_TABLE_H][MER_W]; /* seen at least once */
@@ -39,6 +46,10 @@ typedef struct {
     int force_x, force_y;
     struct MerEcho *echo[4];    /* 3.6: the parts out of the view, alive (mermaid.c), and one on its way; NULL: not yet */
     int echo_wait;
+    MerObj obj[MER_MAX_OBJ];
+    uint32_t ball[16][16];      /* a ball, as last seen */
+    uint8_t at[2][6], was[2][6], rest[2];  /* the two balls of the game's memory now and the frame before; frames at rest */
+    uint8_t still[MER_TABLE_H][MER_W];  /* this pixel of the picture is not the screen's: 1 nobody's, 2 an echo's (mer_compose) */
 } Mermaid;
 
 #define MER_NONE 0x01000000u    /* no sprite there (a colour the screen never has: its top byte) */

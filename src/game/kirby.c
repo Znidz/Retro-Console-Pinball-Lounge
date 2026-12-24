@@ -42,6 +42,24 @@ const KbProfile *kb_profile(const uint8_t *rom, size_t size)
     return NULL;
 }
 
+/* 3.16: Kirby shot up from the bottom (the spring screen's A at the very end of its travel), or by a star: up to the top in one
+ * flight, by a script ($C32E is 1; the object in the slot at $DE70: its column in $DE75, its row in $DE77), over the floors and
+ * past what is on them. The ball's own place means nothing meanwhile */
+#define W_FLIGHT   0x032E
+#define W_FLIGHT_X 0x1E75
+#define W_FLIGHT_Y 0x1E77
+static bool in_flight(const Kirby *k, const GBC *g) { return k->p->id == KB_KIRBY && g->s.wram[W_FLIGHT]; }
+
+/* a copy of the game made in the middle of one: it is over there, its stars gone (as the game does at $01:5B87), and the ball in
+ * play again. Else it flies on through the copy's floors, and no floor can be held in view */
+static void end_flight(const Kirby *k, GBC *g)
+{
+    if (!in_flight(k, g)) return;
+    static const uint16_t OFF[] = { W_FLIGHT, 0x00B4, 0x044B, 0x044C, 0x02E6, 0x0482 };
+    for (int i = 0; i < (int)(sizeof OFF / sizeof OFF[0]); i++) g->s.wram[OFF[i]] = 0;
+    g->s.hram[0x12] = g->s.hram[0x16] = 0;
+}
+
 static void echoes_end(Kirby *k)
 {
     k->kept_age = k->kept_floor = -1;
@@ -83,10 +101,10 @@ static bool on_table(const Kirby *k)
 static void leave_table(Kirby *k)
 {
     k->table = false;
-    k->refresh = false;
     k->settle = 0;
     k->retry = 0;
     k->rides = 0;
+    memset(k->trail, 0, sizeof k->trail);
 }
 
 void kirby_reset(Kirby *k)
@@ -98,10 +116,11 @@ void kirby_reset(Kirby *k)
     k->on = 8;                                          /* no wait: the screen may stay on */
     k->nobj = 0;
     k->stale = k->waited = k->nlast = 0;
+    k->trail_there = 0;
+    memset(k->trail, 0, sizeof k->trail);
     k->corner_ok = false;
     echoes_end(k);
     memset(k->age, 0, sizeof k->age);
-    k->refresh = false;
     k->table = false;
     k->settle = 0;
     k->retry = 0;
@@ -275,8 +294,9 @@ static void echo_start(Kirby *k, int floor, const GBCState *from)
         if (gbc_init(e->g, k->g->rom, k->g->rom_size, 44100) != 0) { free(e->g); e->g = NULL; return; }
     }
     e->g->s = *from;
-    memcpy(e->ball, &from->hram[0x0A], sizeof e->ball);
-    memcpy(e->ball_w, &from->wram[W_BALL], sizeof e->ball_w);
+    end_flight(k, e->g);
+    memcpy(e->ball, &e->g->s.hram[0x0A], sizeof e->ball);
+    memcpy(e->ball_w, &e->g->s.wram[W_BALL], sizeof e->ball_w);
     e->live = true;
     e->seek = 0;
     e->off = 0;
@@ -410,7 +430,7 @@ static void echoes_run(Kirby *k, int vt)
             echo_start(k, here, k->kept);
             k->echo[here].behind = k->kept_age;
             /* where a ball has been in the open on this floor: the place of the next echo that goes there by itself */
-            if (e_y(k->kept) >= 40 && e_y(k->kept) <= 104) {
+            if (!(k->p->id == KB_KIRBY && k->kept->wram[W_FLIGHT]) && e_y(k->kept) >= 40 && e_y(k->kept) <= 104) {
                 memcpy(k->echo[here].place, k->echo[here].ball, 16);
                 memcpy(k->echo[here].place_w, k->echo[here].ball_w, 16);
                 k->echo[here].has_place = true;
@@ -447,6 +467,7 @@ static void ride(Kirby *k)
     if (!k->tmp_fb) k->tmp_fb = (uint32_t *)malloc(sizeof g->fb);
     if (!k->tmp || !k->tmp_fb) return;
     gbc_state_save(g, k->tmp);
+    end_flight(k, g);
     memcpy(k->tmp_fb, g->fb, sizeof g->fb);              /* else the ride's last picture showed for a frame (up to 3.2) */
     int phase = 0, prev = -1, still = 0;               /* 0: down to the bottom floor, 1: up */
     const KbProfile *p = k->p;
@@ -507,6 +528,7 @@ static int sprites_late(const Kirby *k, int n)
     const GBC *g = k->g;
     int x = g->s.hram[H_BALL_Y - 2], y = g->s.hram[H_BALL_Y], seen = 0;
     if (n > 4) return 0;
+    if (in_flight(k, g)) { x = g->s.wram[W_FLIGHT_X]; y = g->s.wram[W_FLIGHT_Y]; }   /* 3.16: up to 3.15, 72 rows too low for three frames at each floor */
     for (int i = 0; i < 40; i++) {
         const uint8_t *o = &g->s.page[0].oam[i * 4];
         int t = o[2] & 0xFE;
@@ -516,6 +538,34 @@ static int sprites_late(const Kirby *k, int n)
         seen = 1;
     }
     return seen || (k->p->id == KB_GATOR && n <= 2) ? n : 0;
+}
+
+/* 3.16: the little stars Kirby leaves behind in his flight: the game forgets them when the view moves (its screen went off then).
+ * Here nothing goes off, and they went out all at once at each floor: they fall on for the rest of their time (a third of a
+ * second). Four at most: which are there in the bits of $C44C, columns from $C452, rows from $C45A, speeds from $C462 and $C46A (all
+ * 8.8), frames left from $C472 */
+#define W_STARS 0x044C
+static void trail_run(Kirby *k)
+{
+    const GBC *g = k->g;
+    const uint8_t *w = g->s.wram;
+    for (int i = 0; i < KB_TRAIL; i++)
+        if (k->trail[i].left > 0) { k->trail[i].x += k->trail[i].vx; k->trail[i].y += k->trail[i].vy; k->trail[i].left--; }
+    if (g->quick_did && k->stale && in_flight(k, g)) {
+        int vt = 72 * g->s.hram[k->p->stop_h];
+        for (int i = 0; i < 4; i++) {
+            if (!(k->trail_there >> i & 1)) continue;
+            KbStar *t = &k->trail[k->trail_n++ % KB_TRAIL];
+            t->x = (w[0x0452 + i * 2] | w[0x0453 + i * 2] << 8) - (4 << 8);
+            t->y = (w[0x045A + i * 2] | w[0x045B + i * 2] << 8) + (vt - k->p->top - 4) * 256;     /* (moved to the new view already) */
+            t->vx = (int16_t)(w[0x0462 + i * 2] | w[0x0463 + i * 2] << 8);
+            t->vy = (int16_t)(w[0x046A + i * 2] | w[0x046B + i * 2] << 8);
+            t->left = w[0x0472 + i];
+            t->h = sprite_pixels(g, 0xFE, k->trail_attr, t->px);
+        }
+    }
+    k->trail_there = in_flight(k, g) ? w[W_STARS] : 0;
+    for (int i = 0; i < 40; i++) if (g->s.page[0].oam[i * 4 + 2] == 0xFE && g->s.page[0].oam[i * 4]) k->trail_attr = g->s.page[0].oam[i * 4 + 3];
 }
 
 /* the sprites of the picture just drawn (but the flippers: draw_flippers), for the frames after the view moves */
@@ -551,7 +601,8 @@ void kirby_run_frame(Kirby *k)
         k->stale_vt = k->vt;
         if (!on_table(k) || (k->p->id == KB_KIRBY && g->s.wram[W_SCREEN] != k->id)) k->on = 0;
     }
-    k->ball_was = g->s.hram[H_BALL_Y];
+    if (k->p->id == KB_KIRBY) trail_run(k);
+    k->ball_was = in_flight(k, g) ? g->s.wram[W_FLIGHT_Y] : g->s.hram[H_BALL_Y];
     if (++k->on == 1) {
         k->stale = 0;
         k->id = g->s.wram[W_SCREEN];
@@ -575,7 +626,7 @@ void kirby_run_frame(Kirby *k)
     k->vt = vt;
     int id = k->p->id == KB_KIRBY ? k->id : 0;
     if (!k->table) {
-        if (k->canvas_scr == id && all_floors(k)) { k->table = true; k->refresh = true; }   /* back to the same table */
+        if (k->canvas_scr == id && all_floors(k)) k->table = true;   /* back to the same table */
         else if (k->canvas_scr != id) {                                         /* another one: nothing kept */
             memset(k->have, 0, sizeof k->have);
             memset(k->clean, 0, sizeof k->clean);
@@ -587,12 +638,6 @@ void kirby_run_frame(Kirby *k)
     k->canvas_scr = id;
     if (!k->stale) age_objects(k, vt);
     if (++k->settle < 8 && !k->table) return;
-    if (k->refresh && k->settle >= 60) {               /* the floors kept, taken again (the shown ones stay meanwhile) */
-        k->refresh = false;
-        memset(k->have, 0, sizeof k->have);
-        ride(k);
-        for (int s = k->p->stop_lo; s <= k->p->stop_hi; s++) k->have[s] = true;
-    }
     if (k->retry > 0) k->retry--;
     if (!k->table && k->retry == 0) {  /* the floors not seen yet */
         ride(k);
@@ -753,6 +798,9 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
     for (int f = 0; f < 4; f++)                          /* those of the floors that go on, as they are now */
         if (echo_shown(k, f) && f * 144 != vt) draw_objects(k->echo[f].g, k, dst, stride, f * 144 - p->top, live0, live1, true);
     draw_flippers(k, dst, stride, live0, live1);
+    for (int i = 0; i < KB_TRAIL; i++)
+        if (k->trail[i].left > 0 && k->stale != 1)
+            draw_pixels(dst, stride, p->play, k->trail[i].x >> 8, k->trail[i].y >> 8, k->trail[i].h, k->trail[i].px, 0, 0);
     if (k->stale) draw_stale(k, dst, stride);
     else draw_objects(g, k, dst, stride, live0, live0, live1, false);   /* the sprites now: the part the edge of the view cuts off */
 }

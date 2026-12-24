@@ -60,6 +60,7 @@ typedef struct {
 typedef struct {
     const MdtProfile *p;
     bool table;                     /* on the table: the tall picture */
+    bool stage;                     /* 3.16: on one of Devil Crash's bonus stages: a screen of its own, played as the table */
     int settle;                     /* frames the table's layout has been seen (it must hold before use) */
     /* streamed tables: each pixel of the table as last shown (plane A, plane B), and whether its line was */
     uint8_t *map_a, *map_b;

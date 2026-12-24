@@ -85,6 +85,48 @@ static bool echo_copy(const Mermaid *m, MerEcho *e, int part)
     return true;
 }
 
+/* 3.16: the balls out of the view. An echo goes its own way after a while (about one chance in the game is enough), and its ball was then a
+ * second one, a ghost. Its ball is not shown: every ball is drawn where the game itself has it. The game keeps two, 12 bytes
+ * each from $D600: bit 7, in play; its place in 1/32 pixel; the sprite is there a frame later, 5 pixels up and to the left.
+ * What is neither on the console's screen nor in an echo's (8 columns at the sides, and a part whose echo has just been given up)
+ * is the background as last seen, with the other moving things on it as whole sprites. Up to 3.15 they were pixels kept row by row,
+ * some rows older than others: slices of a ball stayed there, and half a starfish was blue, half red */
+#define W_BALLS 0x1600
+#define BALL_AT 5
+static int ball_x(const uint8_t *w) { return (w[1] | w[2] << 8) >> 5; }
+static int ball_y(const uint8_t *w) { return (w[3] | w[4] << 8) >> 5; }
+static void ball_read(const GBC *g, int i, uint8_t *w)
+{
+    const uint8_t *b = &g->s.wram[W_BALLS + i * 12];
+    w[0] = b[0]; w[1] = b[1]; w[2] = b[2]; w[3] = b[5]; w[4] = b[6]; w[5] = 0;
+}
+
+/* an echo whose ball is not where the game's is: the next one to be replaced */
+static bool astray(const Mermaid *m, const GBC *g)
+{
+    for (int i = 0; i < 2; i++) {
+        uint8_t w[6];
+        ball_read(g, i, w);
+        if ((w[0] ^ m->at[i][0]) & 0x80) return true;
+        if ((w[0] & 0x80) && (abs(ball_x(w) - ball_x(m->at[i])) > 4 || abs(ball_y(w) - ball_y(m->at[i])) > 4)) return true;
+    }
+    return false;
+}
+
+static bool is_ball(const uint8_t *o) { return (o[3] & 7) == 0; }                 /* the only things in the sprites' palette 0 */
+
+static void sprite_pixels(const GBC *g, const uint8_t *o, uint32_t px[16][8])
+{
+    const GBCPage *pg = &g->s.page[g->s.cpu_page];
+    for (int r = 0; r < 16; r++) {
+        const uint8_t *v = pg->vram[o[3] >> 3 & 1] + (o[2] & 0xFE) * 16 + (o[3] & 0x40 ? 15 - r : r) * 2;
+        for (int c = 0; c < 8; c++) {
+            int k = o[3] & 0x20 ? c : 7 - c, ci = (v[0] >> k & 1) | (v[1] >> k & 1) << 1;
+            px[r][c] = ci ? g->palc_rgb[g->s.cpu_page][1][(o[3] & 7) * 4 + ci] & 0xFFFFFF : MER_NONE;
+        }
+    }
+}
+
 static void echoes_run(Mermaid *m)
 {
     if (!m->table || m->forced) { if (!m->table) echoes_off(m); return; }
@@ -104,6 +146,7 @@ static void echoes_run(Mermaid *m)
         frame(&e->m);
         e->age++;
         if (!e->m.table || e->age > 4 * ECHO_LIFE) { e->on = false; continue; }
+        if (e->there && e->age < ECHO_LIFE && astray(m, e->g)) e->age = ECHO_LIFE;
         if (e->age % 8 == 0) {                              /* not the same game any more (about 100 bytes of the camera's differ) */
             int n = 0;
             for (int a = 0; a < 0x1000; a++) n += e->g->s.wram[a] != m->g->s.wram[a];
@@ -152,6 +195,8 @@ bool mer_alive(const Mermaid *m, int y0, int y1)
 static void forget(Mermaid *m)
 {
     memset(m->known, 0, sizeof m->known);
+    m->nobj = 0;
+    m->light = 0;
     if (memcmp(m->g->rom + MER_CAMERA, "\x7A\xFE\xE0", 3) == 0) m->swept = false;
 }
 
@@ -182,11 +227,77 @@ static void bg_line(GBC *g, int ly, uint32_t *out)
     g->s.io[0x40] = lcdc;
 }
 
+/* the moving things in the view but the balls, with those kept of the rest of the table; the look of a ball */
+static void keep_objects(Mermaid *m, int sx, int sy)
+{
+    const GBC *g = m->g;
+    const uint8_t *oam = g->s.page[g->s.cpu_page].oam;
+    if (!(g->s.io[0x40] & 0x02)) return;
+    int n = 0;
+    for (int i = 0; i < m->nobj; i++) {
+        const MerObj *b = &m->obj[i];
+        int cx = b->x + 4 + MER_X0 - sx, cy = b->y + 8 - sy;
+        bool gone = cx >= 0 && cx < 160 && cy >= 0 && cy < MER_VIEW_H;       /* in view: as it is now */
+        for (int j = 0; j < 40 && !gone; j++) {         /* cut by the view's edge, and there now */
+            const uint8_t *o = &oam[j * 4];
+            gone = o[0] && o[0] < 160 && abs(o[1] - 8 + sx - MER_X0 - b->x) < 8 && abs(o[0] - 16 + sy - b->y) < 16;
+        }
+        if (!gone) m->obj[n++] = *b;
+    }
+    m->nobj = n;
+    for (int i = 0; i < 40; i++) {
+        const uint8_t *o = &oam[i * 4];
+        if (!o[0] || o[0] >= 16 + MER_VIEW_H || !o[1] || o[1] >= 168) continue;
+        uint32_t px[16][8];
+        sprite_pixels(g, o, px);
+        if (is_ball(o)) {                               /* two sprites side by side */
+            const uint8_t *q = o + 4;
+            if (i == 39 || !is_ball(q) || q[0] != o[0] || q[1] != o[1] + 8) continue;
+            uint32_t p2[16][8];
+            sprite_pixels(g, q, p2);
+            for (int r = 0; r < 16; r++) { memcpy(m->ball[r], px[r], sizeof px[r]); memcpy(m->ball[r] + 8, p2[r], sizeof p2[r]); }
+            m->ball_seen = true;
+            i++;
+        } else if (m->nobj < MER_MAX_OBJ) {
+            MerObj *b = &m->obj[m->nobj++];
+            b->x = (int16_t)(o[1] - 8 + sx - MER_X0);
+            b->y = (int16_t)(o[0] - 16 + sy);
+            memcpy(b->px, px, sizeof px);
+        }
+    }
+}
+
+/* the moving things over the pixels that are nobody's (m->still) */
+static void draw_still(const Mermaid *m, uint32_t *dst, int stride)
+{
+    for (int i = m->nobj - 1; i >= 0; i--)
+        for (int r = 0; r < 16; r++)
+            for (int c = 0; c < 8; c++) {
+                int x = m->obj[i].x + c, y = m->obj[i].y + r;
+                if (x >= 0 && x < MER_W && y >= 0 && y < MER_TABLE_H && m->still[y][x] == 1 && m->obj[i].px[r][c] != MER_NONE) dst[(size_t)y * stride + x] = m->obj[i].px[r][c];
+            }
+    for (int i = 0; i < 2 && m->ball_seen; i++) {
+        const uint8_t *w = m->was[i];
+        if (!(w[0] & 0x80) || (w[0] == 0x80 && m->rest[i] > 2)) continue;    /* at rest: held in a hole, not seen ($81: on the plunger) */
+        int bx = ball_x(w) - BALL_AT - MER_X0, by = ball_y(w) - BALL_AT;
+        for (int r = 0; r < 16; r++)
+            for (int c = 0; c < 16; c++) {
+                int x = bx + c, y = by + r;
+                if (x >= 0 && x < MER_W && y >= 0 && y < MER_TABLE_H && m->still[y][x] && m->ball[r][c] != MER_NONE) dst[(size_t)y * stride + x] = m->ball[r][c];
+            }
+    }
+}
+
 static void sweep(Mermaid *m);
 
 void mer_frame(Mermaid *m)
 {
     frame(m);
+    for (int i = 0; i < 2; i++) {
+        memcpy(m->was[i], m->at[i], sizeof m->at[i]);
+        ball_read(m->g, i, m->at[i]);
+        if (memcmp(m->at[i] + 1, m->was[i] + 1, 4) != 0) m->rest[i] = 0; else if (m->rest[i] < 255) m->rest[i]++;
+    }
     echoes_run(m);
 }
 
@@ -217,6 +328,7 @@ static void frame(Mermaid *m)
     m->last_x = sx;
     m->last_y = sy;
     if (m->settle < 8 || m->steady < 2 || m->hold) return;          /* the screen just came, or flies past: not taken */
+    keep_objects(m, sx, sy);
     uint32_t line[160];
     for (int ly = 0; ly < MER_VIEW_H; ly++) {
         int wy = sy + ly;
@@ -239,6 +351,18 @@ static void frame(Mermaid *m)
             }
             m->known[wy][wx] = 1;
         }
+    }
+    const uint8_t *oam = g->s.page[g->s.cpu_page].oam;      /* not the balls (draw_still) */
+    for (int i = 0; i < 40; i++) {
+        const uint8_t *o = &oam[i * 4];
+        if (!o[0] || o[0] >= 16 + MER_VIEW_H || !is_ball(o)) continue;
+        uint32_t px[16][8];
+        sprite_pixels(g, o, px);
+        for (int r = 0; r < 16; r++)
+            for (int c = 0; c < 8; c++) {
+                int wy = sy + o[0] - 16 + r, wx = sx + o[1] - 8 + c - MER_X0;
+                if (px[r][c] != MER_NONE && wy >= 0 && wy < MER_TABLE_H && wx >= 0 && wx < MER_W) m->spr[wy][wx] = MER_NONE;
+            }
     }
     if (!m->swept && !m->forced && m->settle >= 20 && m->steady >= 12) sweep(m);
 }
@@ -316,13 +440,33 @@ void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h)
         int ly = y - sy;
         bool live_row = ly >= 0 && ly < MER_VIEW_H;
         const MerEcho *e = live_row ? NULL : echo_of(m, y);
+        int ex = e ? e->g->s.io[0x43] - MER_X0 : 0;     /* the columns it sees */
         for (int x = 0; x < MER_W; x++) {
             int lx = x + MER_X0 - sx;
+            m->still[y][x] = 0;
             if (live_row && lx >= 0 && lx < 160) o[x] = g->fb[ly][lx];        /* the screen, as it is */
-            else if (e && e->m.known[y][x]) o[x] = e->m.spr[y][x] != MER_NONE ? e->m.spr[y][x] : e->m.bg[y][x];
-            else if (!m->known[y][x]) o[x] = 0;
-            else o[x] = m->spr[y][x] != MER_NONE ? m->spr[y][x] : m->bg[y][x];
+            else if (e && x >= ex && x < ex + 160 && e->m.known[y][x]) {
+                o[x] = e->m.spr[y][x] != MER_NONE ? e->m.spr[y][x] : e->m.bg[y][x];
+                m->still[y][x] = 2;
+            }
+            else {
+                o[x] = m->known[y][x] ? m->bg[y][x] : e && e->m.known[y][x] ? e->m.bg[y][x] : 0;
+                m->still[y][x] = 1;
+            }
         }
+    }
+    draw_still(m, dst, stride);
+    /* what is only remembered has its colours of then: in a fade it goes dark with the rest */
+    int light = 1;
+    for (int i = 0; i < 32; i++) { uint32_t c = g->palc_rgb[g->s.cpu_page][0][i]; light += (int)((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)); }
+    if (light * 10 > m->light * 9) m->light = light;
+    else {
+        uint32_t k = (uint32_t)(light * 256 / m->light);
+        for (int y = 0; y < MER_TABLE_H; y++)
+            for (int x = 0; x < MER_W; x++) {
+                uint32_t *c = &dst[(size_t)y * stride + x];
+                if (m->still[y][x] == 1) *c = (((*c & 0xFF00FF) * k >> 8) & 0xFF00FF) | (((*c & 0xFF00) * k >> 8) & 0xFF00);
+            }
     }
     int x0 = (MER_W - 160) / 2;                          /* the status bar, under the table */
     for (int y = 0; y < MER_HUD_H; y++) {

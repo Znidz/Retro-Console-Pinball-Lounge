@@ -13,6 +13,7 @@ typedef struct Backdrop Backdrop;
 
 /* after each frame off a table; its first line is the console's first, the lines above it are the last ones */
 bool bd_kirby(Backdrop **b, const GBC *g);
+bool bd_gator(Backdrop **b, const GBC *g);
 bool bd_srp(Backdrop **b, const GBC *g);
 bool bd_mermaid(Backdrop **b, const GBC *g);
 void bd_none(Backdrop *b);          /* this screen has none */

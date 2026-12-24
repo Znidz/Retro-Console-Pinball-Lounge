@@ -42,8 +42,8 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 | `src/core/` | Game Boy / Game Boy Color emulator |
 | `src/md/md.c`, `md.h` | the Mega Drive (Genesis Plus GX, in `src/md/gpgx/`) behind a few calls |
 | `src/md/mdtall.c` | Mega Drive tables as one tall picture |
-| `src/md/mdwall.c` | the background of a title, going on over the whole screen (Psycho Pinball, Devil Crash) |
-| `src/game/backdrop.c` | the same for the Game Boy games: Kirby, the Little Mermaid, Super Robot |
+| `src/md/mdwall.c` | the background of a title or a bonus stage, going on over the whole screen (Psycho Pinball, Devil Crash) |
+| `src/game/backdrop.c` | the same for the Game Boy games: Kirby, 'Gator, the Little Mermaid, Super Robot |
 | `src/md/mdecho.c`, `copies.sh` | the parts of a Mega Drive table out of view, alive: copies of the machine beside the game |
 | `src/core/crew.h` | jobs of a frame on several threads |
 | `src/sn/sn.c`, `sn.h` | the Super Nintendo (LakeSnes, in `src/sn/lakesnes/`) behind a few calls; many machines at once |
@@ -82,6 +82,9 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **A game may have more than one routine that writes sprites.** Look for everything that touches its list (here `$CB71`). What is left there is not always made for the screen: a robot at a place of the table went down with the camera (Super Robot).
 - **An echo must not show what the game has thrown away.** Kirby's Scarfies lived on out of view, one of them back from the dead, and vanished as the ball came back: look at what the game itself has on a return, over many of them.
 - **An echo's ball must be where nothing meets it.** Held in the open, creatures fight it, and a second ball is seen when its looks change (Kirby and Scarfy).
+- **An echo drifts from the game** once chance has a part in it: its ball is then a second one, a ghost (Little Mermaid). Balls come from the game's own memory only.
+- **What is out of view is kept as whole objects, not as rows of pixels**: rows seen at different moments left slices of a ball.
+- **A ball that is not where the ball's memory says** (Kirby shot up by the spring): look for the object that is drawn, in every way the game has of moving it.
 - **An echo that arrives still holding the plunger's key ignores the player's**: its flippers are dead for a second. It lives only once that key is let go.
 - **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.
 - **A call for each pixel of a whole table is most of the frame** (3.10: Psycho Pinball, 260,000 pixels, six layers, and each echo's own): read patterns 8 pixels at once, mix layers 16 at once, copy rows. Check with a sum of every picture of a long game, before and after: it must be the same.

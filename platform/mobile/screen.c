@@ -35,6 +35,7 @@ void screen_reset(NdScreen *s, int table)
 /* FULL WIDTH: the rows of a picture w wide shown at the screen's width. FLIPPAD (3.0): in the part above the pad, always */
 static int fw_rows(const Ui *ui, int w)
 {
+    if (ui->view_rows > 0) return ui->view_rows;
     if (ui->flippad) return nd_full_width_rows(ui->W, ui_pad_top(ui), ui->inset_t, 0, w, true);
     return nd_full_width_rows(ui->W, ui->H, ui->inset_t, ui->inset_b, w, ui->hide_controls && ui->tee);
 }

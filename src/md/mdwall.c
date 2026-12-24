@@ -14,6 +14,8 @@
  * Devil Crash's opening and its title: plane B is a wall of bricks, the same every 32 lines and
  * 64 columns, with two hands and a head on it; the lines 192 to 223 of the columns 256 to 319 are bricks alone.
  *
+ * Its bonus stages: plane A over plane B; a piece of their floor (stage_floor).
+ *
  * The drawings of Psycho Pinball are 224 lines tall and do not join their top (the lightning, the blots, the smoke): every other copy is
  * upside down, so that each edge meets itself.
  */
@@ -28,20 +30,20 @@
 struct MdWall {
     bool on;
     int h;                          /* the lines before it repeats */
-    uint32_t pic[2 * H][W];
+    uint32_t pic[4 * H][W];
     uint8_t a[H][W], b[H][W];       /* the planes' colour numbers on the screen (0-63; the low 4 bits 0: nothing) */
     /* the lightning whole: 0 to 2 (the lightning, its edge, behind), 3 not seen yet, | 4 guessed */
     uint8_t bolt[H][W];
     bool some, filled;              /* a part of it is known; its holes are filled */
 };
 
-enum { NOTHING, LANGUAGE, TITLE, SELECT, OPENING, SCORES, BRICKS };
+enum { NOTHING, LANGUAGE, TITLE, SELECT, OPENING, SCORES, BRICKS, STAGE, PILLARS };
 
 /* a plane as the screen shows it, scrolled as a whole (all these screens are) */
 static void plane(uint8_t m[H][W], bool a)
 {
     uint32_t base = a ? (uint32_t)(md_vdp_reg(2) & 0x38) << 10 : (uint32_t)(md_vdp_reg(4) & 7) << 13;
-    int size = md_vdp_reg(16), pw = (size & 3) == 0 ? 256 : (size & 3) == 1 ? 512 : 1024, ph = (size >> 4 & 3) == 0 ? 256 : 512;
+    int size = md_vdp_reg(16), pw = (size & 3) == 0 ? 256 : (size & 3) == 1 ? 512 : 1024, ph = (size >> 4 & 3) == 0 ? 256 : (size >> 4 & 3) == 1 ? 512 : 1024;
     int hs = md_vram16(((uint32_t)(md_vdp_reg(13) & 0x3F) << 10) + (a ? 0 : 2)) & 1023, vs = md_vsram16(a ? 0 : 1) & 1023;
     for (int y = 0; y < H; y++) {
         int py = (y + vs) & (ph - 1);
@@ -57,6 +59,19 @@ static void plane(uint8_t m[H][W], bool a)
             }
         }
     }
+}
+
+/* the window, where it is the whole screen */
+static void window(uint8_t m[H][W])
+{
+    uint32_t base = (uint32_t)(md_vdp_reg(3) & 0x3C) << 10;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            uint16_t n = md_vram16(base + (uint32_t)((y >> 3) * 64 + (x >> 3)) * 2);
+            int k = n & 0x800 ? 7 - (x & 7) : x & 7;
+            uint8_t v = md_vram8((uint32_t)(n & 0x7FF) * 32 + (uint32_t)(n & 0x1000 ? 7 - (y & 7) : y & 7) * 4 + (uint32_t)(k >> 1));
+            m[y][x] = (uint8_t)((n >> 13 & 3) << 4 | (k & 1 ? v & 15 : v >> 4));
+        }
 }
 
 /* the lines y0 to y1 of a plane are all colours lo to hi */
@@ -195,17 +210,67 @@ static void fill_holes(MdWall *w)
         }
 }
 
+/* 3.16: Devil Crash's points after a bonus stage: a hall of six pillars, cut by the console's edge: they go on down. All of it
+ * is in the window; known by the six being nearly the same there */
+static const int16_t PILLAR[6] = { 0, 48, 112, 192, 256, 304 };
+static bool pillars(MdWall *w)
+{
+    if (md_vdp_reg(16) != 0x30 || md_vdp_reg(17) != 0x80 || md_vdp_reg(18) != 0x80) return false;
+    window(w->a);
+    int same = 0, some = 0;
+    for (int y = 160; y < H; y += 3)
+        for (int x = 0; x < 16; x++) {
+            some += (w->a[y][x] & 15) != 0;
+            for (int i = 1; i < 6; i++) same += w->a[y][x] == w->a[y][PILLAR[i] + x];
+        }
+    return some > 250 && same > 22 * 16 * 5 * 7 / 10;
+}
+
+/* 3.16: around a bonus stage of Devil Crash: its own floor goes on, darker, and darker still away from it. A piece of the middle
+ * of its planes (the creatures are sprites), 96 x 40, with its reflections: each edge meets itself */
+static void stage_floor(MdWall *w, const uint32_t *col)
+{
+    enum { PX = 80, PY = 146, PW = 96, PH = 40 };
+    plane(w->a, true);
+    plane(w->b, false);
+    w->h = 4 * H;
+    for (int y = H; y < 4 * H; y++) {
+        int d = y < 2 * H + H / 2 ? y - H : 4 * H - 1 - y;      /* lines away from the stage, below or above it */
+        int v = d % (2 * PH), k = 120 - d / 3;                  /* its light, of 256 */
+        if (v >= PH) v = 2 * PH - 1 - v;
+        if (k < 56) k = 56;
+        for (int x = 0; x < W; x++) {
+            int u = x % (2 * PW);
+            if (u >= PW) u = 2 * PW - 1 - u;
+            uint8_t a = w->a[PY + PH - 1 - v][PX + u], b = w->b[PY + PH - 1 - v][PX + u];
+            uint32_t c = col[a & 15 ? a : b];
+            w->pic[y][x] = ((c & 0xFF00FF) * (uint32_t)k >> 8 & 0xFF00FF) | ((c & 0xFF00) * (uint32_t)k >> 8 & 0xFF00);
+        }
+    }
+    memset(w->pic, 0, sizeof w->pic[0] * H);                    /* (the stage is there) */
+}
+
 bool mdw_frame(MdWall **pw, const MdTall *t)
 {
     if (!t || t->table || (mdt_id(t->p) != MDT_PSYCHO && mdt_id(t->p) != MDT_DEVIL)) { if (*pw) (*pw)->on = false; return false; }
     if (!*pw && !(*pw = (MdWall *)calloc(1, sizeof **pw))) return false;
     MdWall *w = *pw;
-    int kind = mdt_id(t->p) == MDT_PSYCHO ? which(w) : bricks(w) ? BRICKS : NOTHING;
+    int kind = mdt_id(t->p) == MDT_PSYCHO ? which(w) : bricks(w) ? BRICKS : t->stage ? STAGE : pillars(w) ? PILLARS : NOTHING;
     w->on = kind != NOTHING;
     if (!w->on) return false;
     uint32_t col[64], none = md_cram_rgb(md_vdp_reg(7) & 63);
     for (int i = 0; i < 64; i++) col[i] = i & 15 ? md_cram_rgb(i) : none;
     w->h = kind == SELECT ? H : 2 * H;
+    if (kind == PILLARS) {
+        w->h = 4 * H;
+        memset(w->pic, 0, sizeof w->pic);                   /* (above: black, the scores stand on it) */
+        for (int y = H; y < 5 * H / 2; y++) {
+            int v = (y - H) % 128, row = 223 - (v < 64 ? v : 127 - v);
+            for (int i = 0; i < 6; i++) for (int x = PILLAR[i]; x < PILLAR[i] + 16; x++) w->pic[y][x] = col[w->a[row][x]];
+        }
+        return true;
+    }
+    if (kind == STAGE) { stage_floor(w, col); return true; }
     if (kind == LANGUAGE || kind == TITLE) {
         int first = kind == TITLE ? 0x16 : 0x37;
         learn(w, kind == TITLE ? w->a : w->b, first);

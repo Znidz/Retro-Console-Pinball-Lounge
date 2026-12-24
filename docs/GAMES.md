@@ -52,6 +52,7 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 
 - The same engine by HAL. The camera has stops every 72 rows: `$FFCD` (Kirby, 2 to 6), `$FFCE` (Gator, 0 to 6). The screen is off while it moves (5 to 14 frames: the next part is unpacked, the ball waits, the timer's interrupt keeps the music going).
 - **That wait is taken out** (3.13): on a table, `gbc_run_frame` runs what is done with the screen off out of time (`quick_off`, `run_screen_off` in `gbc.c`), so the ball does not stop between floors. The first picture then still has the sprites placed for the view before, and not yet its numbers and score; Gator's ball comes one picture later than the rest, two when the game is late. They are drawn where they belong (`stale`, `draw_stale`). The ball's row (`$FF8D`) changes a frame before the stop.
+- **Kirby's flight** (3.16): A pressed at the very end of the spring's travel (3 frames), or a star, sends him up through every floor: `$C32E` is 1, and he is an object in the slot at `$DE70` (column `$DE75`, row `$DE77`). The ball's own place means nothing meanwhile. His trail: up to four stars, which in the bits of `$C44C`, places from `$C452` and `$C45A`, speeds from `$C462` and `$C46A` (8.8), frames left from `$C472`; the game drops them at each change of floor.
 - **Is it a table?** Kirby: `$C2ED`, read as the screen comes on: 0, 1 and 12 are the tables, 5 the hub, 2 and 9 bosses, 6 the ranking, 255 the title and the score. Gator: `$FFD7` is 0 **and** the stop is 6 or less; stop 8 is the first bonus stage, 16 the gator that eats the lost ball, 18 the title, 20 the score, 22 the best scores.
 - `$DE11` (Kirby) is the music asked for last, not the screen: it keeps the number of the screen before.
 - Tables: Kirby's world rows 144 to 567 (three floors), Gator's 0 to 567 (four). At the even stops the last 8 rows of the view are the score bar; at the odd ones they are table.
@@ -71,6 +72,8 @@ The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h
 - A row at the moving edge is not recorded: its tiles are not loaded yet.
 
 **Its camera only draws** (3.6): moved by the hook on `00:1A32`, the game goes on the same. So its echoes are copies that get the same keys, and stay in step: three heights, 0, 88 and 176.
+
+**The balls** (3.16): two, 12 bytes each from `$D600`: bit 7 of the first, in play (`$81`: on the plunger); x at `+1`, y at `+5`, 1/32 of a pixel. The sprite is there one frame later, 5 pixels up and to the left; it is the only thing in sprite palette 0. At rest with `$80`: held in a hole, not drawn. Echoes do drift from the game after a random event, so their own ball is never shown.
 
 ## The Mega Drive tables (`PROFILES` in `mdtall.c`)
 
@@ -95,6 +98,7 @@ A profile says which video registers mean "this is a table", which planes the ta
 - **Its patterns from `$2F0` change with the part of the table where the ball is**, four parts: at camera 190, 365, 25 going up, 230, 405, 55 going down; some move every 8 frames (the skeletons walk by them), some show a state (the gate at the left wears away). Each part's are kept and used for its lines (`bank_of`, `banks_keep`), and saved in `table.map`.
 - **The ball** is kept on the screen, not on the table: `$FFB9B4` x and `$FFB9B6` y, 1/32 of a pixel and 128 more. The camera follows it when it is near the top or the bottom.
 - **The bonus stages have the same registers**, for one screen at the bottom of the planes: told by the planes being empty above.
+- 3.16: that was not enough: what was loaded before can still be above. The table is told by its floor, plane B, made of tiles `$101` to `$105` from top to bottom. In a bonus stage both planes stand at line 480. Its points after it ("YOU GET BONUS POINTS") are all in the window (registers 17 and 18 `$80`).
 - Keys: LEFT, B (also the plunger); A tilts.
 
 ### Dragon's Revenge

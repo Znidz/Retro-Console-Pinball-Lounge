@@ -405,12 +405,32 @@ void mdt_free(MdTall *t)
 
 void mdt_reset(MdTall *t)
 {
-    t->table = t->have_obj = false;
+    t->table = t->have_obj = t->stage = false;
     t->settle = 0;
     if (t->spr_known && t->p) memset(t->spr_known, 0, (size_t)max_lines(t->p));
 }
 
 static void objects_read(MdtObj *o);
+
+/* Devil Crash's bonus stages have the table's layout too, for one screen at the bottom of the planes. Over it is what was there
+ * before, or nothing (3.6: told by that; 3.16: pipes of its loading were taken for the table: the fight stood at the bottom of
+ * a tall picture of them). The table is told by its floor, plane B: the same few stones ($101 to $105) from the top to the bottom */
+static bool devil_stones(void)
+{
+    uint32_t base = (uint32_t)(md_vdp_reg(4) & 0x07) << 13;
+    int n = 0;
+    for (uint32_t k = 32 * 5; k < 32 * 60 && n < 100; k += 3) { int c = md_vram16(base + k * 2) & 0x7FF; n += c >= 0x101 && c <= 0x105; }
+    return n >= 100;
+}
+
+/* one of its bonus stages, played: the window and the camera as on the table */
+static bool stage_now(const MdTall *t)
+{
+    const MdtProfile *p = t->p;
+    if (p->id != MDT_DEVIL || !(md_vdp_reg(1) & 0x40)) return false;
+    for (int i = 0; i < p->nsig; i++) if (md_vdp_reg(p->sig_reg[i]) != p->sig_val[i]) return false;
+    return (md_vsram16(1) & 1023) == 480;
+}
 
 static bool on_table(const MdtProfile *p)
 {
@@ -422,14 +442,7 @@ static bool on_table(const MdtProfile *p)
         if (v != p->sig_val[i]) return false;
     }
     if (p->ram_addr && md_ram8(p->ram_addr) != p->ram_val) return false;
-    /* Devil Crash's bonus stages have the table's layout too, for one screen at the bottom of the planes: nothing above it (3.6:
-     * the table's flippers floated there, on black) */
-    if (p->id == MDT_DEVIL) {
-        uint32_t base = (uint32_t)(md_vdp_reg(4) & 0x07) << 13;
-        int n = 0;
-        for (uint32_t k = 32 * 10; k < 32 * 40 && n < 40; k += 3) n += (md_vram16(base + k * 2) & 0x7FF) != 0;
-        if (n < 40) return false;
-    }
+    if (p->id == MDT_DEVIL && !devil_stones()) return false;
     return md_vdp_reg(1) & 0x40;                           /* the display on */
 }
 
@@ -795,6 +808,20 @@ static void screen_picture(MdTall *t)
     copy_screen(t, 0, 0, sw < 320 ? sw : 320, t->h, dx, 0);
 }
 
+/* 3.16: Devil Crash's bonus stages in FULL WIDTH, as its table: alone, 256 wide, their name in the middle of the bar above (it is
+ * from column 52 to 268 of 320), the panel that says which of them are done left out (the table's row has it) */
+static void stage_picture(MdTall *t)
+{
+    const MdtProfile *p = t->p;
+    int sw, sh, stride;
+    const uint32_t *s = md_screen(&sw, &sh, &stride);
+    if (!s || sw < 320 || sh < 224) { screen_picture(t); return; }
+    t->w = p->tx1;
+    t->h = 224;
+    copy_screen(t, 32, 0, t->w, p->hud_h, 0, 0);
+    copy_screen(t, 0, p->hud_h, t->w, t->h - p->hud_h, 0, p->hud_h);
+}
+
 /* the rows above the table: plane A's top lines, as the screen shows them, on black (and the sprites there) */
 static void hud_plane_a(MdTall *t, const Vdp *v)
 {
@@ -1112,7 +1139,9 @@ void mdt_frame(MdTall *t)
     if (!p || !on_table(p)) {
         t->table = t->have_obj = false;
         t->settle = 0;
-        screen_picture(t);
+        t->stage = p && stage_now(t);
+        if (t->wide && t->stage) stage_picture(t);
+        else screen_picture(t);
         return;
     }
     Vdp v;
@@ -1124,6 +1153,7 @@ void mdt_frame(MdTall *t)
         if (t->spr_known) memset(t->spr_known, 0, (size_t)max_lines(p));
     }
     t->table = true;
+    t->stage = false;
     t->settle++;
     int cam = camera(p, &v);
     t->camx = (-(p->vs_plane ? v.hs_b : v.hs_a) % (v.pw * 8) + v.pw * 8) % (v.pw * 8);

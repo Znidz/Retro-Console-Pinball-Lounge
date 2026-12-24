@@ -57,6 +57,10 @@ typedef struct {
 #define KB_MAX_OBJ 96
 typedef struct { int16_t x, wy; uint8_t h; uint32_t px[16][8]; } KbObj;
 
+/* 3.16: a star of the trail Kirby leaves in his flight, falling on after the game has dropped it: place and speed in 1/256 pixel */
+#define KB_TRAIL 8
+typedef struct { int32_t x, y, vx, vy; int left, h; uint32_t px[16][8]; } KbStar;
+
 /* 3.4: a floor out of the view, going on by itself */
 typedef struct { GBC *g; bool live; int off, behind, seek, still, wait; uint32_t frames; uint8_t ball[16], ball_w[16], place[16], place_w[16]; bool has_place; } KbEcho;
 
@@ -84,7 +88,6 @@ typedef struct Kirby {
     uint32_t corner[8][24];           /* the balls left, as the view's corner has them (Kirby) */
     bool corner_ok;
     int oam_vt;                       /* the view's top then */
-    bool refresh;                     /* the floors kept are shown: taken again once the table is played */
     bool clean[KB_PLAY_MAX];          /* the row was drawn under the top of the view (not under the ball count) */
     bool table;                       /* the whole table is shown */
     bool field;                       /* a screen with flippers (table, hub, bosses): the pinball controls */
@@ -98,6 +101,9 @@ typedef struct Kirby {
     KbObj last[40];                   /* the sprites of the last picture: their tiles are gone once the view has moved */
     uint8_t last_id[40][2];           /* their tile and attributes */
     int nlast;
+    KbStar trail[KB_TRAIL];
+    uint8_t trail_there, trail_attr;  /* the game's own stars the frame before; their palette */
+    uint32_t trail_n;
     int waited;                       /* pictures of a table just come without its sprites, not shown */
     GBCState *tmp;                    /* the saved state during a ride */
     uint32_t *tmp_fb;                 /* and the screen's picture (it is not in the state) */

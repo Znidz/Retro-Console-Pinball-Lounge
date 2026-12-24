@@ -113,6 +113,7 @@ typedef struct {
     SnTall *sn;                          /* 3.5: a Super Nintendo game (sn.h, sntall.h), else NULL; not in snapshots */
     /* 3.0: the flippers out of the console's view, as last seen up and down (pinball.c, flip_keep); not in snapshots */
     struct FlipKeep *fk;
+    bool plunger;                        /* pb_set_plunger */
     bool wide_field;                     /* pb_set_full_width: Pokemon's field scrolled too (3.1) */
     /* tools only: called for each byte of game state merged from the other half's run */
     void (*merge_fn)(void *pb, uint16_t addr, uint8_t before, uint8_t after, int kind);
@@ -155,6 +156,14 @@ void pb_free(Pinball *pb);
 void pb_load_sram(Pinball *pb, const uint8_t *data, size_t size);
 const uint8_t *pb_sram(Pinball *pb, size_t *size);
 void pb_run_frame(Pinball *pb, uint8_t buttons);
+/* 4.0: the plunger alone, for a front-end that has a control for it (the right stick of a handheld): in most games its key is the
+ * right flipper's too, and that one is what pb_run_frame's buttons press. How it works in the game played:
+ * PB_PLUNGER_NONE    the balls start by themselves (Super Robot, Kirby), or no table is played
+ * PB_PLUNGER_TAP     one strength, as the key goes down (Pokemon Pinball)
+ * PB_PLUNGER_SPRING  pulled as long as the key is held, the ball goes as it is let go (the others) */
+enum { PB_PLUNGER_NONE = 0, PB_PLUNGER_TAP, PB_PLUNGER_SPRING };
+int  pb_plunger(const Pinball *pb);
+void pb_set_plunger(Pinball *pb, bool held);        /* until set again */
 const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride);   /* 0x00RRGGBB */
 int  pb_audio(Pinball *pb, int16_t *out, int max_frames);            /* stereo s16 */
 void pb_set_audio_rate(Pinball *pb, double sample_rate);             /* see gbc_set_audio_rate */

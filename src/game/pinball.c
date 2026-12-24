@@ -1413,6 +1413,7 @@ static uint16_t sn_buttons(const Pinball *pb, uint8_t b)
     if (b & GBC_LEFT) m |= SN_LEFT;
     if (pb->sn->table) {
         if (b & GBC_A) m |= SN_A | (game == SNT_JAKI ? 0 : SN_B);
+        if (pb->plunger) m |= game == SNT_JAKI ? SN_A : SN_B;
         if (b & GBC_DOWN) m |= SN_L;
         if (b & GBC_B) m |= SN_R;
         if (b & GBC_SELECT) m |= SN_L | SN_R;
@@ -1456,9 +1457,10 @@ static uint16_t md_buttons(const Pinball *pb, uint8_t b)
     int game = pb_md_game(pb);
     uint16_t right = game == MDT_PSYCHO ? MD_C : game == MDT_CRUE ? MD_C | MD_A : MD_B, m = 0;
     if (b & GBC_START) m |= MD_START;
-    if (pb->md->table) {
+    if (pb->md->table || pb->md->stage) {
         if (b & GBC_LEFT) m |= MD_LEFT;
         if (b & GBC_A) m |= right | (game == MDT_PSYCHO ? MD_DOWN : 0);
+        if (pb->plunger) m |= game == MDT_PSYCHO ? MD_DOWN : game == MDT_CRUE ? MD_A : MD_B;
         uint8_t tilt = b & (GBC_DOWN | GBC_B | GBC_SELECT);
         if (tilt && game != MDT_CRUE) {
             if (game == MDT_DEVIL) m |= MD_A;
@@ -1513,7 +1515,9 @@ const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ?
 static void back_now(Pinball *pb)
 {
     const Srp *s = pb->srp;
-    if (s->kirby && s->kirby->p->id == KB_KIRBY && !s->kirby->table) bd_kirby(&pb->back, &pb->g);
+    if (s->kirby && s->kirby->on < 2) return;               /* the last picture is still shown (kirby_compose), with its own */
+    if (s->kirby && s->kirby->p->id == KB_KIRBY && !s->kirby->table && !s->kirby->entering) bd_kirby(&pb->back, &pb->g);
+    else if (s->kirby && s->kirby->p->id == KB_GATOR && !s->kirby->table && !s->kirby->entering) bd_gator(&pb->back, &pb->g);
     else if (s->mer && !s->mer->table) bd_mermaid(&pb->back, &pb->g);
     else if (!s->kirby && !s->mer && !s->plain && !s->table) bd_srp(&pb->back, &pb->g);
     else bd_none(pb->back);
@@ -2039,8 +2043,20 @@ static void flip_keep_free(Pinball *pb)
 
 static void view_now(Pinball *pb);
 
+int pb_plunger(const Pinball *pb)
+{
+    if (!pb_playing(pb)) return PB_PLUNGER_NONE;
+    if (pb->md) return pb->md->table ? PB_PLUNGER_SPRING : PB_PLUNGER_NONE;
+    if (pb->sn) return pb->sn->table ? PB_PLUNGER_SPRING : PB_PLUNGER_NONE;
+    if (!pb->srp) return pb_table(pb) >= 0 ? PB_PLUNGER_TAP : PB_PLUNGER_NONE;
+    return pb_is_gator(pb) || pb->srp->mer ? PB_PLUNGER_SPRING : PB_PLUNGER_NONE;
+}
+
+void pb_set_plunger(Pinball *pb, bool held) { pb->plunger = held; }
+
 void pb_run_frame(Pinball *pb, uint8_t buttons)
 {
+    if (pb->plunger && !pb->md && !pb->sn && pb_plunger(pb) != PB_PLUNGER_NONE) buttons |= GBC_A;   /* (theirs: md_buttons, sn_buttons) */
     if (pb->md) {
         uint16_t pad = md_buttons(pb, buttons);
         md_set_pad(pad);
@@ -2147,7 +2163,7 @@ bool pb_narrow(const Pinball *pb) { return pb->narrow; }
 
 int pb_screen(const Pinball *pb)
 {
-    if (pb->md) return pb->md->table ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
+    if (pb->md) return pb->md->table || pb->md->stage ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     if (pb->sn) return pb->sn->table ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     if (pb->srp) return pb->srp->table || pb->srp->field ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     return pb->g.s.wram[W_CurrentScreen - 0xC000];
@@ -2157,7 +2173,7 @@ bool pb_in_game(const Pinball *pb) { return pb_screen(pb) == SCREEN_PINBALL_GAME
 
 bool pb_playing(const Pinball *pb)
 {
-    if (pb->md) return pb->md->table;
+    if (pb->md) return pb->md->table || pb->md->stage;
     if (pb->sn) return pb->sn->table;
     if (pb->srp) return pb->srp->table || pb->srp->field;
     /* the in-game menus stop the bottom message box and raise the window */

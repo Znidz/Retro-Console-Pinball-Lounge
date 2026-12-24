@@ -21,6 +21,7 @@ What the app must feel like, and why it is as it is. A change that goes against 
 | MENU and START on either side of a centred pad | The owner's design |
 | SIDES: BLANK, WALLS, FRAME, BLUR | WALLS only where a table's walls can be repeated; the others get FRAME in its place |
 | Menus and bonus screens are the game's own, centred | They fit already |
+| What surrounds such a screen goes on over the phone's (3.16, the user's wish): a grid, a floor in perspective, a wall, never a black box where the game has a pattern | `backdrop.c`, `mdwall.c` |
 | Missing parts fetched by a sweep | Better than bundled pictures of tables: nothing of a game is in the repository, and lights and colours stay live |
 | A folder of ROMs can be watched | Adding nine games one at a time is tedious |
 | ROMs and patches recognised from their contents | File names are unreliable |

@@ -70,6 +70,8 @@ typedef struct Kirby {
     int id;                           /* the screen's number, read as it came on (Kirby: $C2ED), -1: not yet */
     int on;                           /* frames since the screen came on */
     uint32_t bar[KB_BAR][KB_W];       /* the score bar as last shown */
+    uint32_t gap[KB_BAR][KB_W];       /* 3.15: the bottom floor's last rows, seen in the gap of the bar (KB_GAP..) */
+    bool gap_ok;
     KbObj obj[KB_MAX_OBJ];            /* the objects of the floors out of the view */
     int nobj;
     uint8_t oam[0xA0];                /* the sprites of the frame before, and for how many frames each has been there */

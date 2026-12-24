@@ -211,6 +211,11 @@ static void age_objects(Kirby *k, int vt)
 #define KB_CORNER_W 24                                  /* the balls left (see capture) */
 #define KB_CORNER_H 8
 
+/* 3.15: Kirby's score bar is in two halves, and between them, under the flippers, the floor's last 8 rows are seen: the lower half
+ * of the Maxim Tomato that closes the drain (background) is there. They were taken for the bar's, and it was cut in two */
+#define KB_GAP 64
+#define KB_GAP_W 32
+
 static void capture(Kirby *k, GBC *g, int vt)       /* g: the game, or an echo */
 {
     uint8_t lcdc = g->s.io[0x40];
@@ -228,6 +233,13 @@ static void capture(Kirby *k, GBC *g, int vt)       /* g: the game, or an echo *
         }
         gbc_render_band_line(g, 0, ly, k->canvas[row], KB_W, 0, 0);
         if (ly >= KB_CORNER_H) k->clean[row] = true;
+    }
+    for (int r = 0; r < KB_BAR && k->p->id == KB_KIRBY && view_rows(vt) == 136; r++) {
+        int row = vt + 136 + r - k->p->top;
+        uint32_t line[KB_W];
+        gbc_render_band_line(g, 0, 136 + r, line, KB_W, 0, 0);
+        memcpy(row < k->p->play ? &k->canvas[row][KB_GAP] : &k->gap[r][KB_GAP], &line[KB_GAP], KB_GAP_W * sizeof(uint32_t));
+        if (row >= k->p->play) k->gap_ok = true;
     }
     g->s.io[0x40] = lcdc;
     int stop = (vt + 36) / 72;
@@ -272,7 +284,7 @@ static void echo_start(Kirby *k, int floor, const GBCState *from)
     e->behind = 0;
 }
 
-/* 3.14: the creatures in the middle of the bottom floor (table 0: a face; table 1: Scarfy) are dropped by the game as soon as
+/* 3.14: the creatures in the middle of the bottom floor (table 0: Mr. Frosty; table 1: Scarfy) are dropped by the game as soon as
  * the ball is over that floor, with the letters lit; new ones come a second after it is back. Each is a script in a slot of 16
  * bytes from $DE00: its place, and frames waited. The first one is that second. An echo went on with its old ones, and they
  * vanished as the ball came back: now it is made from the game once they are dropped, and that wait held */
@@ -294,6 +306,17 @@ static void drop_red(const Kirby *k, GBC *g)
     if (k->p->id == KB_KIRBY && k->id == 1 && (stop < 3 || stop > 4)) g->s.wram[W_RED] &= (uint8_t)~0x10;
 }
 
+/* 3.15: the time left of floor f's tomato ($C325 the top's, $C326, $C327 the bottom's; about 16 frames each): the bottom's waits
+ * while the ball is away, the others are gone as soon as it falls past them. An echo's own went down, or stayed */
+#define W_TOMATO 0x0324
+static void follow_tomato(const Kirby *k, GBC *g, int f)
+{
+    if (k->p->id != KB_KIRBY || f < 1 || f > 3) return;
+    uint8_t now = k->g->s.wram[W_TOMATO + f], *mine = &g->s.wram[W_TOMATO + f];
+    if (now) *mine = now;
+    else if (*mine) *mine = 1;                          /* the game takes it off the table when it comes to 0 */
+}
+
 static void hold_centre(const Kirby *k, GBC *g)
 {
     int c = centre_of(k);
@@ -310,6 +333,7 @@ static void echo_frame(Kirby *k, int f)
     pin_ball(k, e);
     if (f == CENTRE_FLOOR) hold_centre(k, g);
     if (f == 2) drop_red(k, g);
+    follow_tomato(k, g, f);
     gbc_set_buttons(g, k->g->s.buttons & (GBC_LEFT | GBC_A));
     gbc_run_frame(g);
     e->frames++;
@@ -707,7 +731,11 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
         }
         g->s.io[0x40] = lcdc;
     }
-    for (int r = 0; r < KB_BAR; r++) memcpy(&dst[(size_t)(p->play + r) * stride], k->bar[r], sizeof k->bar[r]);
+    for (int r = 0; r < KB_BAR; r++) {
+        memcpy(&dst[(size_t)(p->play + r) * stride], k->bar[r], sizeof k->bar[r]);
+        if (k->gap_ok && (k->stale || vt != 72 * p->stop_hi))        /* the ball elsewhere: the bottom floor's, as it is now */
+            memcpy(&dst[(size_t)(p->play + r) * stride + KB_GAP], &k->gap[r][KB_GAP], KB_GAP_W * sizeof(uint32_t));
+    }
     if (rows == 136 && !k->stale) {                      /* the balls left: always at the table's top (3.4: they followed the view) */
         k->corner_ok = p->id == KB_KIRBY;
         for (int r = 0; r < KB_CORNER_H; r++) memcpy(k->corner[r], g->fb[r], sizeof k->corner[r]);

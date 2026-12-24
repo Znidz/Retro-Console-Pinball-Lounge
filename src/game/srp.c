@@ -110,6 +110,8 @@ static bool run_orig(GBC *g, uint16_t addr)
     return false;
 }
 
+static uint16_t caller(GBC *g) { return (uint16_t)(gbc_read(g, g->s.sp) | gbc_read(g, (uint16_t)(g->s.sp + 1)) << 8); }
+
 /* $2332: the visibility test. On the table the whole table is its window; in observe mode (tools) the
  * game's own test runs and decides, and only the world position is noted */
 static bool hk_visible(GBC *g, void *u)
@@ -118,6 +120,9 @@ static bool hk_visible(GBC *g, void *u)
     GBCState *s = &g->s;
     if (!srp->table) return false;
     srp->calls++;
+    srp->tsp = s->sp;
+    srp->tret = caller(g);
+    srp->played = srp->tret == 0x1F89;
     int x = s->b << 8 | s->c, y = s->d << 8 | s->e;
     int hx = s->h, hy = s->l;
     if (x >= 0x8000) x -= 0x10000;
@@ -127,6 +132,8 @@ static bool hk_visible(GBC *g, void *u)
         srp->wvalid = !(s->f & 0x10);
         srp->wx = x;
         srp->wy = y;
+        srp->sx = s->b;
+        srp->sy = s->c;
         gbc_ret(g);
         return true;
     }
@@ -145,9 +152,78 @@ static bool hk_visible(GBC *g, void *u)
         srp->wvalid = true;
         srp->wx = x;
         srp->wy = y;
+        srp->sx = s->b;
+        srp->sy = s->c;
     }
     gbc_ret(g);
     return true;
+}
+
+/* sprites the game has written in its list, into the runtime's: the test had put their object at sx, sy. own_x: x is the
+ * screen's (its scroll is kept at $FFC3), and what is more than a screen and a half to the right is on its left */
+static void take(Srp *srp, int start, int end, bool own_x)
+{
+    const uint8_t *w = srp->g->s.wram;
+    int bx = srp->sx, by = srp->sy, scx = srp->g->s.hram[0xC3 - 0x80];
+    for (int i = start / 4; i < end / 4 && i < 40 && srp->nspr < SRP_MAX_SPR; i++) {
+        const uint8_t *o = &w[0x100 + i * 4];
+        int dy = ((o[0] - by + 128) & 255) - 128;
+        int dx = ((o[1] - bx + 128) & 255) - 128;
+        SrpSprite *d = &srp->spr[srp->nspr++];
+        d->y = (int16_t)(srp->wy + dy - 16);
+        d->x = (int16_t)(own_x ? (o[1] >= 208 ? o[1] - 256 : o[1]) - 8 + scx : srp->wx + dx - 8);
+        d->tile = o[2];
+        d->attr = o[3];
+    }
+}
+
+/* $1F5F: an animated object. $2091: about to write its sprites; $20D1: done */
+static bool hk_object(GBC *g, void *u)
+{
+    (void)g;
+    ((Srp *)u)->played = false;
+    ((Srp *)u)->from = -1;
+    return false;
+}
+
+static bool hk_object_writes(GBC *g, void *u)
+{
+    Srp *srp = (Srp *)u;
+    if (srp->table && srp->played && srp->wvalid) srp->from = g->s.wram[0xB71];
+    return false;
+}
+
+static bool hk_object_done(GBC *g, void *u)
+{
+    Srp *srp = (Srp *)u;
+    uint8_t *w = g->s.wram;
+    int from = srp->from, end = w[0xB71];
+    if (srp->played) srp->wvalid = false;
+    srp->played = false;
+    srp->from = -1;
+    if (from < 0 || end <= from || end > 0xA0) return false;
+    take(srp, from, end, false);
+    if (!srp->observe) {                         /* out of the game's list: the places are free again */
+        memset(&w[0x100 + from], 0, (size_t)(end - from));
+        w[0xB71] = (uint8_t)from;
+    }
+    return false;
+}
+
+/* $07A7: the game's list is complete */
+static void close_list(Srp *srp)
+{
+    memcpy(srp->next, srp->spr, sizeof(SrpSprite) * (size_t)srp->nspr);
+    srp->nnext = srp->nspr;
+    srp->nspr = srp->open = 0;
+    srp->closed = true;
+}
+
+static bool hk_list_done(GBC *g, void *u)
+{
+    (void)g;
+    if (((Srp *)u)->table) close_list((Srp *)u);
+    return false;
 }
 
 /* $2226: the writer of the sprites of an object. Its output (screen coordinates: the position the
@@ -157,7 +233,8 @@ static bool hk_sprites(GBC *g, void *u)
 {
     Srp *srp = (Srp *)u;
     GBCState *s = &g->s;
-    if (!srp->table || !srp->wvalid) return false;
+    int far = caller(g) - srp->tret;
+    if (!srp->table || !srp->wvalid || srp->played || s->sp != srp->tsp || far <= 0 || far > 0x60) return false;     /* another object's test */
     srp->wvalid = false;
     uint8_t *w = s->wram;
     uint8_t saved_idx = w[0xB71];
@@ -165,23 +242,13 @@ static bool hk_sprites(GBC *g, void *u)
     memcpy(saved_buf, &w[0x100], sizeof saved_buf);
     int start = srp->observe ? saved_idx : 0;
     w[0xB71] = (uint8_t)start;
-    int bx = s->b, by = s->c;
+    bool own_x = s->b != srp->sx;                /* a place across the screen worked out by the routine: see srp.h */
     if (!run_orig(g, 0x2226)) {
         memcpy(&w[0x100], saved_buf, sizeof saved_buf);
         w[0xB71] = saved_idx;
         return false;
     }
-    int end = w[0xB71];
-    for (int i = start / 4; i < end / 4 && i < 40 && srp->nspr < SRP_MAX_SPR; i++) {
-        const uint8_t *o = &w[0x100 + i * 4];
-        int dy = ((o[0] - by + 128) & 255) - 128;
-        int dx = ((o[1] - bx + 128) & 255) - 128;
-        SrpSprite *d = &srp->spr[srp->nspr++];
-        d->y = (int16_t)(srp->wy + dy - 16);
-        d->x = (int16_t)(srp->wx + dx - 8);
-        d->tile = o[2];
-        d->attr = o[3];
-    }
+    take(srp, start, w[0xB71], own_x);
     if (!srp->observe) {
         memcpy(&w[0x100], saved_buf, sizeof saved_buf);
         w[0xB71] = saved_idx;
@@ -196,6 +263,11 @@ void srp_init(Srp *srp, GBC *g)
     srp->g = g;
     gbc_add_hook(g, -1, 0x2332, hk_visible, srp);
     gbc_add_hook(g, -1, 0x2226, hk_sprites, srp);
+    gbc_add_hook(g, -1, 0x07A7, hk_list_done, srp);
+    gbc_add_hook(g, -1, 0x1F5F, hk_object, srp);
+    gbc_add_hook(g, -1, 0x2091, hk_object_writes, srp);
+    gbc_add_hook(g, -1, 0x20D1, hk_object_done, srp);
+    srp->from = -1;
 }
 
 void srp_init_plain(Srp *srp, GBC *g)
@@ -241,27 +313,29 @@ void srp_run_frame(Srp *srp)
         } else gbc_run_frame(g);
         return;
     }
-    srp->nspr = 0;
     srp->calls = 0;
-    srp->wvalid = false;
+    srp->closed = false;
+    for (int b = 0; b < 2; b++) memcpy(srp->map[b], &g->s.wram[(2 + b) << 12], sizeof srp->map[b]);
     gbc_run_frame(g);
-    memmove(srp->bgpal_hist[1], srp->bgpal_hist[0], 64 * 2);       /* this frame's end, newest first */
+    memcpy(srp->bgpal_hist[1], srp->bgpal_hist[0], 64);            /* this frame's end, newest first */
     memcpy(srp->bgpal_hist[0], g->s.page[0].bgpal, 64);
-    memmove(srp->obpal_hist[1], srp->obpal_hist[0], 64 * 2);
-    memcpy(srp->obpal_hist[0], g->s.page[0].obpal, 64);
-    if (srp->hist_n < 3) srp->hist_n++;
-    if (srp->table && srp->calls > 0) {          /* the game drew its objects in this frame */
+    if (srp->hist_n < 2) srp->hist_n++;
+    if (srp->table) {                            /* (3.12: also when it draws none for a while: a battle's fade in had no robot) */
         memcpy(srp->last, srp->pend, sizeof(SrpSprite) * (size_t)srp->npend);
         srp->nlast = srp->npend;
-        memcpy(srp->pend, srp->spr, sizeof(SrpSprite) * (size_t)srp->nspr);
-        srp->npend = srp->nspr;
+    }
+    if (srp->nspr && ++srp->open > 4) close_list(srp);             /* (never seen: a list left open) */
+    if (srp->table && srp->closed) {
+        memcpy(srp->pend, srp->next, sizeof(SrpSprite) * (size_t)srp->nnext);
+        srp->npend = srp->nnext;
     }
     bool t = srp_on_table(g);
     if (g->s.io[0x40] & 0x80) {
         /* on at once, off after a few frames that do not match (the rows are streamed in as the screen scrolls) */
         srp->miss = t ? 0 : srp->miss + 1;
         if (t != srp->table && (t || srp->miss >= 3)) {
-            srp->nlast = srp->npend = 0;
+            srp->nlast = srp->npend = srp->nspr = srp->open = 0;
+            srp->wvalid = false;
             srp->table = t;
         }
     }
@@ -441,22 +515,8 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
     if (!pic) return;
     int tw, th;
     srp_board_size(g, &tw, &th);
-    if (*w > 0 && *h > 0 && blank_screen(g)) {           /* 3.4: the console's screen blank between two others: all of the picture */
-        uint32_t c = g->fb[72][80];
-        for (int y = 0; y < *h; y++) for (int x = 0; x < *w; x++) dst[(size_t)y * stride + x] = c;
-        srp->held = 0;
-        return;
-    }
-    {   /* The game changes its palettes at the VBlank (the fades, the lit parts of the table) and the real screen shows
-         * them one or two frames after the work RAM map is changed: with the palettes of the end of the frame, parts of
-         * the table (the flipper pivots) come out in colours that do not belong to their frame. Two frames back matches
-         * the real screen best. */
-        GBCPage *pg = &g->s.page[0];
-        uint8_t keep[64], keep_ob[64];
-        int back = srp->hist_n > 2 ? 2 : srp->hist_n - 1;
-        memcpy(keep, pg->bgpal, 64);
-        memcpy(keep_ob, pg->obpal, 64);
-        if (srp->hist_n) { memcpy(pg->bgpal, srp->bgpal_hist[back], 64); memcpy(pg->obpal, srp->obpal_hist[back], 64); }
+    bool blank = blank_screen(g);
+    {   /* (Up to 3.11 with the palettes of two frames before: it was the map that was a frame early, see below.) */
         /* 3.4: what is left in the game's own list was written without the visibility test: the finishing move of a battle
          * (the player's robot, its shots, the explosion, the name and the points) and other scenes made for the screen
          * where the camera stands. It was missing from the table. (Not the lines of the status bar, taken as they are.) */
@@ -473,9 +533,27 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
         }
         memcpy(&all_spr[n], srp->last, sizeof(SrpSprite) * (size_t)srp->nlast);
         n += srp->nlast;
+        /* 3.12: what changes in the table's map comes to the screen with its patterns, a frame later: until then it is the map
+         * of the frame before (an enemy that changed its pose was in pieces for a frame) */
+        uint8_t now[2][50 * 32];
+        for (int b = 0; b < 2; b++) {
+            memcpy(now[b], &g->s.wram[(2 + b) << 12], sizeof now[b]);
+            memcpy(&g->s.wram[(2 + b) << 12], srp->map[b], sizeof now[b]);
+        }
         srp_render_table(g, pic, SRP_TABLE_W, all_spr, n);
-        memcpy(pg->bgpal, keep, 64);
-        memcpy(pg->obpal, keep_ob, 64);
+        for (int b = 0; b < 2; b++) memcpy(&g->s.wram[(2 + b) << 12], now[b], sizeof now[b]);
+    }
+    if (blank && *w > 0 && *h > 0) {
+        /* 3.4: the console's screen blank between two others: all of the picture. 3.12: if the table drawn is not as plain (the
+         * lowest point of a battle's red lights is nearly so, and the table is there) */
+        uint32_t c = g->fb[72][80];
+        int dark = darkness(c), other = 0, all_px = 0;
+        for (int y = 0; y < th; y += 3) for (int x = 0; x < tw; x += 3, all_px++) other += abs(darkness(pic[(size_t)y * SRP_TABLE_W + x]) - dark) > 44;
+        if (other * 50 > all_px || !(g->s.io[0x40] & 0x80)) {
+            for (int y = 0; y < *h; y++) for (int x = 0; x < *w; x++) dst[(size_t)y * stride + x] = c;
+            srp->held = 0;
+            return;
+        }
     }
     /* The game also draws over the table with changes of the scroll in the middle of the screen (the slot's
      * reels, the fades): a line of the real screen that is not the table's (many more pixels differ than
@@ -493,9 +571,9 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
             all += a > b ? a : b;
         }
     }
-    bool fade = srp->hist_n > 2 && palette_moves(srp->bgpal_hist[2], srp->bgpal_hist[1]);
+    bool fade = srp->hist_n > 1 && palette_moves(srp->bgpal_hist[1], srp->bgpal_hist[0]);
     SRP_TRACE(far, all, fade);
-    if (all > 0 && far * 100 > all * SRP_OTHER && srp->held < SRP_HOLD && *w > 0) {
+    if (!blank && all > 0 && far * 100 > all * SRP_OTHER && srp->held < SRP_HOLD && *w > 0) {
         /* the table's map with the pictures of another screen (they are loaded one after the other, while the console shows
          * something else): the last picture stays */
         srp->held++;
@@ -504,16 +582,32 @@ void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
     srp->held = 0;
     /* (in a fade the whole table is one step from the screen: a brighter box). 3.4: every line from the first to the last of
      * them: the slot's panel sliding in had holes, its lines that differ little */
-    int l0 = 144, l1 = -1, n = tx + 160 <= tw ? 160 : tw - tx;
+    int l0 = 144, l1 = -1, c0 = 160, c1 = -1, n = tx + 160 <= tw ? 160 : tw - tx;
+    uint8_t obj[144][160];                               /* 3.12: where the runtime's sprites are: the console's screen is without them */
+    memset(obj, 0, sizeof obj);
+    for (int i = 0; i < srp->nlast; i++)
+        for (int y = 0, h = g->s.io[0x40] & 4 ? 16 : 8; y < h; y++)
+            for (int x = 0; x < 8; x++) {
+                int sx = srp->last[i].x + x - tx, sy = srp->last[i].y + y - ty;
+                if (sx >= 0 && sx < 160 && sy >= 0 && sy < 144) obj[sy][sx] = 1;
+            }
+    if (clock_on) for (int y = 0; y < 42; y++) memset(&obj[y][128], 1, 32);            /* (the time and the bar are not shown there) */
     for (int y = SRP_HUD_H; y < 144 && !fade; y++) {
-        int row = ty + y, diff = 0;
+        int row = ty + y, diff = 0, a = 160, b = -1;
         if (row < 0 || row >= th) continue;
         const uint32_t *t = &pic[(size_t)row * SRP_TABLE_W + tx];
-        for (int x = 0; x < n; x++) diff += (t[x] & 0xFFFFFF) != (g->fb[y][x] & 0xFFFFFF);
-        if (diff > SRP_PATCH_PIXELS) { if (l0 > y) l0 = y; l1 = y; }
+        for (int x = 0; x < n; x++)
+            if (!obj[y][x] && ((t[x] ^ g->fb[y][x]) & 0xFFFFFF)) { diff++; if (a > x) a = x; b = x; }
+        if (diff <= SRP_PATCH_PIXELS) continue;
+        if (l0 > y) l0 = y;
+        l1 = y;
+        if (c0 > a) c0 = a;
+        if (c1 < b) c1 = b;
     }
+    if (clock_on && l0 < 42 && c1 > 127) c1 = 127;
     for (int y = l0; y <= l1; y++)
-        if (ty + y >= 0 && ty + y < th && n > 0) memcpy(&pic[(size_t)(ty + y) * SRP_TABLE_W + tx], g->fb[y], (size_t)n * sizeof(uint32_t));
+        if (ty + y >= 0 && ty + y < th && c1 >= c0)
+            memcpy(&pic[(size_t)(ty + y) * SRP_TABLE_W + tx + c0], &g->fb[y][c0], (size_t)(c1 - c0 + 1) * sizeof(uint32_t));
     int x0 = (tw - 160) / 2;
     for (int y = 0; y < SRP_HUD_H; y++) {
         uint32_t *row = &pic[(size_t)(th + y) * SRP_TABLE_W];

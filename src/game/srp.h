@@ -43,7 +43,15 @@ typedef struct {
  * list at $C100, the index at $CB71). Objects outside the window are not drawn at all (the flippers
  * while the ball is at the top). With the runtime on a table, the test takes the whole table for its
  * window (the position it returns is the world position's low bytes) and the writer's output is taken
- * out of the list and kept in table coordinates, the game's own list left as it was. */
+ * out of the list and kept in table coordinates, the game's own list left as it was.
+ *
+ * 3.12: the animated objects ($1F5F: the robots of a battle, their shots, the explosions) do not go through $2226: the
+ * routine makes the test, if the object is on the table and not on the screen (bit 5 of its first byte), and writes the
+ * sprites itself. Left in the game's list they were taken for the screen's: as far down the table as the camera was.
+ *
+ * A write belongs to the last test only if the same routine makes both (checked over a million frames: then its place is
+ * the one the test returned, to the pixel). The one exception is the opening of a battle (WARNING, the two halves of the
+ * capsule, the sparks): it asks whether the middle is in view, and works out B itself, a place on the screen. */
 #define SRP_MAX_SPR 96
 
 typedef struct {
@@ -55,18 +63,24 @@ typedef struct {
     int calls;                   /* visibility tests in the frame being run */
     bool wvalid;                 /* the last test passed and its sprites are not written yet */
     int wx, wy;                  /* its world position */
-    SrpSprite spr[SRP_MAX_SPR];  /* the frame being run */
-    int nspr;
-    SrpSprite pend[SRP_MAX_SPR]; /* the objects drawn in the last frame in which the game drew them */
+    uint8_t sx, sy;              /* what it returned: B, C */
+    uint16_t tsp, tret;          /* who asked: the stack and the place in the ROM */
+    bool played;                 /* the test was for an animated object ($1F5F), which writes its sprites itself */
+    int from;                    /* ... the first of them in the game's list, -1: not yet */
+    SrpSprite spr[SRP_MAX_SPR];  /* the list being written: the game may take two frames over one (3.12: half of the objects were missing) */
+    int nspr, open;              /* ... for so many frames */
+    bool closed;                 /* it was finished in this frame: the game's $07A7 */
+    SrpSprite pend[SRP_MAX_SPR]; /* the last one finished */
     int npend;
+    SrpSprite next[SRP_MAX_SPR]; /* finished in this frame */
+    int nnext;
     SrpSprite last[SRP_MAX_SPR]; /* the frame before that one: what goes with the picture of the screen, which the game
                                   * shows with its list of objects one frame late (the OAM is copied at the VBlank) */
     int nlast;
-    /* the tile data and palettes at the end of each of the last frames (srp_compose) */
-    uint8_t obpal_hist[3][64];        /* the same for the sprites' */
+    uint8_t map[2][50 * 32];     /* the table's map (tiles, attributes) as the frame began: the one the screen shows (3.12) */
     uint32_t *work;                   /* the picture being made */
     int held;                         /* frames the last picture has been kept for (srp_compose) */
-    uint8_t bgpal_hist[3][64];   /* the background palettes at the end of each of the last frames, newest first */
+    uint8_t bgpal_hist[2][64];   /* the background palettes at the end of this frame and the one before (a fade) */
     int hist_n;
     bool plain;                  /* not Super Robot Pinball: a game played on its own 160 x 144 screen (srp_init_plain) */
     bool field;                  /* plain: a screen with flippers (the pinball controls) */
@@ -95,7 +109,7 @@ int srp_visible_sprites(const GBC *g, SrpSprite *out, int max);
 void srp_viewport(const GBC *g, int *tx, int *ty);
 
 /* ----- the picture ----- */
-#define SRP_PATCH_PIXELS 64                         /* a screen line with more pixels than this different from the table's is taken as it is */
+#define SRP_PATCH_PIXELS 10                         /* a screen line with more pixels than this different from the table's is taken as it is */
 #define SRP_HUD_H   10                              /* the game's own status bar: the top lines of its screen */
 #define SRP_PIC_W   SRP_TABLE_W
 #define SRP_PIC_H   (SRP_TABLE_H + SRP_HUD_H)       /* the largest picture of Super Robot Pinball */

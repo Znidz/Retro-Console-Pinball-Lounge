@@ -2342,7 +2342,8 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
         pb->srp->table = !pb->srp->plain && srp_on_table(&pb->g);
         if (pb->srp->kirby) kirby_reset(pb->srp->kirby);
         if (pb->srp->mer) mer_reset(pb->srp->mer);
-        pb->srp->nspr = pb->srp->npend = pb->srp->nlast = 0;
+        pb->srp->nspr = pb->srp->npend = pb->srp->nlast = pb->srp->nnext = 0;
+        pb->srp->open = pb->srp->closed = 0;
         srp_compose(pb->srp, pb->srp_pic, SRP_PIC_W, &pb->srp_w, &pb->srp_h);
         return 0;
     }

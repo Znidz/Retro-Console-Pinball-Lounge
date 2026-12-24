@@ -79,6 +79,7 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **Code that runs on several threads has no `static` buffers.** The echoes of the Super Nintendo draw their lines at the same time.
 - **Patterns in the video memory may be those of the part of the table where the ball is**, not of the whole table (Devil Crash): drawn for another part they are wrong pictures at the right places.
 - **A ball that goes from a board to another is drawn by neither** while it is past the edge of the console's screen: it vanished in the gap (Battle Pinball). Draw it on the whole picture, from its place in the game's memory.
+- **A game may have more than one routine that writes sprites.** Look for everything that touches its list (here `$CB71`). What is left there is not always made for the screen: a robot at a place of the table went down with the camera (Super Robot).
 - **An echo's ball must be where nothing meets it.** Held in the open, creatures fight it, and a second ball is seen when its looks change (Kirby and Scarfy).
 - **An echo that arrives still holding the plunger's key ignores the player's**: its flippers are dead for a second. It lives only once that key is let go.
 - **A bot that presses START on a table pauses the game**, and everything measured after that is wrong.

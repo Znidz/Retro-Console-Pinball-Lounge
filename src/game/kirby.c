@@ -272,12 +272,44 @@ static void echo_start(Kirby *k, int floor, const GBCState *from)
     e->behind = 0;
 }
 
+/* 3.14: the creatures in the middle of the bottom floor (table 0: a face; table 1: Scarfy) are dropped by the game as soon as
+ * the ball is over that floor, with the letters lit; new ones come a second after it is back. Each is a script in a slot of 16
+ * bytes from $DE00: its place, and frames waited. The first one is that second. An echo went on with its old ones, and they
+ * vanished as the ball came back: now it is made from the game once they are dropped, and that wait held */
+static const struct { int id; uint16_t slot, wait; } CENTRE[] = { { 0, 0x1E10, 0x68AF }, { 1, 0x1E20, 0x6833 } };
+#define CENTRE_FLOOR 3
+
+static int centre_of(const Kirby *k)
+{
+    if (k->p->id != KB_KIRBY) return -1;
+    for (int i = 0; i < (int)(sizeof CENTRE / sizeof CENTRE[0]); i++) if (CENTRE[i].id == k->id) return i;
+    return -1;
+}
+
+/* table 1's red ball, on the middle floor, is the same: off (bit 4 of $C3F6) when the ball comes there from another floor */
+#define W_RED 0x03F6
+static void drop_red(const Kirby *k, GBC *g)
+{
+    int stop = k->g->s.hram[k->p->stop_h];
+    if (k->p->id == KB_KIRBY && k->id == 1 && (stop < 3 || stop > 4)) g->s.wram[W_RED] &= (uint8_t)~0x10;
+}
+
+static void hold_centre(const Kirby *k, GBC *g)
+{
+    int c = centre_of(k);
+    if (c < 0) return;
+    uint8_t *s = &g->s.wram[CENTRE[c].slot];
+    if ((s[0] | s[1] << 8) == CENTRE[c].wait) s[2] = 0;
+}
+
 /* one frame of an echo; it ends if it leaves its floor */
 static void echo_frame(Kirby *k, int f)
 {
     KbEcho *e = &k->echo[f];
     GBC *g = e->g;
     pin_ball(k, e);
+    if (f == CENTRE_FLOOR) hold_centre(k, g);
+    if (f == 2) drop_red(k, g);
     gbc_set_buttons(g, k->g->s.buttons & (GBC_LEFT | GBC_A));
     gbc_run_frame(g);
     e->frames++;
@@ -309,12 +341,16 @@ static void echo_seek(Kirby *k, int f)
     for (int n = 0; n < 6; n++) {
         int stop = g->s.hram[k->p->stop_h];
         uint8_t y = stop < 2 * f ? 140 : stop > 2 * f ? 2 : 100, vhi = stop > 2 * f ? 0xFF : 0;
+        g->s.hram[H_BALL_Y - 2] = PIN_X;                /* 3.14: beside the table: it rolled over a star, and one more was lit there */
         g->s.hram[H_BALL_Y] = y;
         g->s.hram[H_BALL_VY] = 0;
         g->s.hram[H_BALL_VY + 1] = vhi;
-        if (k->p->wram_ball) { g->s.wram[W_BALL_Y] = y; g->s.wram[W_BALL_VY] = 0; g->s.wram[W_BALL_VY + 1] = vhi; }
+        if (k->p->wram_ball) { g->s.wram[W_BALL_Y - 2] = PIN_X; g->s.wram[W_BALL_Y] = y; g->s.wram[W_BALL_VY] = 0; g->s.wram[W_BALL_VY + 1] = vhi; }
+        if (f == CENTRE_FLOOR) hold_centre(k, g);
         gbc_set_buttons(g, 0);
+        g->quick_off = true;
         gbc_run_frame(g);
+        g->quick_off = false;
         g->s.apu.ring_r = g->s.apu.ring_w;
         int id = k->p->id == KB_KIRBY ? g->s.wram[W_SCREEN] : g->s.hram[0x57];
         bool lcd = g->s.io[0x40] & 0x80;
@@ -359,6 +395,12 @@ static void echoes_run(Kirby *k, int vt)
         } else if (k->echo[here].live) k->echo[here].behind++;
         if (k->kept && k->kept_age == 0) *k->kept = k->g->s;
     }
+    if (stop < 2 * CENTRE_FLOOR - 1 && k->stop_was >= 2 * CENTRE_FLOOR - 1 && centre_of(k) >= 0) {      /* what is there is dropped now */
+        KbEcho *e = &k->echo[CENTRE_FLOOR];
+        e->live = false;
+        e->seek = e->wait = 0;
+    }
+    k->stop_was = stop;
     for (int f = 0; f < 4; f++) {
         KbEcho *e = &k->echo[f];
         if (f == here) { e->seek = 0; continue; }
@@ -610,13 +652,15 @@ static void draw_stale(const Kirby *k, uint32_t *dst, int stride)
 static void draw_objects(const GBC *g, const Kirby *k, uint32_t *dst, int stride, int top, int live0, int live1, bool echo)
 {
     const uint8_t *oam = g->s.page[0].oam;
+    bool half = echo && view_rows(k->vt) == 144;        /* the view is on a part of this floor: what crosses its edge is the game's to draw */
     if (!(g->s.io[0x40] & 0x02)) return;
     for (int i = 39; i >= 0; i--) {
         const uint8_t *o = &oam[i * 4];
         if (!o[0] || o[0] >= 160 || !o[1] || o[1] >= 168 || is_flipper(o) || (echo && passing(k->p, o[2]))) continue;
         uint32_t px[16][8];
-        int h = sprite_pixels(g, o[2], o[3], px);
-        draw_pixels(dst, stride, k->p->play, o[1] - 8, top + o[0] - 16, h, px, live0, live1);
+        int h = sprite_pixels(g, o[2], o[3], px), y = top + o[0] - 16;
+        if (half && y < live1 && y + h > live0) continue;
+        draw_pixels(dst, stride, k->p->play, o[1] - 8, y, h, px, live0, live1);
     }
 }
 

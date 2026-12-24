@@ -26,6 +26,7 @@ What the app must feel like, and why it is as it is. A change that goes against 
 | ROMs and patches recognised from their contents | File names are unreliable |
 
 - **Nothing stops because the ball is elsewhere** (the user's wish, for all games): enemies move, lamps flash and flippers answer on the whole table. Kirby and Gator run each floor in a machine of its own (`KbEcho`), the games of the Mega Drive and the Super Nintendo each part of the table (`mdecho.c`, `sntall.c`). Little Mermaid II's are the same game with its camera elsewhere (`MerEcho`).
+- **What is shown out of view is what the player will find there** (3.14): Scarfies go with the ball that leaves their floor, as in the game, not when it comes back.
 - **A creature is the same one wherever the camera is** (3.9, the user's wish, for Devil Crash): an echo's goes its own way, and jumps when the camera comes. Where a game keeps its creatures' places itself, they are drawn from there; echoes only for what does not move.
 - **One colour around a cutscene or a menu**, above and below it, and the picture as wide as the screen whatever its size.
 - **A screen on a gradient goes on above and below it** (the user's wish, for Battle Pinball's title): its colours continue as they were going, slower and slower (`gradient` in `design.c`), and a beam of light on black runs the whole height (`beam`). Found from the picture, for any game.

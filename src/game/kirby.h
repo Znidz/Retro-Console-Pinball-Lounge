@@ -77,6 +77,7 @@ typedef struct Kirby {
     uint8_t look[2], look_attr[2];    /* the flippers, left and right: 0 at rest, 1, 2 up; their palette */
     GBCState *kept;                   /* the game a moment ago, at a whole floor's stop (echoes_run) */
     int kept_age, kept_floor;
+    int stop_was;                     /* the stop the frame before (echoes_run) */
     KbEcho echo[4];                   /* by floor (world rows 144 x floor) */
     uint32_t corner[8][24];           /* the balls left, as the view's corner has them (Kirby) */
     bool corner_ok;

@@ -6,7 +6,7 @@ For Linux handhelds with buttons and a wide screen; the first one aimed at is th
 
 ## Building
 
-`platform/portmaster/build.sh` makes `build/pinball-lounge.zip`, ready to unzip into `roms/ports`: `ZIG=/path/zig sh platform/portmaster/build.sh`. The program needs glibc 2.17 or later. On a PC, for tests: the same sources with gcc, `$(sdl2-config --cflags)` and `-lpthread -lm -ldl`.
+`platform/portmaster/build.sh` makes `build/pinball-lounge.zip`, ready to unzip into `roms/ports`: `ZIG=/path/zig sh platform/portmaster/build.sh`. The program needs glibc 2.27 or later (`GLIBC` in `build.sh`). GitHub builds it at each push and publishes it beside the APK. On a PC, for tests: the same sources with gcc, `$(sdl2-config --cflags)` and `-lpthread -lm -ldl`.
 
 ## The picture
 

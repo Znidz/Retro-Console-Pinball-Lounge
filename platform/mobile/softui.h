@@ -5,6 +5,8 @@
 #ifndef PB_SOFTUI_H
 #define PB_SOFTUI_H
 
+#include "crt_look.h"
+#include "lcd_look.h"
 #include "ui.h"
 #include "../../src/front/font5x7.h"
 #include <math.h>
@@ -96,6 +98,22 @@ static void su_texel(const UiItem *it, const uint32_t *px, int stride, float x, 
     su_tone(it->colors, c);
 }
 
+typedef struct { const UiItem *it; const uint32_t *px; int stride; } SuPic;
+
+static void su_cell(const void *of, float x, float y, float c[3])
+{
+    const SuPic *p = (const SuPic *)of;
+    su_texel(p->it, p->px, p->stride, x, y, c);
+}
+
+static void su_fetch(const void *of, float x, float y, float c[3])
+{
+    const SuPic *p = (const SuPic *)of;
+    float x0 = floorf(x - 0.5f), y0 = floorf(y - 0.5f), fx = x - 0.5f - x0, fy = y - 0.5f - y0, q[4][3];
+    for (int i = 0; i < 4; i++) su_texel(p->it, p->px, p->stride, x0 + (i & 1), y0 + (i >> 1), q[i]);
+    for (int k = 0; k < 3; k++) c[k] = (q[0][k] * (1 - fx) + q[1][k] * fx) * (1 - fy) + (q[2][k] * (1 - fx) + q[3][k] * fx) * fy;
+}
+
 static uint32_t su_filtered(const UiItem *it, const uint32_t *px, int stride, float u, float v, float scale)
 {
     float pxx = floorf(u), pyy = floorf(v), col[3];
@@ -139,7 +157,14 @@ static void su_game(uint32_t *fb, int W, int H, const UiItem *it, const uint32_t
     if (!px) return;
     float u0 = 0, v0 = 0, u1 = (float)fw, v1 = (float)fh;
     if (it->sx1 > it->sx0) { u0 = it->sx0; v0 = it->sy0; u1 = it->sx1; v1 = it->sy1; }
-    float scale = it->w / (u1 - u0);
+    float scale = it->w / (u1 - u0), time[2];
+    static unsigned frame;
+    bool crt = ui_filter_crt(it->filter) && !it->keyed, lcd = ui_filter_lcd(it->filter) && !it->keyed;
+    LcdLook cells = lcd_look(it->filter, scale, it->h / (v1 - v0));
+    CrtLook look = crt_look(it->filter, scale, it->h / (v1 - v0));
+    SuPic pic = { it, px, stride };
+    if (crt) frame++;
+    crt_time(frame, time);
     int X0 = (int)ceilf(it->x - 0.5f), X1 = (int)ceilf(it->x + it->w - 0.5f), Y0 = (int)ceilf(it->y - 0.5f), Y1 = (int)ceilf(it->y + it->h - 0.5f);
     for (int y = Y0 < 0 ? 0 : Y0; y < Y1 && y < H; y++) {
         float v = v0 + (y + 0.5f - it->y) * (v1 - v0) / it->h;
@@ -151,9 +176,17 @@ static void su_game(uint32_t *fb, int W, int H, const UiItem *it, const uint32_t
             if (sx < 0 || sx >= fw) continue;
             uint32_t *o = &fb[(size_t)y * W + x], p = px[(size_t)sy * stride + sx];
             if (it->keyed && !(p >> 24)) continue;
-            if (it->filter && u >= it->fx0 && u < it->fx1 && v >= it->fy0 && v < it->fy1)
+            if (crt && u >= it->fx0 && u < it->fx1 && v >= it->fy0 && v < it->fy1) {
+                float c[3];
+                crt_pixel(&look, su_fetch, &pic, u, v + look.shift, x, time, c);
+                *o = ((uint32_t)(c[0] * 255.f + 0.5f) << 16) | ((uint32_t)(c[1] * 255.f + 0.5f) << 8) | (uint32_t)(c[2] * 255.f + 0.5f);
+            } else if (lcd && u >= it->fx0 && u < it->fx1 && v >= it->fy0 && v < it->fy1) {
+                float c[3];
+                lcd_pixel(&cells, su_cell, &pic, u + cells.shift[0], v + cells.shift[1], c);
+                *o = ((uint32_t)(c[0] * 255.f + 0.5f) << 16) | ((uint32_t)(c[1] * 255.f + 0.5f) << 8) | (uint32_t)(c[2] * 255.f + 0.5f);
+            } else if (it->filter && !lcd && u >= it->fx0 && u < it->fx1 && v >= it->fy0 && v < it->fy1)
                 *o = su_filtered(it, px, stride, u, v, scale);
-            else if (it->colors) {
+            else if (it->colors && !lcd) {
                 float c[3];
                 su_texel(it, px, stride, (float)sx, (float)sy, c);
                 *o = ((uint32_t)(c[0] * 255.f + 0.5f) << 16) | ((uint32_t)(c[1] * 255.f + 0.5f) << 8) | (uint32_t)(c[2] * 255.f + 0.5f);

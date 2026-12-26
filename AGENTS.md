@@ -55,8 +55,10 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 | `platform/mobile/app.c` | the app: ROMs, patches, saves, settings, menu actions |
 | `platform/mobile/screen.c` | the picture of the whole screen; FULL WIDTH scrolling |
 | `platform/mobile/design.c` | layout and drawing of the game, its surroundings and the controls |
+| `platform/mobile/crt_look.h`, `lcd_look.h` | the looks of a television and of the Game Boys' screens: one GLSL shader each, and the same in C |
+| `platform/mobile/shell.h` | the console drawn around a Game Boy game (SIDES: CONSOLE), a design of its own |
 | `platform/mobile/ui.c` | touches, menu, game picker; makes the display list |
-| `platform/portmaster/` | the version for handhelds with buttons (SDL2): `main_sdl.c`, `build.sh`, [NOTES.md](platform/portmaster/NOTES.md) |
+| `platform/portmaster/` | the version for handhelds with buttons (SDL2): `main_sdl.c`, `crt_gl.h` (the looks, in SDL's own OpenGL), `build.sh`, [NOTES.md](platform/portmaster/NOTES.md) |
 | `platform/android/`, `ios/`, `linux/`, `macos/`, `windows/` | each system's own part |
 | `tools/uisim.c` | the simulated phone; `tools/mdprobe.c`: looking inside a Mega Drive game |
 
@@ -91,4 +93,6 @@ The APK is built by GitHub at each push to `main` (`.github/workflows/android.ym
 - **A call for each pixel of a whole table is most of the frame** (3.10: Psycho Pinball, 260,000 pixels, six layers, and each echo's own): read patterns 8 pixels at once, mix layers 16 at once, copy rows. Check with a sum of every picture of a long game, before and after: it must be the same.
 - **Work saved for a moment is a hitch at that moment.** An echo 12 to 24 frames behind caught up in the one frame where the ball changed floor: a few frames at a time is not seen (Kirby).
 - **A choice made in the part of a table shown changes as that part moves** (4.0: the bricks beside a close-up): make it for the whole table, then cut it.
+- **A picture drawn by our own OpenGL into one of SDL's has red first**: an ARGB one came out with red and blue the wrong way round (the turned screen of a handheld).
+- **An SDL picture whose fourth byte is 0 adds no light** (`SDL_BLENDMODE_ADD` counts it): the looks were dim. Use a kind without that byte.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

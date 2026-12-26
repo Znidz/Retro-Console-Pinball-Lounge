@@ -27,6 +27,8 @@
 SDL_FNS(SDL_DECL)
 #undef SDL_DECL
 static int (*dyn_rumble)(SDL_GameController *, Uint16, Uint16, Uint32);
+static int (*dyn_flush)(SDL_Renderer *);           /* (2.0.10; for crt_gl.h, that does without) */
+static void *(*dyn_glproc)(const char *);
 
 static bool sdl_load(void)
 {
@@ -38,6 +40,8 @@ static bool sdl_load(void)
     SDL_FNS(SDL_FIND)
 #undef SDL_FIND
     *(void **)&dyn_rumble = dlsym(lib, "SDL_GameControllerRumble");
+    *(void **)&dyn_flush = dlsym(lib, "SDL_RenderFlush");
+    *(void **)&dyn_glproc = dlsym(lib, "SDL_GL_GetProcAddress");
     return true;
 }
 

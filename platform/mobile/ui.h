@@ -74,8 +74,18 @@ enum { UI_TOUCH_TILT = 0, UI_TOUCH_FLIPPERS, UI_TOUCH_OFF, UI_TOUCHES };
 
 /* the screen filters of the game (the classic ones of the emulators): none (sharp pixels), dots
  * (each pixel a round dot, a little glow between them), LCD (the grid of a liquid crystal screen,
- * the red, green and blue of each cell side by side) */
-enum { UI_FILTER_NONE = 0, UI_FILTER_DOT, UI_FILTER_LCD, UI_FILTERS };
+ * the red, green and blue of each cell side by side). 4.0, the user's wish: those two for the Game Boy, DOT at first; for the
+ * consoles of a television, none at first, or a cathode ray tube (crt_look.h): SCAN its lines alone; SVIDEO a good set and a good
+ * cable: its grille, some light around what is bright, colours a little wide, a faint grain; RF the aerial's cable: soft, colours that
+ * run, noise */
+enum { UI_FILTER_NONE = 0, UI_FILTER_DOT, UI_FILTER_LCD, UI_FILTER_SCAN, UI_FILTER_SVIDEO, UI_FILTER_RF,
+       UI_FILTER_GBC, UI_FILTER_DMG,    /* the screens of the two Game Boys (lcd_look.h): the colour one for all their games; the green one for those that
+                                         * were made for it (Kirby, 'Gator), played then as they were, without their colour patch */
+       UI_FILTERS };
+static inline bool ui_filter_crt(int f) { return f >= UI_FILTER_SCAN && f <= UI_FILTER_RF; }
+static inline bool ui_filter_lcd(int f) { return f == UI_FILTER_GBC || f == UI_FILTER_DMG; }
+int ui_filter_next(int filter, bool tv, bool dmg);      /* the one after it, for a console of the television, for a game of the first Game Boy */
+const char *ui_filter_name(int filter);
 /* the colours of the screen: the game's own (a Game Boy Color), black and white, the four greens of
  * the first Game Boy's screen (in shades between them) */
 enum { UI_COLORS_ORIGINAL = 0, UI_COLORS_BW, UI_COLORS_GREEN, UI_COLORSETS };
@@ -132,6 +142,7 @@ typedef struct {
                                        follow the ball (screen.c), else WHOLE TABLE */
     bool view_ok;                   /* VIEW does something for this game (a table taller than the screen's shape) */
     int sides;                      /* SIDES: ND_SIDES_* beside a picture narrower than the screen (chosen) */
+    bool tv;                        /* 4.0: a console of the television is played (pb_on_tv): no CONSOLE for its sides */
     bool walls_ok;                  /* this game's walls tile (Kirby, Gator): WALLS for it, else FRAME (app.c) */
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
     float wvel;                     /* FULL WIDTH: how far the view moved in the last frame */

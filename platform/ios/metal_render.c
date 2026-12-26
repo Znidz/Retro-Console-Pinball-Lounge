@@ -59,7 +59,7 @@ static const char *MSL =
     "  return float4(color.rgb * a, a);\n"
     "}\n"
     /* The game image, uv in texels; the pixels are 0x00RRGGBB, in memory order B, G, R: a BGRA texture.
-     * filter: 0 sharp pixels; over frect (texels: x0, y0, x1, y1), 1 dots, 2 LCD; colors: 0 the game's,
+     * filter: 0 sharp pixels; over frect (texels: x0, y0, x1, y1), 1 dots, 2 LCD, 3 to 5 a television; colors: 0 the game's,
      * 1 black and white, 2 the four greens of the Game Boy (see gles_render.c) */
     "struct Game { float4 frect; float2 texsize; float2 scale; float2 fsize; float filter; float colors; float keyed; };\n"
     "float3 tone(float3 c, float colors) {\n"
@@ -81,6 +81,24 @@ static const char *MSL =
     "  float spread = mix(1.05f, 0.95f, dot(c, float3(0.30f, 0.59f, 0.11f)));\n"
     "  return c * exp(-2.4f * length(f - o) * spread);\n"
     "}\n"
+    "float3 crt(texture2d<float> tex, constant Game &g, float2 uv, float2 at) {\n"        /* 4.0: a plainer one than crt_look.h: the two nearest lines, each a beam wider where it is bright; 4 stripes, 5 slots */
+    "  float y = uv.y - 0.5f, r = floor(y), f = y - r, x = uv.x - 0.5f;\n"
+    "  float c = floor(x) + smoothstep(0.15f, 0.85f, fract(x));\n"
+    "  float3 a = texel(tex, g, float2(c, r)), b = texel(tex, g, float2(c, r + 1.0f));\n"
+    "  float2 w = float2(0.24f) + 0.11f * float2(max(a.r, max(a.g, a.b)), max(b.r, max(b.g, b.b)));\n"
+    "  a *= a; b *= b;\n"
+    "  float3 lines = 1.25f * (a * exp(-f * f / (2.0f * w.x * w.x)) + b * exp(-(1.0f - f) * (1.0f - f) / (2.0f * w.y * w.y)));\n"
+    "  float3 col = mix(mix(a, b, float3(smoothstep(0.3f, 0.7f, f))), lines, float3(clamp((g.scale.y - 1.5f) / 1.5f, 0.0f, 1.0f)));\n"
+    "  if (g.filter > 3.5f) {\n"
+    "    float s = max(1.0f, floor(g.scale.x / 4.0f));\n"
+    "    float2 q = floor(at / s);\n"
+    "    float k = fmod(q.x, 3.0f), dim = g.filter > 4.5f ? 0.45f : 0.35f;\n"
+    "    float3 m = k < 0.5f ? float3(1.0f, dim, dim) : k < 1.5f ? float3(dim, 1.0f, dim) : float3(dim, dim, 1.0f);\n"
+    "    if (g.filter > 4.5f) m *= fmod(q.y + 2.0f * fmod(floor(q.x / 3.0f), 2.0f), 4.0f) < 0.5f ? 0.5f : 1.0f;\n"
+    "    col *= m * 1.55f;\n"
+    "  }\n"
+    "  return sqrt(clamp(col, 0.0f, 1.0f));\n"
+    "}\n"
     "fragment float4 fs_game(VOut i [[stage_in]], texture2d<float> tex [[texture(0)]],\n"
     "                        constant Game &g [[buffer(0)]]) {\n"
     "  constexpr sampler sm(filter::linear, address::clamp_to_edge);\n"
@@ -88,7 +106,8 @@ static const char *MSL =
     "  if (g.filter > 0.5f && uv.x >= g.frect.x && uv.x < g.frect.z && uv.y >= g.frect.y && uv.y < g.frect.w) {\n"
     "    float2 p = floor(uv);\n"
     "    float3 col;\n"
-    "    if (g.filter < 1.5f) {\n"
+    "    if (g.filter > 2.5f) col = crt(tex, g, uv, i.position.xy);\n"
+    "    else if (g.filter < 1.5f) {\n"
     "      float2 f = fract(uv) - float2(0.5f);\n"
     "      float3 mid = dot_of(tex, g, p, float2(0.0f, 0.0f), f);\n"
     "      float3 s = mid + dot_of(tex, g, p, float2(-1.0f, -1.0f), f) + dot_of(tex, g, p, float2(0.0f, -1.0f), f)\n"
@@ -326,7 +345,7 @@ void mr_frame(MtlRenderer *r, id layer, const UiList *l, int w, int h, const uin
             float q[16] = { x0, y0, u0, v0,  x1, y0, u1, v0,  x0, y1, u0, v1,  x1, y1, u1, v1 };
             memcpy(v, q, sizeof q);
             GameU u = { { it->fx0, it->fy0, it->fx1, it->fy1 }, { (float)GAME_TEX_W, (float)GAME_TEX_H }, { it->w / (u1 - u0), it->h / (v1 - v0) },
-                        { (float)fw, (float)fh }, (float)it->filter, (float)it->colors, it->keyed ? 1.0f : 0.0f, { 0, 0, 0 } };
+                        { (float)fw, (float)fh }, (float)(ui_filter_lcd(it->filter) ? UI_FILTER_LCD : it->filter), (float)(it->filter == UI_FILTER_DMG ? UI_COLORS_GREEN : it->colors), it->keyed ? 1.0f : 0.0f, { 0, 0, 0 } };
             MSG(void, (const void *, NSUInteger, NSUInteger), enc, "setFragmentBytes:length:atIndex:", &u, sizeof u, 0);
             MSG(void, (id, NSUInteger), enc, "setFragmentTexture:atIndex:", r->tex_game[s], 0);
             draw(enc, PRIM_TRIANGLE_STRIP, 4);

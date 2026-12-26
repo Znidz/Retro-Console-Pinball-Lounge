@@ -48,6 +48,9 @@ typedef struct {
     bool gen;                       /* game == APP_GAME_GENERATIONS (kept for the tools) */
     bool installed[APP_GAMES];      /* the ROMs installed, by APP_GAME_* */
     uint32_t wide;                  /* VIEW: FULL WIDTH, by game (bit APP_GAME_*) */
+    uint32_t dmg;                   /* 4.0: the games (bits, APP_GAME_*) with the green screen: the original ROM, not the one with a colour patch */
+    bool original;                  /* that ROM is played: its saves have names of their own */
+    int filter[2];                  /* 4.0: UI_FILTER_*: for the Game Boy's games, for those of a television (pb_on_tv) */
     uint32_t wide_set;              /* the games whose VIEW the player chose (the others: APP_WIDE_DEFAULT) */
     Ui ui;
     char dir[512];                  /* private storage of the app */

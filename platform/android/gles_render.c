@@ -10,6 +10,8 @@
  * tools/uisim.c).
  */
 #include "gles_render.h"
+#include "../mobile/crt_look.h"
+#include "../mobile/lcd_look.h"
 #include "../../src/front/font5x7.h"
 #include <stdio.h>
 #include <string.h>
@@ -64,7 +66,7 @@ static const char *FS_TEXT =
  * pixel a round dot fading out from its centre, a little wider when bright, the dots of the
  * neighbours lighting the gaps (the classic "dot" filter of the emulators); 2 LCD: the cells of a
  * liquid crystal screen, their red, green and blue side by side (in colour), a darker grid between
- * them. u_colors: 0 the game's, 1 black and white (the brightness of each colour), 2 the four greens
+ * them; (a television, 4.0: a program of its own, crt_look.h). u_colors: 0 the game's, 1 black and white (the brightness of each colour), 2 the four greens
  * of the Game Boy's screen, in shades between them. */
 static const char *FS_GAME =
     "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
@@ -187,6 +189,12 @@ bool gr_init(GlRenderer *r)
     r->u_text_color = glGetUniformLocation(r->prog_text, "u_color");
     r->u_text_tex = glGetUniformLocation(r->prog_text, "u_tex");
     r->prog_game = program(VS_TEX, FS_GAME, &ok);
+    r->prog_lcd = program(VS_TEX, LCD_LOOK_GLSL, &ok);
+    static const char *const LCD[GR_LCD_N] = { "u_screen", "u_tex", "u_texsize", "u_frect", "u_cell", "u_keyed" };
+    for (int i = 0; i < GR_LCD_N; i++) r->u_lcd[i] = glGetUniformLocation(r->prog_lcd, LCD[i]);
+    r->prog_crt = program(VS_TEX, CRT_LOOK_GLSL, &ok);
+    static const char *const CRT[GR_CRT_N] = { "u_screen", "u_tex", "u_texsize", "u_frect", "u_sig", "u_crt", "u_mask", "u_time", "u_colors", "u_keyed" };
+    for (int i = 0; i < GR_CRT_N; i++) r->u_crt[i] = glGetUniformLocation(r->prog_crt, CRT[i]);
     r->u_game_screen = glGetUniformLocation(r->prog_game, "u_screen");
     r->u_game_tex = glGetUniformLocation(r->prog_game, "u_tex");
     r->u_game_texsize = glGetUniformLocation(r->prog_game, "u_texsize");
@@ -246,6 +254,7 @@ static void set_rgba(GLint loc, uint32_t c)
 
 void gr_draw(GlRenderer *r, const UiList *l, int w, int h, int fw, int fh)
 {
+    r->frame++;
     glViewport(0, 0, w, h);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
@@ -298,21 +307,55 @@ void gr_draw(GlRenderer *r, const UiList *l, int w, int h, int fw, int fh)
             glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 16, verts + 2);
             glDrawArrays(GL_TRIANGLES, 0, n * 6);
         } else if (fw > 0 && fh > 0) {
-            glUseProgram(r->prog_game);
+            float u0 = 0, v0 = 0, u1 = (float)fw, v1 = (float)fh, across = 0, shift = 0;
+            if (it->sx1 > it->sx0) { u0 = it->sx0; v0 = it->sy0; u1 = it->sx1; v1 = it->sy1; }
+            bool crt = ui_filter_crt(it->filter) && !it->keyed, lcd = ui_filter_lcd(it->filter) && !it->keyed;
+            if (crt) {
+                CrtLook k = crt_look(it->filter, it->w / (u1 - u0), it->h / (v1 - v0));
+                float t[2];
+                crt_time(r->frame, t);
+                shift = k.shift;
+                glUseProgram(r->prog_crt);
+                glUniform2f(r->u_crt[GR_CRT_SCREEN], (float)w, (float)h);
+                glUniform1i(r->u_crt[GR_CRT_TEX], 0);
+                glUniform2f(r->u_crt[GR_CRT_TEXSIZE], (float)GAME_TEX_W, (float)GAME_TEX_H);
+                glUniform4f(r->u_crt[GR_CRT_FRECT], it->fx0, it->fy0, it->fx1, it->fy1);
+                glUniform4fv(r->u_crt[GR_CRT_SIG], 1, k.sig);
+                glUniform4fv(r->u_crt[GR_CRT_CRT], 1, k.crt);
+                glUniform4fv(r->u_crt[GR_CRT_MASK], 1, k.mask);
+                glUniform2f(r->u_crt[GR_CRT_TIME], t[0], t[1]);
+                glUniform1f(r->u_crt[GR_CRT_COLORS], (float)it->colors);
+                glUniform1f(r->u_crt[GR_CRT_KEYED], 0);
+            } else if (lcd) {
+                LcdLook k = lcd_look(it->filter, it->w / (u1 - u0), it->h / (v1 - v0));
+                across = k.shift[0];
+                shift = k.shift[1];
+                glUseProgram(r->prog_lcd);
+                glUniform2f(r->u_lcd[GR_LCD_SCREEN], (float)w, (float)h);
+                glUniform1i(r->u_lcd[GR_LCD_TEX], 0);
+                glUniform2f(r->u_lcd[GR_LCD_TEXSIZE], (float)GAME_TEX_W, (float)GAME_TEX_H);
+                glUniform4f(r->u_lcd[GR_LCD_FRECT], it->fx0, it->fy0, it->fx1, it->fy1);
+                glUniform4fv(r->u_lcd[GR_LCD_CELL], 1, k.cell);
+                glUniform1f(r->u_lcd[GR_LCD_KEYED], 0);
+            } else glUseProgram(r->prog_game);
             glEnableVertexAttribArray(1);
-            glUniform2f(r->u_game_screen, (float)w, (float)h);
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, r->tex_game);
-            glUniform1i(r->u_game_tex, 0);
-            glUniform2f(r->u_game_texsize, (float)GAME_TEX_W, (float)GAME_TEX_H);
-            float u0 = 0, v0 = 0, u1 = (float)fw, v1 = (float)fh;
-            if (it->sx1 > it->sx0) { u0 = it->sx0; v0 = it->sy0; u1 = it->sx1; v1 = it->sy1; }
-            glUniform2f(r->u_game_scale, it->w / (u1 - u0), it->h / (v1 - v0));
-            glUniform1f(r->u_game_filter, (float)it->filter);
-            glUniform4f(r->u_game_frect, it->fx0, it->fy0, it->fx1, it->fy1);
-            glUniform1f(r->u_game_colors, (float)it->colors);
-            glUniform1f(r->u_game_keyed, it->keyed ? 1.0f : 0.0f);
-            glUniform2f(r->u_game_fsize, (float)fw, (float)fh);
+            if (!crt && !lcd) {
+                glUniform2f(r->u_game_screen, (float)w, (float)h);
+                glUniform1i(r->u_game_tex, 0);
+                glUniform2f(r->u_game_texsize, (float)GAME_TEX_W, (float)GAME_TEX_H);
+                glUniform2f(r->u_game_scale, it->w / (u1 - u0), it->h / (v1 - v0));
+                glUniform1f(r->u_game_filter, (float)it->filter);
+                glUniform4f(r->u_game_frect, it->fx0, it->fy0, it->fx1, it->fy1);
+                glUniform1f(r->u_game_colors, (float)it->colors);
+                glUniform1f(r->u_game_keyed, it->keyed ? 1.0f : 0.0f);
+                glUniform2f(r->u_game_fsize, (float)fw, (float)fh);
+            }
+            u0 += across;
+            u1 += across;
+            v0 += shift;
+            v1 += shift;
             float x0 = it->x, y0 = it->y, x1 = it->x + it->w, y1 = it->y + it->h;
             float q[16] = { x0, y0, u0, v0,  x1, y0, u1, v0,  x0, y1, u0, v1,  x1, y1, u1, v1 };
             glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 16, q);

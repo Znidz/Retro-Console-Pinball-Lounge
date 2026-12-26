@@ -35,10 +35,13 @@
 #define ND_W      160                  /* width of the game: the canvas is as wide as it */
 /* SIDES: beside a picture narrower than the screen (3.0): black, its walls continued (the tables whose walls tile: Kirby,
  * Gator), a frame made in its colours (the others), a blurred copy of it */
-enum { ND_SIDES_BLANK = 0, ND_SIDES_BLUR = 1, ND_SIDES_FRAME = 2, ND_SIDES_WALLS = 3, ND_SIDES_N = 4 };
+enum { ND_SIDES_BLANK = 0, ND_SIDES_BLUR = 1, ND_SIDES_FRAME = 2, ND_SIDES_WALLS = 3,
+       ND_SIDES_CONSOLE = 4,    /* 4.0: the case of a handheld console (shell.h), for the Game Boy's games */
+       ND_SIDES_N = 5 };
 /* the one a game gets: WALLS where its walls tile, FRAME elsewhere (each in the other's place) */
-static inline int nd_sides_for(int sides, bool walls_ok)
+static inline int nd_sides_for(int sides, bool walls_ok, bool tv)
 {
+    if (sides == ND_SIDES_CONSOLE && tv) return ND_SIDES_BLUR;
     if (sides == ND_SIDES_WALLS && !walls_ok) return ND_SIDES_FRAME;
     if (sides == ND_SIDES_FRAME && walls_ok) return ND_SIDES_WALLS;
     return sides;
@@ -92,11 +95,18 @@ typedef struct {
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
     int sides;                         /* beside a picture narrower than the screen (3.0): ND_SIDES_*, as this game has it */
+    bool old;                          /* CONSOLE: the one of the green screen (4.0) */
     bool holes;                        /* 4.0: a front-end that makes BLUR itself (handhelds: by the graphics chip): what it would be on, and what
                                         * nothing continues, is ND_HOLE */
     NdRect btn[ND_NBTN];               /* controls (their own pixels: cs), from the top left of the screen; the pad: the box
                                         * of its cross */
 } NdLayout;
+
+/* the console is drawn: there is room beside the picture, and no panel of the game's under it */
+static inline bool nd_shell(const NdLayout *L)
+{
+    return L->sides == ND_SIDES_CONSOLE && L->gw >= 32 && L->gw < L->cw - 2 && L->scene != ND_SCENE_RED && L->scene != ND_SCENE_BLUE;
+}
 
 typedef struct {
     int set;                           /* ND_SET_*: the colours of the controls */

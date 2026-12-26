@@ -16,6 +16,8 @@
  */
 #define _GNU_SOURCE
 #include "sdl_dyn.h"
+#include "crt_gl.h"
+#include "../mobile/shell.h"
 #include "../mobile/app.h"
 #include "../../src/front/pacing.h"
 #include "../../src/front/font5x7.h"
@@ -41,7 +43,7 @@ static int out_w, out_h;                /* the screen */
 static int scr_w, scr_h;                /* the picture made for it: turned, its sides change places */
 static volatile sig_atomic_t stop;
 
-/* turn: 0, 1 (its top to the right), 2 (to the left). tv, stretch: WIDTH, a bit for each game (APP_GAME_*) */
+/* turn: 0, 1 (its top to the right), 2 (to the left). sides: 0 black, 1 filled, 2 a console, for the Game Boy's games. tv, stretch: WIDTH, a bit for each game (APP_GAME_*) */
 static struct { int turn, sides, swap_ab, fps; unsigned tv, stretch; } set = { .sides = 1, .fps = 1 };
 
 static double now_s(void)
@@ -66,7 +68,7 @@ static void port_load(void)
     if (!f) return;
     while (fscanf(f, "%31s %d", k, &v) == 2) {
         if (!strcmp(k, "turn") && v >= 0 && v < 3) set.turn = v;
-        if (!strcmp(k, "sides")) set.sides = v != 0;
+        if (!strcmp(k, "sides") && v >= 0 && v < 3) set.sides = v;
         if (!strcmp(k, "swap_ab")) set.swap_ab = v != 0;
         if (!strcmp(k, "fps")) set.fps = v != 0;
         if (!strcmp(k, "tv")) set.tv = (unsigned)v;
@@ -236,15 +238,17 @@ static void text(int x, int y, const char *s, uint32_t c)
 
 static SDL_Texture *tex, *glow, *page, *wide;                  /* the game's; the light beside it; the screen, to turn */
 static int tex_w, tex_h;
-static bool lost;          /* lost: the graphics chip has forgotten its pictures */
+static bool shell_lost, lost;          /* lost: the graphics chip has forgotten its pictures */
 
-static SDL_Texture *texture(int w, int h, int access, bool smooth)
+static SDL_Texture *texture_of(uint32_t format, int w, int h, int access, bool smooth)
 {
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, smooth ? "1" : "0");
-    SDL_Texture *t = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, access, w, h);
+    SDL_Texture *t = SDL_CreateTexture(ren, format, access, w, h);
     if (!t) printf("no picture of %d x %d: %s\n", w, h, SDL_GetError());
     return t;
 }
+
+static SDL_Texture *texture(int w, int h, int access, bool smooth) { return texture_of(SDL_PIXELFORMAT_ARGB8888, w, h, access, smooth); }
 
 static void drop(SDL_Texture **t) { if (*t) SDL_DestroyTexture(*t); *t = NULL; }
 
@@ -265,7 +269,7 @@ static void screen_size(void)
     ov_tex = texture(ov_w, ov_h, SDL_TEXTUREACCESS_STREAMING, false);
     if (ov_tex) SDL_SetTextureBlendMode(ov_tex, SDL_BLENDMODE_BLEND);
     drop(&page);
-    if (set.turn) page = texture(scr_w, scr_h, SDL_TEXTUREACCESS_TARGET, false);
+    if (set.turn) page = texture_of(SDL_PIXELFORMAT_ABGR8888, scr_w, scr_h, SDL_TEXTUREACCESS_TARGET, false);     /* red first, as OpenGL writes it (crt_gl.h) */
     app_layout(&app, scr_w, scr_h);
     app.ui.wcam = -1;
 }
@@ -527,6 +531,155 @@ static void put_wide(SDL_Texture *t, int w, int h, int zoom, bool between, const
     SDL_RenderCopy(ren, t, NULL, at);
 }
 
+/* ------------------------------------------------------------------ the look of an old screen (UI_FILTER_*, ui.h)
+ *
+ * The television's is the phone's shader (crt_gl.h). The Game Boy's, and a television's where there is no OpenGL, are what SDL's own drawing
+ * can do, which is also quicker than the phone's nine fetches a pixel: the picture multiplied by a mask (what
+ * each pixel of the screen lets through of the game's pixel it is in), and the light of the picture, softened, through another one added to
+ * it (what the neighbours light, and what makes up for the light lost). Nothing at 1x: a dot, or a line and its gap, needs two pixels. */
+static void look_at(int filter, float fx, float fy, int zoom, int X, float m[3], float light[3])
+{
+    if (filter == UI_FILTER_DOT) {
+        float x = fx - 0.5f, y = fy - 0.5f, own = 1.07f * expf(-2.4f * sqrtf(x * x + y * y)), all = 0;
+        if (zoom == 2) {                    /* four pixels, none in the middle: the first is the dot */
+            x += 0.25f; y += 0.25f;
+            own = 1.07f * expf(-2.4f * sqrtf(x * x + y * y));
+        }
+        for (int j = -1; j <= 1; j++)
+            for (int i = -1; i <= 1; i++) if (i || j) all += expf(-2.4f * sqrtf((x - i) * (x - i) + (y - j) * (y - j)));
+        for (int k = 0; k < 3; k++) { m[k] = own; light[k] = 0.65f * all; }
+    } else if (filter == UI_FILTER_LCD) {
+        for (int k = 0; k < 3; k++) {       /* (two pixels are not three colours: white went green) */
+            m[k] = 1.4f * (0.75f + (zoom > 2 ? 0.25f * cosf(6.2831853f * (fx - (2 * k + 1) / 6.0f)) : 0)) * (fy > 1 - 1.01f / zoom ? 0.55f : 1);
+            light[k] = 0;
+        }
+    } else if (ui_filter_lcd(filter)) {     /* the colours are those of the picture already (screen_colours) */
+        float line = filter == UI_FILTER_DMG ? 0.93f : 0.8f, side = filter == UI_FILTER_DMG ? 0.93f : 0.96f;
+        for (int k = 0; k < 3; k++) {
+            m[k] = (fy > 1 - 1.01f / zoom ? line : 1) * (fx > 1 - 1.01f / zoom ? side : 1);
+            light[k] = 0;
+        }
+    } else {
+        float gap = fy - (1 - 0.5f / (zoom > 4 ? 4 : zoom)), deep = filter == UI_FILTER_SCAN ? 0.58f : 0.45f;
+        float line = 1 - deep * expf(-gap * gap / (0.15f * 0.15f));         /* dark between two lines */
+        for (int k = 0; k < 3; k++) {
+            m[k] = line;
+            light[k] = filter == UI_FILTER_SCAN ? 0.2f : 0.38f;
+            if (filter != UI_FILTER_SCAN && X % 3 != k) m[k] *= 0.6f;
+        }
+    }
+    for (int k = 0; k < 3; k++)
+        if (m[k] > 1) { light[k] += m[k] - 1; m[k] = 1; }
+}
+
+/* a Game Boy's screen where there is no OpenGL: its colours, made here (a picture has few of them: those met are kept) */
+static void screen_cell(const void *of, float x, float y, float c[3])
+{
+    uint32_t p = *(const uint32_t *)of;
+    (void)x; (void)y;
+    for (int k = 0; k < 3; k++) c[k] = (float)(p >> (16 - 8 * k) & 255) / 255;
+}
+
+static const uint32_t *screen_colours(const uint32_t *px, int w, int h, int stride, int which)
+{
+    static uint32_t *out[2], was[1024], is[1024];
+    static size_t room[2];
+    static int made = -1;
+    size_t need = (size_t)w * h;
+    if (need > room[which]) {
+        uint32_t *more = realloc(out[which], need * 4);
+        if (!more) return NULL;
+        out[which] = more;
+        room[which] = need;
+    }
+    LcdLook L = lcd_look(app.ui.filter, 1, 1);
+    if (made != app.ui.filter) { made = app.ui.filter; for (int i = 0; i < 1024; i++) was[i] = 1; }     /* (a colour no picture has: see its fourth byte) */
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            uint32_t p = px[(size_t)y * stride + x], key = (p & 0xFFFFFF) | 0x01000000u, i = ((p & 0xFFFFFF) * 2654435761u) >> 22;
+            if (was[i] != key) {
+                uint32_t rgb = p & 0xFFFFFF, v = 0;
+                float c[3];
+                lcd_pixel(&L, screen_cell, &rgb, 0.5f, 0.5f, c);
+                for (int k = 0; k < 3; k++) v = v << 8 | (uint32_t)(fminf(fmaxf(c[k], 0), 1) * 255 + 0.5f);
+                was[i] = key;
+                is[i] = v;
+            }
+            out[which][(size_t)y * w + x] = is[i] | (p & 0xFF000000u);
+        }
+    return out[which];
+}
+
+static bool look_ok(int zoom) { return app.ui.filter != UI_FILTER_NONE && zoom >= 2; }
+
+static SDL_Texture *mask[2], *lit, *soft;   /* the two masks, as large as the screen; the light, as it is made; the picture, softened */
+static int mask_key[6];
+
+static void look_drop(void)
+{
+    drop(&mask[0]); drop(&mask[1]); drop(&lit); drop(&soft);
+    mask_key[0] = 0;
+}
+
+static bool look_made(int zoom, float zx, const SDL_Rect *at)
+{
+    int key[6] = { app.ui.filter, scr_w, scr_h, zoom, at->x * 4096 + ((at->y % zoom) + zoom) % zoom, (int)lroundf(zx * 1000) };
+    if (mask[0] && mask[1] && !memcmp(key, mask_key, sizeof key)) return true;
+    drop(&mask[0]); drop(&mask[1]);
+    uint32_t *px[2] = { malloc((size_t)scr_w * scr_h * 4), malloc((size_t)scr_w * scr_h * 4) };
+    int again = zoom;                       /* lines before the mask repeats */
+    int top = ((at->y % zoom) + zoom) % zoom, parts = fabsf(zx - roundf(zx)) < 0.001f ? 1 : 4;
+    for (int y = 0; px[0] && px[1] && y < scr_h; y++)
+        for (int x = 0; x < scr_w; x++) {
+            size_t o = (size_t)y * scr_w + x;
+            if (y >= again) { px[0][o] = px[0][o - (size_t)again * scr_w]; px[1][o] = px[1][o - (size_t)again * scr_w]; continue; }
+            float m[3] = { 0, 0, 0 }, l[3] = { 0, 0, 0 };
+            for (int i = 0; i < parts; i++) {                               /* (a width between two sizes: the mean over the pixel) */
+                float u = ((float)(x - at->x) + ((float)i + 0.5f) / (float)parts) / zx, a[3], b[3];
+                look_at(app.ui.filter, u - floorf(u), ((float)((y - top + zoom) % zoom) + 0.5f) / (float)zoom, zoom, x, a, b);
+                for (int k = 0; k < 3; k++) { m[k] += a[k] / (float)parts; l[k] += b[k] / (float)parts; }
+            }
+            px[0][o] = px[1][o] = 0xFF;
+            for (int k = 0; k < 3; k++) {
+                px[0][o] = px[0][o] << 8 | (uint32_t)(fminf(m[k], 1) * 255 + 0.5f);
+                px[1][o] = px[1][o] << 8 | (uint32_t)(fminf(l[k], 1) * 255 + 0.5f);
+            }
+        }
+    for (int i = 0; i < 2; i++) {
+        if (px[0] && px[1]) mask[i] = texture(scr_w, scr_h, SDL_TEXTUREACCESS_STATIC, false);
+        if (mask[i]) {
+            SDL_UpdateTexture(mask[i], NULL, px[i], scr_w * 4);
+            if (SDL_SetTextureBlendMode(mask[i], SDL_BLENDMODE_MOD) != 0) drop(&mask[i]);
+        }
+    }
+    free(px[0]); free(px[1]);
+    memcpy(mask_key, key, sizeof key);
+    return mask[0] && mask[1];
+}
+
+/* over the picture just drawn, px; wall (or none) and its place: what is around it, that has the same look */
+static void look(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at, SDL_Texture *wall, const SDL_Rect *walls_at, bool alone)
+{
+    static int sw, sh;
+    if (!look_ok(zoom) || !look_made(zoom, zx, at)) return;
+    if (!lit) lit = texture(scr_w, scr_h, SDL_TEXTUREACCESS_TARGET, false);
+    if (!soft || sw != w || sh != h) { drop(&soft); soft = texture_of(SDL_PIXELFORMAT_RGB888, sw = w, sh = h, SDL_TEXTUREACCESS_STREAMING, true); }     /* opaque: a light of weight 0 adds nothing */
+    const SDL_Rect *part = alone ? at : NULL;               /* a console around it has no such look */
+    SDL_RenderCopy(ren, mask[0], part, part);
+    if (!lit || !soft) return;
+    SDL_UpdateTexture(soft, NULL, px, stride * 4);
+    SDL_SetTextureBlendMode(soft, SDL_BLENDMODE_NONE);
+    if (SDL_SetRenderTarget(ren, lit) != 0) return;
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    if (wall) SDL_RenderCopy(ren, wall, NULL, walls_at);
+    SDL_RenderCopy(ren, soft, NULL, at);
+    SDL_RenderCopy(ren, mask[1], NULL, NULL);
+    SDL_SetRenderTarget(ren, set.turn ? page : NULL);
+    SDL_SetTextureBlendMode(lit, SDL_BLENDMODE_ADD);
+    SDL_RenderCopy(ren, lit, part, part);
+}
+
 static void draw_game(void)
 {
     const NdScreen *s = &app.scr;
@@ -538,6 +691,64 @@ static void draw_game(void)
     int fit = scr_w / w < scr_h / h ? scr_w / w : scr_h / h, zoom = table ? table_zoom() : fit;
     if (zoom > fit) zoom = fit;             /* (the view just changed: its picture is the next one) */
     if (zoom < 1) zoom = 1;
+    float more = widened(w, zoom, table), zx = more * (float)zoom;
+    SDL_Rect at = { 0, 0, (int)lroundf((float)w * zx), h * zoom };
+    at.x = (scr_w - at.w) / 2;
+    at.y = (scr_h - at.h) / 2;
+    SDL_Texture *beside = NULL;
+    SDL_Rect wall_at = { 0, 0, 0, 0 };
+    bool walled = false;
+    bool console = set.sides == 2 && !app.ui.tv && at.w < scr_w - 1;
+    if (console) {
+        static SDL_Texture *shell;
+        static int key[7];
+        int now[7] = { scr_w, scr_h, at.x, at.y, at.w, at.h, app.ui.filter == UI_FILTER_DMG };
+        if (!shell || shell_lost || memcmp(key, now, sizeof key)) {
+            uint32_t *p = malloc((size_t)scr_w * scr_h * 4);
+            if (!shell_lost) drop(&shell);
+            shell_lost = false;
+            shell = p ? texture(scr_w, scr_h, SDL_TEXTUREACCESS_STATIC, false) : NULL;
+            if (p) shell_draw(p, scr_w, scr_h, at.x, at.y, at.w, at.h, (float)(scr_w < scr_h ? scr_w : scr_h) / 240.0f, now[6]);
+            if (shell) { SDL_UpdateTexture(shell, NULL, p, scr_w * 4); SDL_SetTextureBlendMode(shell, SDL_BLENDMODE_NONE); }
+            free(p);
+            memcpy(key, now, sizeof key);
+        }
+        if (shell) SDL_RenderCopy(ren, shell, NULL, NULL);
+    } else if (set.sides && (at.w < scr_w - 1 || at.h < scr_h - 1)) {
+        const uint32_t *tinted = ui_filter_lcd(app.ui.filter) ? screen_colours(px, w, h, stride, 0) : NULL;
+        light(tinted ? tinted : px, w, h, tinted ? w : stride);
+        walled = continued(px, w, h, stride, zx, zoom, table);
+        wall_at = (SDL_Rect){ at.x - (int)lroundf((float)around_x * zx), at.y - around_y * zoom, (int)lroundf((float)around_w * zx), around_h * zoom };
+    }
+    if (ui_filter_crt(app.ui.filter) || ui_filter_lcd(app.ui.filter)) {
+        static unsigned frame;
+        CrtPart part[2] = { { around, around_w, around_h, around_w, false, true, (float)wall_at.x, (float)wall_at.y, zx, (float)zoom },
+                            { px, w, h, stride, false, false, (float)at.x, (float)at.y, zx, (float)zoom } };
+        if (crt_gl_draw(ren, walled ? part : part + 1, walled ? 2 : 1, scr_w, scr_h, set.turn != 0, app.ui.filter, app.ui.colors, ++frame)) return;
+    }
+    if (ui_filter_lcd(app.ui.filter)) {     /* no OpenGL: see screen_colours */
+        const uint32_t *t = screen_colours(px, w, h, stride, 0);
+        if (t) { px = t; stride = w; }
+    }
+    if (walled) {
+        static int wall_look;               /* the look it was made for */
+        static SDL_Texture *wall;
+        static int ww, wh;
+        bool made = !wall || ww != around_w || wh != around_h || lost;
+        if (made) {
+            if (!lost) drop(&wall);
+            lost = false;
+            wall = texture(ww = around_w, wh = around_h, SDL_TEXTUREACCESS_STREAMING, false);
+            if (wall) SDL_SetTextureBlendMode(wall, SDL_BLENDMODE_BLEND);
+        }
+        if (wall && (made || !around_same || wall_look != app.ui.filter)) {
+            const uint32_t *t = ui_filter_lcd(app.ui.filter) ? screen_colours(around, around_w, around_h, around_w, 1) : NULL;
+            SDL_UpdateTexture(wall, NULL, t ? t : around, around_w * 4);
+            wall_look = app.ui.filter;
+        }
+        if (wall) put_wide(wall, around_w, around_h, zoom, more != 1, &wall_at);
+        beside = wall;
+    }
     if (!tex || tex_w != w || tex_h != h) {
         drop(&tex);
         tex = texture(w, h, SDL_TEXTUREACCESS_STREAMING, false);
@@ -547,29 +758,8 @@ static void draw_game(void)
     if (!tex) return;
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);           /* (the game's pixels have no alpha) */
     SDL_UpdateTexture(tex, NULL, px, stride * 4);
-    float more = widened(w, zoom, table), zx = more * (float)zoom;
-    SDL_Rect at = { 0, 0, (int)lroundf((float)w * zx), h * zoom };
-    at.x = (scr_w - at.w) / 2;
-    at.y = (scr_h - at.h) / 2;
-    if (set.sides && (at.w < scr_w - 1 || at.h < scr_h - 1)) {
-        static SDL_Texture *wall;
-        static int ww, wh;
-        light(px, w, h, stride);
-        if (continued(px, w, h, stride, zx, zoom, table)) {
-            bool made = !wall || ww != around_w || wh != around_h || lost;
-            if (made) {
-                if (!lost) drop(&wall);
-                lost = false;
-                wall = texture(ww = around_w, wh = around_h, SDL_TEXTUREACCESS_STREAMING, false);
-                if (wall) SDL_SetTextureBlendMode(wall, SDL_BLENDMODE_BLEND);
-            }
-            SDL_Rect all = { 0, at.y - around_y * zoom, (int)lroundf((float)around_w * zx), around_h * zoom };
-            all.x = at.x - (int)lroundf((float)around_x * zx);
-            if (wall && (made || !around_same)) SDL_UpdateTexture(wall, NULL, around, around_w * 4);
-            if (wall) put_wide(wall, around_w, around_h, zoom, more != 1, &all);
-        }
-    }
     put_wide(tex, w, h, zoom, more != 1, &at);
+    look(px, w, h, stride, zoom, zx, &at, beside, &wall_at, console);
 }
 
 /* ------------------------------------------------------------------ the buttons */
@@ -684,7 +874,7 @@ static const char *const GAMES[APP_GAMES] = { "Pokemon Pinball", "Pokemon Pinbal
     "Kirby's Pinball Land", "Revenge of the 'Gator", "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crue Ball", "Battle Pinball",
     "Jaki Crush", "Pinball Dreams", "Pinball Fantasies" };
 
-enum { M_RESUME, M_VIEW, M_WIDTH, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_FPS, M_RESTART, M_QUIT, M_N };
+enum { M_RESUME, M_VIEW, M_WIDTH, M_LOOK, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_FPS, M_RESTART, M_QUIT, M_N };
 static int menu_at, list_at;
 static bool sure;                       /* START AGAIN: chosen once, asked once more */
 
@@ -721,7 +911,7 @@ static void turn(int by)
 static void menu_row(int i, char *out, size_t n)
 {
     static const char *const TURN[] = { "OFF", "RIGHT", "LEFT" };
-    static const char *const NAME[M_N] = { "RESUME", NULL, NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, "QUIT" };
+    static const char *const NAME[M_N] = { "RESUME", NULL, NULL, NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, "QUIT" };
     switch (i) {
     case M_VIEW: snprintf(out, n, "VIEW: %s", view_name()); break;
     case M_WIDTH: {
@@ -739,8 +929,9 @@ static void menu_row(int i, char *out, size_t n)
         else snprintf(out, n, "WIDTH: %s %+d%%", name, more);
         break;
     }
+    case M_LOOK: snprintf(out, n, "SCREEN: %s%s", ui_filter_name(app.ui.filter), !app.ui.filter || table_zoom() > 1 ? "" : app.ui.filter < UI_FILTER_SVIDEO ? " (NOT AT 1X)" : app.ui.filter < UI_FILTER_GBC ? " (NO LINES AT 1X)" : " (NO DOTS AT 1X)"); break;
     case M_TURN: snprintf(out, n, "TURN THE PICTURE: %s", TURN[set.turn]); break;
-    case M_SIDES: snprintf(out, n, "SIDES: %s", set.sides ? "FILLED" : "BLACK"); break;
+    case M_SIDES: snprintf(out, n, "SIDES: %s", !set.sides ? "BLACK" : set.sides == 2 && !app.ui.tv ? "CONSOLE" : "FILLED"); break;
     case M_SWAP: snprintf(out, n, "SWAP A AND B: %s", set.swap_ab ? "ON" : "OFF"); break;
     case M_FPS: snprintf(out, n, "SPEED COUNTER: %s", set.fps ? "ON" : "OFF"); break;
     case M_RESTART: snprintf(out, n, "%s", sure ? "START AGAIN: PRESS A ONCE MORE" : "START AGAIN"); break;
@@ -755,16 +946,17 @@ static void menu_keys(double t)
     if (in.hit & (K_B | K_SELECT | K_GUIDE)) { open_menu(false); return; }
     int side = in.hit & K_LEFT ? -1 : in.hit & K_RIGHT ? 1 : 0;
     bool ok = in.hit & (K_A | K_START);
-    if (!ok && !(side && (menu_at == M_VIEW || menu_at == M_WIDTH || (menu_at >= M_TURN && menu_at <= M_FPS)))) return;
+    if (!ok && !(side && (menu_at == M_VIEW || menu_at == M_WIDTH || menu_at == M_LOOK || (menu_at >= M_TURN && menu_at <= M_FPS)))) return;
     switch (menu_at) {
     case M_RESUME: open_menu(false); break;
     case M_VIEW: act(UI_ACT_TOGGLE_VIEW); break;
     case M_WIDTH: next_width(side ? side : 1); port_save(); break;
+    case M_LOOK: act(UI_ACT_NEXT_FILTER); break;
     case M_SAVE: act(UI_ACT_QUICKSAVE); break;
     case M_LOAD: act(UI_ACT_QUICKLOAD); break;
     case M_GAME: act(UI_ACT_NEXT_GAME); break;
     case M_TURN: turn(side ? side : 1); break;
-    case M_SIDES: set.sides = !set.sides; port_save(); break;
+    case M_SIDES: set.sides = app.ui.tv ? !set.sides : (set.sides + (side < 0 ? 2 : 1)) % 3; port_save(); break;
     case M_SWAP: set.swap_ab = !set.swap_ab; in.held = ~0u; port_save(); break;
     case M_FPS: set.fps = !set.fps; port_save(); break;
     case M_RESTART: if (sure) act(UI_ACT_RESET); sure = !sure; break;
@@ -918,7 +1110,7 @@ static void draw_over(double t)
  *   F shot FILE  the screen as it is, a PPM
  *   F game N     the game N (APP_GAME_*); F state FILE   a snapshot of it (pb_snapshot_load); F act N   a menu's action (UI_ACT_*)
  *   F turn N
- *   F width N    WIDTH, N further
+ *   F width N    WIDTH, N further   F sides N   SIDES
  *   F quit */
 static FILE *script;
 static char shot[300];
@@ -948,6 +1140,7 @@ static void script_run(void)
         if (!strcmp(cmd, "game")) act(UI_ACT_PICK_GAME + atoi(arg));
         if (!strcmp(cmd, "act")) act(atoi(arg));
         if (!strcmp(cmd, "turn")) turn(atoi(arg));
+        if (!strcmp(cmd, "sides")) set.sides = atoi(arg);
         if (!strcmp(cmd, "width")) next_width(atoi(arg));
         if (!strcmp(cmd, "state") && app.pb) {
             size_t n = pb_snapshot_size(app.pb);
@@ -1009,7 +1202,7 @@ static void events(void)
             for (int i = 0; i < 4; i++) if (pads[i] && !SDL_GameControllerGetAttached(pads[i])) { SDL_GameControllerClose(pads[i]); pads[i] = NULL; }
             break;
         case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET:
-            drop(&tex); drop(&glow); drop(&wide);
+            drop(&tex); drop(&glow); drop(&wide); look_drop(); crt_gl_lost(); shell_lost = true;
             lost = true;
             screen_size();
             break;

@@ -97,13 +97,15 @@ On the Mega Drive: picture row = `hud_rows(t)` + camera + screen line - `wy0`.
 
 ## Layout modes
 
-- **WHOLE TABLE**: scaled to fit above the controls. The sides are filled as SIDES says (blank, walls continued, frame, blur).
+- **WHOLE TABLE**: scaled to fit above the controls. The sides are filled as SIDES says (blank, walls continued, frame, blur, a console).
 - **FULL WIDTH**: the table as wide as the screen, scrolled with the ball; the fixed displays stay.
 - **FLIPPAD**: FULL WIDTH in the part of the screen above an 8BitDo FlipPad. `ui_pad_top` computes that part from real sizes: the pad's edge is 57 mm above the phone's bottom edge, plus a 2 mm margin; the phone gives its pixels a millimetre and its bezel (`query_size` in `main_android.c` has a table of measured phones; others use the density they report). PAD EDGE moves it by up to 6 mm.
 
 ## Renderers
 
 `ui.c` makes a display list: shapes, text, and pieces of one picture (`UiItem`). Three renderers draw it the same way: `gles_render.c` (Android), `metal_render.c` (iPhone), `softui.h` (tools, desktop). The controls are under the canvas in the same picture, their top byte saying what is transparent (`UiItem.keyed`). **A change in one renderer goes in all three.**
+
+The screen filters: DOT and LCD are in each renderer; the television's (`crt_look.h`) and the Game Boys' (`lcd_look.h`) are a shader in one header, with the same in C for `softui.h`. They work on the canvas, in game pixels, and get the size of one on the screen, so lines and dots are the console's own at any scale; the controls and a surround are left alone. `metal_render.c` has a simpler version, never run. The handheld draws them in SDL's OpenGL ES 2 (`crt_gl.h`), or with masks where there is none.
 
 ## Threads (Android)
 

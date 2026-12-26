@@ -135,7 +135,7 @@ static bool same_layout(const NdLayout *x, const NdLayout *y)
 {
     return x->sw == y->sw && x->sh == y->sh && x->cw == y->cw && x->ch == y->ch && x->gx == y->gx && x->gy == y->gy &&
            x->gw == y->gw && x->gh == y->gh && x->scene == y->scene && x->corner == y->corner && x->bottom == y->bottom &&
-           x->tee == y->tee && x->hidden == y->hidden && x->sides == y->sides;
+           x->tee == y->tee && x->hidden == y->hidden && x->sides == y->sides && x->old == y->old;
 }
 
 /* what comes with the picture: its layout, what continues it, the colours of its controls */

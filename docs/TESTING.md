@@ -35,7 +35,7 @@ Starts that work: `go:4000:sa` for Super Robot Pinball and Pokémon Pinball, `go
 
 ## Settings worth a run each
 
-`settings.txt`: `controls=0` shown, `1` hidden, `2` FlipPad; `padedge=-6..6`; `wide=BITS` and `wideset=BITS` (a bit a game); `sides=0..3`; `filter=`, `colors=`. Always write `defaults=4` with them, or the defaults of newer versions replace yours.
+`settings.txt`: `controls=0` shown, `1` hidden, `2` FlipPad; `padedge=-6..6`; `wide=BITS` and `wideset=BITS` (a bit a game); `sides=0..4`; `filtergb=`, `filtertv=` (`UI_FILTER_*` in `ui.h`), `dmg=BITS` (GAME BOY GREEN, a bit a game: 16 Kirby, 32 'Gator); `colors=`. Always write `defaults=4` with them, or the defaults of newer versions replace yours.
 
 ## Other tools
 

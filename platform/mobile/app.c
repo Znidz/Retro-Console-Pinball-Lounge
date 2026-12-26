@@ -33,7 +33,9 @@ static void game_path(const MobileApp *a, int game, const char *name, char *out,
 {
     static const char *const prefix[APP_GAMES] = { "", "gen_", "srp_", "mer_", "kir_", "gat_", "psy_", "dev_", "drg_", "cru_",
                                                     "bat_", "jak_", "drm_", "fan_" };
-    snprintf(out, n, "%s/%s%s", a->dir, prefix[game], name);
+    /* 4.0: the original of a game played with a colour patch is another game for its saves */
+    bool other = a->original && game == a->game && (!strcmp(name, "pinball.sav") || !strcmp(name, "suspend.state") || !strcmp(name, "quick.state"));
+    snprintf(out, n, "%s/%s%s%s", a->dir, prefix[game], other ? "dmg_" : "", name);
 }
 
 static bool file_exists(const char *path)
@@ -136,8 +138,14 @@ static void settings_load(MobileApp *a)
     { const char *pe = strstr(buf, "padedge=");                 /* 3.2 */
       int v = pe ? atoi(pe + 8) : 0;
       if (v >= -UI_PAD_ADJ_MAX && v <= UI_PAD_ADJ_MAX && v % 2 == 0) a->ui.pad_adj = v; }
-    const char *f = strstr(buf, "filter=");
-    if (f && f[7] >= '0' && f[7] < '0' + UI_FILTERS) a->ui.filter = f[7] - '0';
+    /* 4.0: a filter for the Game Boy's games (DOT at first; before, NONE was: only one that was chosen stays), one for a television's */
+    const char *f = strstr(buf, "filtergb=");
+    if (f && f[9] >= '0' && (f[9] <= '0' + UI_FILTER_LCD || f[9] == '0' + UI_FILTER_GBC)) a->filter[0] = f[9] - '0';
+    else if ((f = strstr(buf, "\nfilter=")) && (f[8] == '1' || f[8] == '2')) a->filter[0] = f[8] - '0';
+    f = strstr(buf, "filtertv=");
+    if (f && (f[9] == '0' || (f[9] >= '0' + UI_FILTER_SCAN && f[9] <= '0' + UI_FILTER_RF))) a->filter[1] = f[9] - '0';
+    f = strstr(buf, "\ndmg=");
+    a->dmg = f ? (uint32_t)strtoul(f + 5, NULL, 10) : 0;
     f = strstr(buf, "colors=");
     if (f && f[7] >= '0' && f[7] < '0' + UI_COLORSETS) a->ui.colors = f[7] - '0';
     t = strstr(buf, "table=");
@@ -156,11 +164,11 @@ static void settings_load(MobileApp *a)
 
 static void settings_save(MobileApp *a)
 {
-    char p[600], buf[320];
+    char p[600], buf[384];
     path_of(a, "settings.txt", p, sizeof p);
-    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfilter=%d\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=4\nsides=%d\npadedge=%d\n",
+    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfiltergb=%d\nfiltertv=%d\ndmg=%u\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=4\nsides=%d\npadedge=%d\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
-                     a->ui.filter, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
+                     a->filter[0], a->filter[1], (unsigned)a->dmg, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
                      (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides, a->ui.pad_adj);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
@@ -258,6 +266,8 @@ static bool start_game(MobileApp *a, bool resume)
         return false;
     }
     a->pb = pb;
+    a->ui.filter = a->dmg >> a->game & 1 ? UI_FILTER_DMG : a->filter[pb_on_tv(pb)];
+    a->ui.tv = pb_on_tv(pb);
     a->ui.full_width = (a->wide >> a->game) & 1;  /* VIEW: this game's */
     a->ui.wcam = -1;
     pb_set_full_width(pb, a->ui.full_width || a->ui.flippad);   /* FLIPPAD: always (3.0) */
@@ -306,6 +316,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     screen_init(&a->scr);
     ui_init(&a->ui);
     a->wide = APP_WIDE_DEFAULT;
+    a->filter[0] = UI_FILTER_DOT;               /* 4.0: the user's wish */
     a->ui.sides = ND_SIDES_BLUR;
     settings_load(a);
     a->ui.no_rom = true;
@@ -749,6 +760,50 @@ static uint8_t *base_rom(const MobileApp *a, int game, size_t *n)
     return d;
 }
 
+/* 4.0: the games of the first Game Boy that have colour patches: played with it, or as they were */
+static bool two_kinds(int game) { return game == APP_GAME_KIRBY || game == APP_GAME_GATOR; }
+
+/* 1: a ROM with colours, 0: of the first Game Boy, -1: none */
+static int kind_of(const MobileApp *a, int game, const char *name)
+{
+    char p[600];
+    size_t n;
+    game_path(a, game, name, p, sizeof p);
+    uint8_t *d = read_all(p, &n, 8u << 20);
+    int k = d && n > 0x143 ? d[0x143] >> 7 : -1;
+    free(d);
+    return k;
+}
+
+/* the original ROM of such a game (malloc), when the one installed is another, with colours */
+static uint8_t *first_kind(const MobileApp *a, int game, size_t *n)
+{
+    char p[600];
+    if (!two_kinds(game) || kind_of(a, game, "base.gbc") != 0 || kind_of(a, game, "rom.gbc") != 1) return NULL;
+    game_path(a, game, "base.gbc", p, sizeof p);
+    return read_all(p, n, 8u << 20);
+}
+
+/* a ROM of the other kind than the one installed, not known yet: the original (kept beside it), or the one with colours (to install) */
+static bool other_kind(const MobileApp *a, int game, const uint8_t *data, size_t size)
+{
+    if (!two_kinds(game) || !a->installed[game] || size < 0x144) return false;
+    int have = kind_of(a, game, "rom.gbc");
+    return data[0x143] & 0x80 ? have == 0 : have == 1 && kind_of(a, game, "base.gbc") != 0;
+}
+
+/* the one with colours comes to a game played as it was: its saves till now are the original's */
+static void saves_to_original(const MobileApp *a, int game)
+{
+    static const char *const NAME[3][2] = { { "pinball.sav", "dmg_pinball.sav" }, { "suspend.state", "dmg_suspend.state" }, { "quick.state", "dmg_quick.state" } };
+    for (int i = 0; i < 3; i++) {
+        char p[600], q[600];
+        game_path(a, game, NAME[i][0], p, sizeof p);
+        game_path(a, game, NAME[i][1], q, sizeof q);
+        if (!file_exists(q)) rename(p, q);
+    }
+}
+
 /* ------------------------------------------------------------------ importing */
 
 /* a message of the import: none during a batch (one message at its end) */
@@ -771,7 +826,13 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
         say(a, msg, 4);
         return false;
     }
-    if (a->batch && a->installed[game] && !patched) return true;      /* installed already: left as it is */
+    bool other = !patched && other_kind(a, game, data, size);
+    if (other && !(data[0x143] & 0x80)) {
+        char b[600];
+        game_path(a, game, "base.gbc", b, sizeof b);
+        if (write_all(b, data, size)) { say(a, "Original version added: GAME BOY GREEN in SCREEN FILTER plays it", 5); return true; }
+    }
+    if (a->batch && a->installed[game] && !patched && !other) return true;      /* installed already: left as it is */
     if (a->rom && a->pb && game == a->game && a->rom_size == size && memcmp(a->rom, data, size) == 0) {
         say(a, "This ROM is already installed", 3);
         return true;
@@ -801,9 +862,10 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     write_all(p, copy, size);
     if (plain) {                                         /* the original ROM, for the patches added later */
         game_path(a, game, "base.gbc", p, sizeof p);
-        if (base) write_all(p, base, base_n); else if (!patched) write_all(p, data, size);
+        if (base) write_all(p, base, base_n); else if (!patched && !(other && file_exists(p))) write_all(p, data, size);     /* (other: the original stays) */
     }
     if (a->batch) {                                     /* installed, not started */
+        if (other) saves_to_original(a, game);
         free(copy);
         a->installed[game] = true;
         a->batch_added++;
@@ -816,6 +878,9 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     a->rom = copy;
     a->rom_size = size;
     a->installed[game] = true;
+    a->original = false;
+    if (other) saves_to_original(a, game);
+    a->dmg &= ~(1u << game);
     a->game = game;
     a->gen = gen;
     settings_save(a);
@@ -917,7 +982,7 @@ bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const 
     int plain = srp_plain_game(data, size);
     if (plain) {                                                    /* a patch kept for this game: applied to the ROM added */
         int game = 2 + plain;
-        if (a->batch && a->installed[game]) return true;            /* installed already (patched or not): left as it is */
+        if (a->batch && a->installed[game]) return install_rom(a, data, size, false, NULL, 0);      /* left as it is, or its other kind added */
         for (int k = PATCH_SLOTS - 1; k >= 0; k--) {
             int pg;
             size_t pn, on;
@@ -945,7 +1010,7 @@ bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
     int sng = pb_sn_rom(data, size);
     if (sng) return a->installed[APP_GAME_BATTLE + sng - SNT_BATTLE] || (APP_ASIDE >> (APP_GAME_BATTLE + sng - SNT_BATTLE) & 1);
     int plain = srp_plain_game(data, size);
-    if (!rom && plain) return a->installed[2 + plain];
+    if (!rom && plain) return a->installed[2 + plain] && !other_kind(a, 2 + plain, data, size);
     return rom && a->installed[rom->id == PB_ROM_GENERATIONS ? APP_GAME_GENERATIONS : APP_GAME_POKEMON];
 }
 
@@ -983,9 +1048,11 @@ void app_batch_end(MobileApp *a)
 static void pick_game(MobileApp *a, int game)
 {
     char p[600];
-    game_path(a, game, "rom.gbc", p, sizeof p);
     size_t n;
-    uint8_t *d = a->installed[game] ? read_all(p, &n, 8u << 20) : NULL;
+    uint8_t *d = a->installed[game] && a->dmg >> game & 1 ? first_kind(a, game, &n) : NULL;
+    bool original = d != NULL;
+    game_path(a, game, "rom.gbc", p, sizeof p);
+    if (!d) d = a->installed[game] ? read_all(p, &n, 8u << 20) : NULL;
     if (!d) { ui_toast(&a->ui, "That game is not installed: open its ROM with Retro Console Pinball Lounge", 4); return; }
     if (a->pb) app_suspend(a);
     if (a->pb) { pb_free(a->pb); free(a->pb); a->pb = NULL; }
@@ -993,10 +1060,31 @@ static void pick_game(MobileApp *a, int game)
     a->rom = d;
     a->rom_size = n;
     a->game = game;
+    a->original = original;
     a->gen = game == APP_GAME_GENERATIONS;
     settings_save(a);
     ui_open_menu(&a->ui, false);
     if (start_game(a, true)) ui_toast(&a->ui, GAME_NAME[game], 2);
+}
+
+/* the look just chosen wants the other ROM of this game: it is played, from where it was left (the one played till now is kept too) */
+static void change_kind(MobileApp *a)
+{
+    bool want = a->dmg >> a->game & 1;
+    if (!two_kinds(a->game) || want == a->original) return;
+    if (want) {
+        size_t n;
+        uint8_t *d = first_kind(a, a->game, &n);
+        if (!d) {                                       /* (or the ROM played is the original already) */
+            if (a->rom && a->rom_size > 0x143 && a->rom[0x143] & 0x80) ui_toast(&a->ui, "Add the original ROM too, to play it without its colours", 4);
+            return;
+        }
+        free(d);
+    }
+    bool menu = a->ui.menu_open;
+    pick_game(a, a->game);
+    if (menu) ui_open_menu(&a->ui, true);
+    if (a->pb) ui_toast(&a->ui, want ? "Original Game Boy version" : "Colour version", 3);
 }
 
 /* back to the picker (the menu entry CHANGE GAME): the game played is suspended */
@@ -1222,7 +1310,11 @@ void app_update(MobileApp *a, double now)
         settings_save(a);
         break;
     case UI_ACT_NEXT_FILTER:
-        a->ui.filter = (a->ui.filter + 1) % UI_FILTERS;
+        if (!a->pb) break;
+        a->ui.filter = ui_filter_next(a->ui.filter, a->ui.tv, two_kinds(a->game));
+        if (a->ui.filter == UI_FILTER_DMG) a->dmg |= 1u << a->game;
+        else { a->dmg &= ~(1u << a->game); a->filter[a->ui.tv] = a->ui.filter; }
+        change_kind(a);
         settings_save(a);
         break;
     case UI_ACT_NEXT_TOUCH:
@@ -1240,10 +1332,10 @@ void app_update(MobileApp *a, double now)
         break;
     case UI_ACT_TOGGLE_SIDES:
         if (!ui_has_sides(&a->ui)) { ui_toast(&a->ui, "The table already fills the width", 2); break; }
-        {   /* BLANK, WALLS (where they tile) or FRAME (elsewhere), BLUR, BLANK... */
-            int sd = nd_sides_for(a->ui.sides, a->ui.walls_ok);
+        {   /* BLANK, WALLS (where they tile) or FRAME (elsewhere), BLUR, CONSOLE (Game Boy), BLANK... */
+            int sd = nd_sides_for(a->ui.sides, a->ui.walls_ok, a->ui.tv);
             a->ui.sides = sd == ND_SIDES_BLANK ? (a->ui.walls_ok ? ND_SIDES_WALLS : ND_SIDES_FRAME)
-                        : sd == ND_SIDES_BLUR ? ND_SIDES_BLANK : ND_SIDES_BLUR;
+                        : sd == ND_SIDES_BLUR ? (a->ui.tv ? ND_SIDES_BLANK : ND_SIDES_CONSOLE) : sd == ND_SIDES_CONSOLE ? ND_SIDES_BLANK : ND_SIDES_BLUR;
         }
         settings_save(a);
         break;

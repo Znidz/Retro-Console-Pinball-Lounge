@@ -32,6 +32,9 @@ For Linux handhelds with buttons and a wide screen; the first one aimed at is th
 - No map of the table beside the close-up, in any game (the user's choice).
 - **The sides** (the user's wish: the pattern goes on where there is one, else a blur): `continued` in `main_sdl.c`. Kirby's and 'Gator's walls, of the whole table, then cut to the rows shown (chosen in the part shown, the bricks changed as it moved); off the tables, `pb_backdrop_beside`; lines that reach the edge go on. The rest is a hole (`ND_HOLE`), and the game's own light, 16 x 12 pixels made large by the graphics chip, is seen through it. SIDES: BLACK turns it all off.
 
+- **SIDES: CONSOLE** for the Game Boy games: the phone's (`shell.h`), around the picture, whatever its size.
+- **SCREEN** in the menu: the phone's looks. DOT and LCD are masks (a picture multiplied, one added). The television's and the two Game Boys' are the phone's shaders, drawn in SDL's own OpenGL ES 2 (`crt_gl.h`), what SDL had set put back after; where SDL draws without it, masks again, and the Game Boys' colours made on the processor. At 1x a dot or a line has no room: only colours and noise are left, and the menu says so.
+
 ## Controls
 
 L1, L2, left: left flipper. R1, R2, A: right flipper. Right stick down and let go: plunger (`pb_set_plunger`; Super Robot and Kirby have none). Left stick: one nudge a push, not held, which would tilt; 'Gator has none. SELECT: menu, SELECT and START: save and quit. A key pressed in a menu does nothing in the game until it is let go. It saves on SIGTERM too.

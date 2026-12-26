@@ -19,7 +19,11 @@ What the app must feel like, and why it is as it is. A change that goes against 
 | VIEW is remembered for each game | The right one depends on the table |
 | The bottom corners of the screen are the flippers, in every game | Large targets for the thumbs |
 | MENU and START on either side of a centred pad | The owner's design |
-| SIDES: BLANK, WALLS, FRAME, BLUR | WALLS only where a table's walls can be repeated; the others get FRAME in its place |
+| SIDES: BLANK, WALLS, FRAME, BLUR, CONSOLE | WALLS only where a table's walls can be repeated; the others get FRAME in its place. CONSOLE (4.0, the user's wish) for the Game Boy games: a design of our own, no real console's shape, name or colours |
+| SCREEN FILTER: a choice for the Game Boy games, another for the television ones (4.0) | DOT at first for the first (the user's wish), NONE for the others |
+| GAME BOY GREEN plays the ROM without its colour patch (Kirby, 'Gator) | The user's wish: the green screen showed four greys, not colours. Its saves are apart (`dmg_`): the two ROMs' states are not interchangeable |
+| A look is one pass, at most six fetches a pixel, in the console's own lines and dots | 60 pictures a second on small machines. No ghosting on the green screen: the ball would smear |
+| Looks from public domain shaders only | The GPL ones (zfast-crt, crt-pi) do not go with Genesis Plus GX's licence |
 | Menus and bonus screens are the game's own, centred | They fit already |
 | What surrounds such a screen goes on over the phone's (3.16, the user's wish): a grid, a floor in perspective, a wall, never a black box where the game has a pattern | `backdrop.c`, `mdwall.c` |
 | Missing parts fetched by a sweep | Better than bundled pictures of tables: nothing of a game is in the repository, and lights and colours stay live |

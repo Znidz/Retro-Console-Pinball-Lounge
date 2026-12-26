@@ -174,10 +174,12 @@ static void nd_update(Ui *ui, int fw, int fh)
      * like the table: at the table's scale it was a small picture between two strips */
     if (lw > 0 && fh < lh * 3 / 4 && scene == ND_SCENE_SCREEN) { lw = fw; lh = fh; }
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
-        ui->nd.hidden == hidden && ui->nd.sides == nd_sides_for(ui->sides, ui->walls_ok)) return;   /* sides: 3.4, SIDES showed only later */
+        ui->nd.hidden == hidden && ui->nd.sides == nd_sides_for(ui->sides, ui->walls_ok, ui->tv) &&
+        ui->nd.old == (ui->filter == UI_FILTER_DMG)) return;   /* sides: 3.4, SIDES showed only later */
     /* 3.0: no small picture beside a zoomed one: the table at the width of the screen, scrolled (FULL WIDTH, screen.c) */
     nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
-    ui->nd.sides = nd_sides_for(ui->sides, ui->walls_ok);
+    ui->nd.sides = nd_sides_for(ui->sides, ui->walls_ok, ui->tv);
+    ui->nd.old = ui->filter == UI_FILTER_DMG;
     ui->nd_lw = lw;
     ui->nd_lh = lh;
     ui->nd_fw = fw;
@@ -201,8 +203,8 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     case UI_ENTRY_QUICKLOAD: return "LOAD QUICK SAVE";
     case UI_ENTRY_VIEW: *value = ui->flippad || (ui->full_width && ui->view_ok) ? "FULL WIDTH" : "WHOLE TABLE"; return "VIEW";
     case UI_ENTRY_SIDES: {
-        int sd = nd_sides_for(ui->sides, ui->walls_ok);
-        *value = sd == ND_SIDES_BLUR ? "BLUR" : sd == ND_SIDES_FRAME ? "FRAME" : sd == ND_SIDES_WALLS ? "WALLS" : "BLANK";
+        int sd = nd_sides_for(ui->sides, ui->walls_ok, ui->tv);
+        *value = sd == ND_SIDES_BLUR ? "BLUR" : sd == ND_SIDES_FRAME ? "FRAME" : sd == ND_SIDES_WALLS ? "WALLS" : sd == ND_SIDES_CONSOLE ? "CONSOLE" : "BLANK";
         return "SIDES";
     }
     case UI_ENTRY_CONTROLS: *value = ui->flippad ? "FLIPPAD" : ui->hide_controls ? "HIDDEN" : "SHOWN"; return "CONTROLS";
@@ -215,11 +217,29 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     case UI_ENTRY_MOTION: *value = ui->motion ? "ON" : "OFF"; return "MOTION TILT";
     case UI_ENTRY_VIBRATION: *value = ui->vibration ? "ON" : "OFF"; return "VIBRATION";
     case UI_ENTRY_SOUND: *value = ui->sound ? "ON" : "OFF"; return "SOUND";
-    case UI_ENTRY_FILTER: *value = ui->filter == UI_FILTER_DOT ? "DOT" : ui->filter == UI_FILTER_LCD ? "LCD" : "NONE"; return "SCREEN FILTER";
+    case UI_ENTRY_FILTER: *value = ui_filter_name(ui->filter); return "SCREEN FILTER";
     case UI_ENTRY_COLORS: *value = ui->colors == UI_COLORS_BW ? "BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "GREEN" : "ORIGINAL"; return "COLOURS";
     case UI_ENTRY_ABOUT: return "ABOUT";
     default: return "QUIT";
     }
+}
+
+const char *ui_filter_name(int filter)
+{
+    static const char *const NAME[UI_FILTERS] = { "NONE", "DOT", "LCD", "SCANLINES", "CRT S-VIDEO", "CRT RF", "GAME BOY COLOR", "GAME BOY GREEN" };
+    return NAME[filter >= 0 && filter < UI_FILTERS ? filter : 0];
+}
+
+int ui_filter_next(int filter, bool tv, bool dmg)
+{
+    static const int GB[] = { UI_FILTER_DOT, UI_FILTER_LCD, UI_FILTER_GBC, UI_FILTER_DMG, UI_FILTER_NONE };
+    static const int TV[] = { UI_FILTER_SCAN, UI_FILTER_SVIDEO, UI_FILTER_RF, UI_FILTER_NONE };
+    const int *of = tv ? TV : GB;
+    int n = tv ? 4 : 5, i = 0;
+    while (i < n && of[i] != filter) i++;
+    i = i >= n - 1 ? 0 : i + 1;
+    if (of[i] == UI_FILTER_DMG && !dmg) i++;
+    return of[i];
 }
 
 /* it does nothing for the game played: greyed */
@@ -261,8 +281,9 @@ static const char *const ABOUT_SCREEN =
     "VIEW|WHOLE TABLE: all the table at once. FULL WIDTH: as wide as the screen, scrolling with the ball. Each game keeps its "
     "own. Grey: the whole table already fits.\n"
     "SIDES|What is beside a table narrower than the screen. BLUR: a blurred copy of it. FRAME: a frame in its colours. "
-    "WALLS: its walls continued, for the games whose walls allow it. BLANK: black.\n"
-    "SCREEN FILTER|DOT and LCD: the look of older screens.\n"
+    "WALLS: its walls continued, for the games whose walls allow it. CONSOLE: a handheld console around it, for Game Boy games. BLANK: black.\n"
+    "SCREEN FILTER|Game Boy games: DOT, LCD, GAME BOY COLOR, and for Kirby and 'Gator GAME BOY GREEN, which plays them without their colour patch. Mega Drive and Super Nintendo games: an old television. SCANLINES: its lines only. "
+    "CRT S-VIDEO: a good set and cable. CRT RF: an aerial cable, soft and noisy.\n"
     "COLOURS|The game's own, black and white, or the green of the first Game Boy.\n"
     "CHANGE GAME|The games added. + ADD GAMES takes ROMs, patches or zips of them; + ADD FOLDER a folder of them.";
 static const char *const ABOUT_CONTROLS =
@@ -273,7 +294,7 @@ static const char *const ABOUT_CONTROLS =
     "GAME TOUCH|A finger on the table. TILT: its left, middle or right third tilts that way. FLIPPERS: its halves play the "
     "flippers.\n"
     "MOTION TILT|Tap a side of the phone to tilt that way; shake it up and down for the upper tilt.";
-static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sharapov 2026. Controls after a design by Gianchy3000. "
+static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sharapov 2026. The television is CRTS by Timothy Lottes, the colour screen lcd3x by Gigaherz and gbc-color by hunterk and Pokefan531, adapted. Controls after a design by Gianchy3000. "
     "Pokémon Pinball Generations by RainbowDevs (formerly TPPDevs).\n";
 /* the copyright lines of the game's own copyright screen and the trademarks
  * ("Copyright" in words: the font of the menus has no room for a readable sign) */
@@ -967,10 +988,11 @@ void ui_build(Ui *ui, UiList *l, int fw, int fh)
     it->sy1 = (float)ui->nd.ch;
     it->filter = ui->filter;
     it->colors = ui->colors;
-    it->fx0 = 0;
-    it->fy0 = 0;
-    it->fx1 = (float)ui->nd.cw;
-    it->fy1 = (float)ui->nd.ch;
+    bool shell = nd_shell(&ui->nd);                     /* a console around the picture: its screen alone has the look */
+    it->fx0 = shell ? (float)ui->nd.gx : 0;
+    it->fy0 = shell && ui->nd.gy > 0 ? (float)ui->nd.gy : 0;
+    it->fx1 = shell ? (float)(ui->nd.gx + ui->nd.gw) : (float)ui->nd.cw;
+    it->fy1 = shell && ui->nd.gy + ui->nd.gh < ui->nd.ch ? (float)(ui->nd.gy + ui->nd.gh) : (float)ui->nd.ch;
     /* the controls over it, in their own pixels */
     if (fw > 0 && fh > 0)
         for (int i = 0; i < ND_NBTN && l->n < UI_MAX_ITEMS; i++) {

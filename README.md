@@ -52,9 +52,12 @@ Revenge of the 'Gator has no tilt, so the TILT pad does nothing there.
 **In the menu:**
 
 - **VIEW:** WHOLE TABLE shows everything at once. FULL WIDTH fills the width of the screen and scrolls up and down with the ball. Each game remembers its own.
-- **SIDES:** what is beside a table narrower than the screen: BLUR, FRAME, WALLS or BLANK. WALLS is for Kirby and 'Gator, FRAME for the others.
+- **SIDES:** what is beside a table narrower than the screen: BLUR, FRAME, WALLS, CONSOLE or BLANK. WALLS is for Kirby and 'Gator, FRAME for the others. CONSOLE, for the Game Boy games, puts the table in the screen of a made-up handheld.
 - **CONTROLS:** SHOWN, HIDDEN or FLIPPAD.
-- **QUICK SAVE** and **LOAD QUICK SAVE**, sound, vibration, screen filters and motion tilt.
+- **QUICK SAVE** and **LOAD QUICK SAVE**, sound, vibration and motion tilt.
+- **SCREEN FILTER:** the look of an old screen. The Game Boy games and the television ones each remember their own.
+  - Game Boy games: DOT (at first), LCD, GAME BOY COLOR, and for Kirby and 'Gator GAME BOY GREEN, which plays the game **without its colour patch**, on a pea green screen. It needs the original ROM as well as the patched one; each has its own saves.
+  - Mega Drive and Super Nintendo games: SCANLINES, CRT S-VIDEO (with bloom, soft colours and a little noise), CRT RF (more of all of them). NONE at first.
 
 ### 8BitDo FlipPad
 
@@ -125,6 +128,8 @@ GitHub builds the APK at each push to `main` (`.github/workflows/android.yml`, `
 Pinball NS by Reinhard Sharapov (2026), the project this is forked from: its emulator core, hooks, interface and phone controls. The control layout of the phone versions follows a design by Gianchy3000. Pokémon Pinball Generations by RainbowDevs.
 
 Genesis Plus GX: Copyright 1998-2003 Charles MacDonald, Copyright 2007-2026 Eke-Eke, some portions copyright Nicola Salmoria and the MAME team; all rights reserved under its licence (`src/md/gpgx/LICENSE.txt`).
+
+The screen filters come from public domain shaders of RetroArch's collection: the television from Timothy Lottes' CRTS (as adapted by hunterk), the Game Boy Color from Gigaherz's lcd3x and from gbc-color by hunterk and Pokefan531. All were changed for this.
 
 LakeSnes: Copyright 2021-2023 angelo_wf, 2024-2025 dinkc64 and contributors, MIT licence (`src/sn/lakesnes/LICENSE.txt`).
 

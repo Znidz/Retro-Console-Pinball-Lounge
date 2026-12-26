@@ -10,6 +10,7 @@
  * game with what the game itself shows (its tiles, its palettes, its background colour).
  */
 #include "design.h"
+#include "shell.h"
 #include "../../src/front/font5x7.h"
 #include <math.h>
 #include <stdlib.h>
@@ -1582,6 +1583,21 @@ void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, 
     if (game) game_fade(game, game_stride, L->gw, L->gh, &c.to_white, &c.to_black);
     fade[0] = c.to_white;
     fade[1] = c.to_black;
+
+    if (game && nd_shell(L)) {                              /* CONSOLE (4.0): drawn once for a layout, under the controls too */
+        static uint32_t *shell;
+        static int key[7];
+        int now[7] = { c.w, c.h, L->gx, L->gy, L->gw, L->gh, L->old };
+        if (!shell || memcmp(key, now, sizeof key)) {
+            uint32_t *n = realloc(shell, (size_t)c.w * c.h * sizeof *shell);
+            if (n) { shell = n; shell_draw(shell, c.w, c.h, L->gx, L->gy, L->gw, L->gh, 1, L->old); memcpy(key, now, sizeof key); }
+        }
+        if (shell) memcpy(bg, shell, (size_t)c.w * c.h * sizeof *bg);
+        for (int y = 0; y < L->gh; y++)
+            if (L->gy + y >= 0 && L->gy + y < c.h && L->gx >= 0 && L->gx + L->gw <= c.w)
+                for (int x = 0; x < L->gw; x++) bg[(size_t)(L->gy + y) * c.w + L->gx + x] = game[(size_t)y * game_stride + x] & 0xFFFFFFu;
+        return;
+    }
 
     /* what continues the game around it */
     const PbView *v = pb ? pb_view(pb) : NULL;

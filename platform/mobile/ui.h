@@ -131,6 +131,7 @@ typedef struct {
     int menu_hot;                   /* item under the finger, -1 none */
     int menu_sel;                   /* item chosen with a gamepad / keyboard, -1 none */
     int pending_action;
+    bool unseen;                    /* 4.1: the next frame's picture will not be shown (a late front-end does two frames, and shows the second) */
     int view_rows;                  /* 4.0: the rows shown, in either view, chosen by the front-end (handhelds); 0: FULL WIDTH's, what the phone's layout leaves */
     /* settings shown in the menu */
     bool vibration, sound;

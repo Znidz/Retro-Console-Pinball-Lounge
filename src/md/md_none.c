@@ -18,6 +18,7 @@ bool md_pal(void) { return false; }
 float md_pixel_aspect(void) { return 1; }
 void md_set_pad(uint16_t buttons) { (void)buttons; }
 void md_run_frame(void) {}
+void md_run_unseen(int lines) { (void)lines; }
 void mde_open(const uint8_t *rom, size_t size, MdTall *t) { (void)rom; (void)size; (void)t; }
 void mde_close(void) {}
 void mde_reset(void) {}
@@ -54,6 +55,8 @@ void mdt_reset(MdTall *t) { (void)t; }
 uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always) { (void)t; (void)size; (void)always; return NULL; }
 void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size) { (void)t; (void)d; (void)size; }
 void mdt_frame(MdTall *t) { (void)t; }
+int  mdt_unseen(const MdTall *t) { (void)t; return -1; }
+void mdt_rows(MdTall *t, int y0, int y1) { (void)t; (void)y0; (void)y1; }
 void mdt_set_wide(MdTall *t, bool on) { (void)t; (void)on; }
 void mdt_layout_size(const MdTall *t, int *w, int *h) { (void)t; *w = *h = 0; }
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right) { (void)t; *y0 = *y1 = 0; *left = *right = false; return false; }

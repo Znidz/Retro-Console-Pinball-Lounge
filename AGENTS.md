@@ -45,7 +45,7 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 | `src/md/mdwall.c` | the background of a title or a bonus stage, going on over the whole screen (Psycho Pinball, Devil Crash) |
 | `src/game/backdrop.c` | the same for the Game Boy games: Kirby, 'Gator, the Little Mermaid, Super Robot |
 | `src/md/mdecho.c`, `copies.sh` | the parts of a Mega Drive table out of view, alive: copies of the machine beside the game |
-| `src/core/crew.h` | jobs of a frame on several threads |
+| `src/core/crew.h` | jobs of a frame on several threads: the echoes, and (4.1) a table's rows where a part of it is shown |
 | `src/sn/sn.c`, `sn.h` | the Super Nintendo (LakeSnes, in `src/sn/lakesnes/`) behind a few calls; many machines at once |
 | `src/sn/snline.c` | a line of the Super Nintendo's picture, of any width |
 | `src/sn/battle.c` | Battle Pinball: the three boards of a stage as one tower, the others alive |
@@ -95,4 +95,5 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - **A choice made in the part of a table shown changes as that part moves** (4.0: the bricks beside a close-up): make it for the whole table, then cut it.
 - **A picture drawn by our own OpenGL into one of SDL's has red first**: an ARGB one came out with red and blue the wrong way round (the turned screen of a handheld).
 - **An SDL picture whose fourth byte is 0 adds no light** (`SDL_BLENDMODE_ADD` counts it): the looks were dim. Use a kind without that byte.
+- **A picture that is not shown can matter** (4.1): what flickers at 30 Hz is in every second one; left out, it is always there or never.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

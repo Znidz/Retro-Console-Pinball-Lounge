@@ -34,7 +34,7 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.0"
+#define VERSION      "4.1"
 
 static MobileApp app;
 static SDL_Window *win;
@@ -1031,13 +1031,14 @@ static void draw_picker(void)
 
 static struct { double t0, sum, max; int refreshes, frames; long gaps0; double fps, mean, worst; } stat_;
 
+static double game10;                   /* of it, the game's own part (the rest: its picture put on the screen) */
 static void measure(double t, double work, int frames)
 {
     static double told, sum10, max10;
     static long n10, f10;
     if (frames < 0) { stat_.t0 = 0; told = 0; return; }           /* a pause */
     if (stat_.t0 <= 0) { memset(&stat_, 0, sizeof stat_); stat_.t0 = t; }
-    if (told <= 0) { told = t; sum10 = max10 = 0; n10 = f10 = 0; }
+    if (told <= 0) { told = t; sum10 = max10 = game10 = 0; n10 = f10 = 0; }
     stat_.sum += work;
     if (work > stat_.max) stat_.max = work;
     stat_.refreshes++;
@@ -1055,12 +1056,12 @@ static void measure(double t, double work, int frames)
     stat_.sum = stat_.max = 0;
     stat_.refreshes = stat_.frames = 0;
     if (t - told < 10) return;
-    printf("%-28s %-11s %5.2f pictures a second, %5.2f frames of the game; work %5.2f ms, at most %5.2f; %ld gaps in the sound\n",
-           GAMES[app.game], app.ui.full_width ? "close-up" : "whole", n10 / (t - told), f10 / (t - told), sum10 / n10 * 1000, max10 * 1000,
-           atomic_load(&gaps));
+    printf("%-28s %-11s %5.2f pictures a second, %5.2f frames of the game; work %5.2f ms (the game %5.2f), at most %5.2f; %ld gaps in the sound; %s\n",
+           GAMES[app.game], app.ui.full_width ? "close-up" : "whole", n10 / (t - told), f10 / (t - told), sum10 / n10 * 1000, game10 / n10 * 1000,
+           max10 * 1000, atomic_load(&gaps), ui_filter_name(app.ui.filter));
     fflush(stdout);
     told = t;
-    sum10 = max10 = 0;
+    sum10 = max10 = game10 = 0;
     n10 = f10 = 0;
 }
 
@@ -1340,8 +1341,10 @@ int main(int argc, char **argv)
                 if (audio_pace(t, n - i) == SOUND_EXTRA && !extra) { extra = true; n++; }
                 game_ready();
                 app_set_pad(&app, game_buttons());
+                app.ui.unseen = i + 1 < n;      /* (late: the first of two is not shown) */
                 app_run_frame(&app);
             }
+            game10 += now_s() - t;
         }
         app_update(&app, t);
         app_take_haptic(&app);

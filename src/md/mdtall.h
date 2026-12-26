@@ -50,6 +50,7 @@ typedef struct {
  * record each; planes A and B, the sprites (without the ball) */
 typedef struct {
     bool table;
+    bool fresh;                     /* 4.1: made in this frame (an echo out of the player's sight does not run at each: mdecho.c) */
     int born;                       /* when it was copied from the game (MdTall.clock) */
     int slot, cam, camx, top, bot;  /* which table; its camera; the screen's lines that are table */
     uint8_t *a, *b, *s;
@@ -80,6 +81,10 @@ typedef struct {
     int steady;                     /* frames the camera has moved smoothly (after a jump, the game draws the new lines
                                        over a few frames: nothing is recorded meanwhile) */
     int w, h;                       /* the picture */
+    /* 4.1: the rows of the picture that will be shown (row0 = row1 = 0: all; row1 < 0: none, this picture is not shown), for a front-end
+     * that shows a part of a table; and those of the table drawn in this one. The fixed displays always are */
+    int row0, row1, drawn0, drawn1;
+    bool left;                      /* the console's picture was not made, and the table is gone: the last picture once more */
     bool key[2];                    /* the flippers' keys now, left and right (pb_run_frame) */
     int flip[2];                    /* how far the flippers are up (draw_flip_set) */
     bool wide;                      /* FULL WIDTH (mdt_set_wide): the table alone, its panel in a row under the score */
@@ -110,6 +115,10 @@ void mdt_free(MdTall *t);
 void mdt_reset(MdTall *t);          /* after a snapshot is loaded */
 /* after each frame: the picture of the frame (t->pic, t->w x t->h) */
 void mdt_frame(MdTall *t);
+/* 4.1: the table is drawn from the video memory: how many lines of the console's own picture are needed (md_run_unseen), -1: all */
+int  mdt_unseen(const MdTall *t);
+/* 4.1: these rows of this frame's table too, if they were not drawn (row0, row1) */
+void mdt_rows(MdTall *t, int y0, int y1);
 /* FULL WIDTH: a table with a panel beside it (Devil Crash) is drawn alone, the panel left out and its score bar made to fit
  * the table's width; the others are as they are */
 void mdt_set_wide(MdTall *t, bool on);

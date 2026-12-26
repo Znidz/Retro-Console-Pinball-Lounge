@@ -165,10 +165,10 @@ bool md_pal(void) { return M.open && vdp_pal; }
 
 void md_set_pad(uint16_t buttons) { M.pad = buttons; }
 
-void md_run_frame(void)
+static void run_frame(int unseen)
 {
     if (!M.open) return;
-    system_frame_gen(0);
+    system_frame_gen(unseen);
     int n = audio_update(M.buf);
     for (int i = 0; i < n; i++) {
         int w = M.ring_w, nw = (w + 1) % RING_N;
@@ -178,6 +178,9 @@ void md_run_frame(void)
         M.ring_w = nw;
     }
 }
+
+void md_run_frame(void) { run_frame(0); }
+void md_run_unseen(int lines) { run_frame(1 + lines); }
 
 extern int md_ym_silent;            /* sound/ym2612.c */
 void md_run_silent(void)

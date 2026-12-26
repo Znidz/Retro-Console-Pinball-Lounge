@@ -41,7 +41,17 @@ L1, L2, left: left flipper. R1, R2, A: right flipper. Right stick down and let g
 
 ## Speed
 
-A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms, gaps in the sound. On this project's PC a frame is 0.2 to 4.8 ms of processor, Battle Pinball the most; a Cortex-A35 may need 5 to 8 times that (a guess). To be measured on the R36S before anything is cut down.
+Psycho Pinball was slow on an R36S (the user, 4.0). In 4.1, for the Mega Drive tables, with the same pictures, memory and sound (sums over 36,000 frames):
+
+- only the rows of the table that are shown are drawn (`pb_set_rows`, `screen_rows`): it was all 832 of Psycho's for a view of 240. A view that jumps asks for its rows afterwards (`pb_more_rows`);
+- of the console's own picture, the lines of the score alone (`md_run_unseen`): the table never came from it;
+- the echoes that are not in the view run once in four frames and are not brought up to date (`in_view` in `mdecho.c`). A machine too slow for them three times stays without;
+- the lines are recorded and drawn by three threads (`share` in `mdtall.c`), 16 colours looked up at once (NEON);
+- late, it does two frames of the game and shows the second: the first is not drawn. Psycho only (`pb_may_skip`): Devil Crash has things that are in every second picture.
+
+The main thread's work for a frame of Psycho in CLOSE-UP: 11.4 million instructions before, about 4.7 now (counted with callgrind on a PC; not measured on a device yet). WIDE VIEW shows 480 rows and gains less.
+
+A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, gaps in the sound, the look chosen.
 
 ## Tests on a PC
 

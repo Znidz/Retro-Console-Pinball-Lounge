@@ -52,6 +52,8 @@ static struct {
     Echo e[MDE_COPIES];             /* the parts', then the one on its way */
     Crew crew;
     int wait, slot, took;
+    int tick, tires;
+    bool ease, near[PARTS];         /* 4.1: a part of the table is shown (MdTall.row0): the parts of it in it */
     bool tired;
     int64_t from;
 } E;
@@ -183,13 +185,35 @@ void mde_reset(void)
     E.wait = 10;
 }
 
+/* 4.1: with a part of the table shown (a handheld's CLOSE-UP), what the player sees of the echoes is a strip above the camera's screen and one
+ * under it. The parts there run as ever; the others once in four frames, and are not brought up to date: they are alive as the ball comes,
+ * for a quarter of the work */
+static void in_view(const MdTall *t)
+{
+    int y0, y1;
+    bool l, r;
+    E.ease = t->row1 != 0 && mdt_edges(t, &y0, &y1, &l, &r);
+    if (!E.ease || t->row1 < 0) return;                     /* (not shown at all: a frame between others, as in the last one) */
+    int v0 = t->row0 - y0 + t->wy0 - 16, v1 = t->row1 - y0 + t->wy0 + 16;      /* the lines of the table shown */
+    int in0 = t->cam + 48 + 48, in1 = t->cam + 224 - 48;    /* those that are always the game's own (merge_echoes) */
+    if (in0 > v1) in0 = v1;
+    if (in1 < v0) in1 = v0;
+    for (int i = 0; i < E.d->parts; i++) {
+        int c0 = E.d->cam[i] + 16, c1 = E.d->cam[i] + 224;
+        int above = in0 < c1 ? in0 : c1, under = v1 < c1 ? v1 : c1;
+        E.near[i] = above > (v0 > c0 ? v0 : c0) || under > (in1 > c0 ? in1 : c0);
+    }
+}
+
 void mde_start(MdTall *t, uint16_t pad)
 {
     if (!E.d) return;
     E.from = now_us();
-    if (t->table && t->settle == 1) { E.tired = false; E.took = 0; }
+    if (t->table && t->settle == 1) { E.tired = E.tires > 2; E.took = 0; }     /* (4.1: a machine too slow three times stays so) */
     if (!t->table || E.tired) { mde_reset(); return; }
     E.slot = t->slot;
+    E.tick++;
+    in_view(t);
     Echo *way = &E.e[PARTS];
     if (way->state == E_LIVES) {                            /* arrived: it takes the place of the old one */
         Echo old = E.e[way->part];
@@ -204,6 +228,7 @@ void mde_start(MdTall *t, uint16_t pad)
         for (int i = 0; i < E.d->parts; i++) {
             if (abs(t->cam - E.d->cam[i]) < 24) continue;   /* in view */
             bool stale = E.d->id == MDT_DEVIL && E.e[i].state == E_LIVES && E.e[i].l.born < t->bank_seen[i];     /* the ball was there since */
+            if (E.ease && E.e[i].state == E_LIVES && (!E.near[i] || E.e[i].age < 400)) continue;
             if (E.e[i].state == E_LIVES && E.e[i].age < 150 && !stale) continue;
             if (stale) { best = i; break; }
             if (best < 0 || (E.e[best].state == E_LIVES && (E.e[i].state != E_LIVES || E.e[i].age > E.e[best].age))) best = i;
@@ -222,7 +247,9 @@ void mde_start(MdTall *t, uint16_t pad)
         }
     }
     for (int i = 0; i < MDE_COPIES; i++) {
+        E.e[i].l.fresh = false;
         if (E.e[i].state == E_OFF) continue;
+        if (E.ease && i < PARTS && E.e[i].state == E_LIVES && !E.near[i] && (E.tick + i) % 4) continue;
         E.e[i].pad = pad & E.d->flippers;
         crew_job(&E.crew, &E.e[i]);
     }
@@ -232,11 +259,12 @@ void mde_start(MdTall *t, uint16_t pad)
 void mde_end(MdTall *t)
 {
     t->nechoes = 0;
-    if (!crew_finish(&E.crew)) return;
+    bool ran = crew_finish(&E.crew);
     for (int i = 0; i < PARTS; i++) if (E.e[i].state == E_LIVES && E.e[i].l.table) t->echo[t->nechoes++] = &E.e[i].l;
+    if (!ran) return;
     int us = (int)(now_us() - E.from);
     E.took += ((us < 40000 ? us : 40000) - E.took) / 64;
-    if (E.took > SLOW) E.tired = true;                      /* the game's speed first */
+    if (E.took > SLOW && !E.tired) { E.tired = true; E.tires++; }      /* the game's speed first */
 }
 
 int mde_info(char *out, size_t n)

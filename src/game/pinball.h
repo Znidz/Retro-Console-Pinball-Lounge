@@ -144,6 +144,15 @@ void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size);
 /* the rows of the picture that are table (its fixed displays left out), and whether its left and right edges are the
  * table's walls (the screen beside them can continue them); false when the picture is not a whole table */
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right);
+/* 4.1: for a front-end that shows a part of a table (a handheld's CLOSE-UP): the rows of the picture it will show, from the next frame on.
+ * A Mega Drive table is then drawn there alone, and what is far from there runs slower (0, 0: all, as at first; y1 < 0: the picture will not be
+ * shown at all). pb_rows: those of the last picture's table that are drawn (false: all of it is); pb_more_rows: more of them, now */
+void pb_set_rows(Pinball *pb, int y0, int y1);
+bool pb_rows(Pinball *pb, int *y0, int *y1);
+void pb_more_rows(Pinball *pb, int y0, int y1);
+/* 4.1: one picture of two may be left out. Not where the game shows things in every second one (30 Hz flicker, deflicker.h: Devil Crash): they
+ * would be there always, or never. Psycho Pinball has none */
+bool pb_may_skip(const Pinball *pb);
 /* 3.8: a title or a menu whose background goes on beyond the picture: *w columns by *h lines, repeated both ways from the
  * picture's corner, moving with it (NULL: none) */
 const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h);

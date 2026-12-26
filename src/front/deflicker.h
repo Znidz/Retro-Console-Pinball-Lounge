@@ -38,7 +38,14 @@ static inline void deflicker_free(Deflicker *d)
 
 /* A new frame of the game (w x h, `stride` pixels a row): returns the picture to show (w x h,
  * stride w), valid until the next call; NULL if out of memory (show px then). */
+static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, int w, int h, int stride, int y0, int y1, int top, int end);
 static inline const uint32_t *deflicker_frame(Deflicker *d, const uint32_t *px, int w, int h, int stride)
+{
+    return deflicker_rows(d, px, w, h, stride, 0, h, 0, h);
+}
+
+/* 4.1: the rows from y0 to y1 alone, and those above `top` and from `end` on; the others are not looked at */
+static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, int w, int h, int stride, int y0, int y1, int top, int end)
 {
     size_t n = (size_t)w * (size_t)h;
     if (n > d->cap) {
@@ -52,6 +59,7 @@ static inline const uint32_t *deflicker_frame(Deflicker *d, const uint32_t *px, 
     if (w != d->w || h != d->h) { d->w = w; d->h = h; d->frames = 0; }
     uint32_t *oldest = d->prev[DEFLICKER_PREV - 1];             /* becomes the newest */
     for (int y = 0; y < h; y++) {
+        if (y >= top && y < end && (y < y0 || y >= y1)) continue;
         const uint32_t *c = px + (size_t)y * stride;
         size_t r = (size_t)y * w;
         const uint32_t *p1 = d->prev[0] + r, *p2 = d->prev[1] + r, *p3 = d->prev[2] + r, *p4 = d->prev[3] + r, *p5 = d->prev[4] + r;

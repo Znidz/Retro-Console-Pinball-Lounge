@@ -107,6 +107,15 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     int cam = ui->wcam_row;
     if (cam < 0) cam = 0;
     if (cam > maxc) cam = maxc;
+    int d0, d1;
+    if (pb_rows(pb, &d0, &d1)) {
+        if (ui->unseen && view && cap >= (size_t)*w * rows) { *h = rows; *stride = *w; return view; }     /* 4.1: the camera alone went on */
+        if (y0 + cam < d0 || y0 + cam + mid > d1) {                 /* a view that jumped: its rows are drawn now, as they are */
+            int pw, ph;
+            pb_more_rows(pb, y0 + cam, y0 + cam + mid);
+            px = pb_frame(pb, &pw, &ph, stride);
+        }
+    }
     size_t need = (size_t)*w * rows;
     if (need > cap) {
         uint32_t *n = (uint32_t *)realloc(view, need * sizeof(uint32_t));
@@ -174,10 +183,31 @@ void screen_new_picture(NdScreen *s, Pinball *pb, Ui *ui)
     s->pic_seq = seq;
     int w, h, stride;
     const uint32_t *px = pb_frame(pb, &w, &h, &stride);
-    s->shown = deflicker_frame(&s->defl, px, w, h, stride);
+    int d0, d1, y0, y1;
+    bool l, r;
+    if (!pb_rows(pb, &d0, &d1) || !pb_table_edges(pb, &y0, &y1, &l, &r)) s->shown = deflicker_frame(&s->defl, px, w, h, stride);
+    else if (!ui->unseen) s->shown = deflicker_rows(&s->defl, px, w, h, stride, d0, d1, y0, y1);     /* 4.1 */
     s->shown_w = w;
     s->shown_h = h;
     compose_game(s, pb, ui);
+}
+
+/* the camera of the view (full_width_view) goes at most a row faster than in the frame before */
+void screen_rows(NdScreen *s, Pinball *pb, Ui *ui)
+{
+    int y0, y1, w, h, stride;
+    bool l, r;
+    if (!pb_may_skip(pb)) ui->unseen = false;
+    if (s->canvas || ui->view_rows <= 0) return;            /* the phone's surroundings are made from the whole picture */
+    pb_frame(pb, &w, &h, &stride);
+    int from = 0, to = 0;
+    if (ui->wcam >= 0 && pb_table_edges(pb, &y0, &y1, &l, &r)) {
+        int mid = fw_rows(ui, w) - y0 - (h - y1), more = (int)fabsf(ui->wvel) + 4;
+        from = y0 + ui->wcam_row - more;
+        to = y0 + ui->wcam_row + mid + more;
+        if (ui->unseen) { from = 0; to = -1; }
+    }
+    pb_set_rows(pb, from, to);
 }
 
 /* the layout of the picture shown (FULL WIDTH: of the part of it shown), and what comes with it made again for a new one

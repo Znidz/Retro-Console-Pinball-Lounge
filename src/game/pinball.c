@@ -1898,6 +1898,25 @@ void pb_set_hold(Pinball *pb, bool on)
     pb->flash = 0;
 }
 
+void pb_set_rows(Pinball *pb, int y0, int y1)
+{
+    if (!pb->md) return;
+    pb->md->row0 = y0;
+    pb->md->row1 = y1;
+}
+
+bool pb_rows(Pinball *pb, int *y0, int *y1)
+{
+    if (!pb->md || !pb->md->table || pb->md->row1 == 0) return false;
+    *y0 = pb->md->drawn0;
+    *y1 = pb->md->drawn1;
+    return true;
+}
+
+bool pb_may_skip(const Pinball *pb) { return pb->md && pb->md->table && mdt_id(pb->md->p) == MDT_PSYCHO; }
+
+void pb_more_rows(Pinball *pb, int y0, int y1) { if (pb->md) mdt_rows(pb->md, y0, y1); }
+
 uint32_t pb_picture_seq(const Pinball *pb) { return pb->hold ? pb->held_seq : (uint32_t)pb->st.frame; }
 
 const PbView *pb_view(const Pinball *pb) { return &pb->view; }
@@ -2013,6 +2032,10 @@ static void flip_keep(Pinball *pb, uint8_t buttons)
         fk_rect(d, w, h, &x0, &y0, &x1, &y1);
         int bw = x1 - x0, bh = y1 - y0;
         if (bw <= 0 || bh <= 0) continue;
+        if (pb->md) {                                                       /* 4.1: a part of the table is drawn: the boxes in it, whole */
+            if (y1 <= pb->md->drawn0 || y0 >= pb->md->drawn1) continue;
+            mdt_rows(pb->md, y0, y1);
+        }
         if (x0 >= lx0 && x1 <= lx1 && y0 >= ly0 && y1 <= ly1) {        /* in sight: the game's own, recorded */
             int st = k->held[d->side] >= 5 ? 1 : k->free_[d->side] >= 10 ? 0 : -1;
             if (st >= 0 && frame - b->last[st] >= 12) {
@@ -2066,7 +2089,8 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
         uint16_t pad = md_buttons(pb, buttons);
         md_set_pad(pad);
         mde_start(pb->md, pad);
-        md_run_frame();
+        int lines = mdt_unseen(pb->md);
+        if (lines < 0) md_run_frame(); else md_run_unseen(lines);
         mde_end(pb->md);
         pb->md->key[0] = (buttons & GBC_LEFT) != 0;
         pb->md->key[1] = (buttons & GBC_A) != 0;

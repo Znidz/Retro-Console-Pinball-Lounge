@@ -631,7 +631,7 @@ void system_frame_gen(int do_skip)
     }
 
     /* render scanline */
-    if (!do_skip)
+    if (!do_skip || line < do_skip - 1) /* (Pinball Lounge: the first do_skip - 1 lines are drawn) */
     {
       render_line(line);
     }

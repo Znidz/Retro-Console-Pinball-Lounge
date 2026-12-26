@@ -35,6 +35,9 @@ bool md_pal(void);                      /* a European machine: 50 frames a secon
 
 void md_set_pad(uint16_t buttons);      /* player 1, MD_* */
 void md_run_frame(void);
+/* 4.1: the same with the first lines alone of the console's own picture (the others of md_screen: old ones), for a table drawn from the
+ * video memory: the sound and the game are the same */
+void md_run_unseen(int lines);
 /* the same without picture nor sound: the machine's program and its video memory alone (mdecho.h) */
 void md_run_silent(void);
 /* the screen of the last frame (its visible part: 320 or 256 x 224 most of the time) */

@@ -1178,6 +1178,7 @@ void app_run_frame(MobileApp *a)
 #ifdef PNS_TEST
     if (a->test_bonus) test_step(a);
 #endif
+    screen_rows(&a->scr, a->pb, &a->ui);
     PROF(0, pb_run_frame(a->pb, ui_buttons(&a->ui)));
     a->frame_seq++;
     PROF(1, screen_new_picture(&a->scr, a->pb, &a->ui));

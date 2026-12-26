@@ -43,6 +43,8 @@ void screen_reset(NdScreen *s, int table);
 void screen_context(NdScreen *s, const Pinball *pb, Ui *ui);
 /* after each frame of the game: a new picture comes with what continues it, made now */
 void screen_new_picture(NdScreen *s, Pinball *pb, Ui *ui);
+/* 4.1: before each frame: which rows of a table will be shown (pb_set_rows), where the front-end asks for a part (Ui.view_rows) */
+void screen_rows(NdScreen *s, Pinball *pb, Ui *ui);
 /* the display list of the interface for the picture shown */
 void screen_build(NdScreen *s, Pinball *pb, Ui *ui, UiList *l);
 /* the picture to show: the whole screen, in the pixels of the game (the game's own picture before

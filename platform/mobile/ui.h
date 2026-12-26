@@ -121,7 +121,7 @@ typedef struct {
     int menu_hot;                   /* item under the finger, -1 none */
     int menu_sel;                   /* item chosen with a gamepad / keyboard, -1 none */
     int pending_action;
-    int view_rows;                  /* 4.0: FULL WIDTH: the rows shown, chosen by the front-end (handhelds); 0: what the phone's layout leaves */
+    int view_rows;                  /* 4.0: the rows shown, in either view, chosen by the front-end (handhelds); 0: FULL WIDTH's, what the phone's layout leaves */
     /* settings shown in the menu */
     bool vibration, sound;
     bool motion;                    /* tilt by moving the phone (the platform's accelerometer) */

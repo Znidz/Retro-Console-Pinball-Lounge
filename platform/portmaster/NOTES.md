@@ -10,21 +10,22 @@ For Linux handhelds with buttons and a wide screen; the first one aimed at is th
 
 ## The picture
 
-Two views, each game remembers its own; a stick pressed in, or the menu, changes it.
+**Only whole sizes** (the user's rule, for this version alone; the phone's is as it was): each of the game's pixels is 1, 2, 3... of the screen's, never a size between, menus included. Two views, each game remembers its own; a stick pressed in, or the menu, changes it.
 
-| Table | Size | WHOLE TABLE at 640 x 480 | First view |
+| Table | Size | First view of the two at 640 x 480 | The other |
 |---|---|---|---|
-| Pokémon Pinball | 192 x 290 | 1.66 | whole |
-| Little Mermaid II | 176 x 320 | 1.5 | whole |
-| Super Robot Pinball | 208 x 410 | 1.17 | whole |
-| Kirby's Pinball Land | 160 x 432 | 1.11 | whole |
-| Revenge of the 'Gator | 160 x 576 | 0.83 | close-up |
-| Devil Crash MD | 256 x 708 | 0.68 | close-up |
-| Battle Pinball | 256 x 704 | 0.68 | close-up |
-| Psycho Pinball | 320 x 808 | 0.59 | close-up |
+| Pokémon Pinball | 192 x 290 | whole, 1x | close-up, 3x |
+| Little Mermaid II | 176 x 320 | whole, 1x | close-up, 3x |
+| Super Robot Pinball | 208 x 410 | whole, 1x | close-up, 3x |
+| Kirby's Pinball Land | 160 x 432 | whole, 1x | close-up, 3x |
+| Revenge of the 'Gator | 160 x 576 | close-up, 3x | wide view, 1x: 480 rows |
+| Devil Crash MD | 256 x 708 | close-up, 2x | wide view, 1x: 480 rows |
+| Battle Pinball | 256 x 704 | close-up, 2x | wide view, 1x: 480 rows |
+| Psycho Pinball | 320 x 808 | close-up, 2x | wide view, 1x: 480 rows |
 
-- CLOSE-UP is a whole number of screen pixels for each of the game's (3 for the Game Boy, 2 for the others at 640 x 480), and follows the ball (FULL WIDTH's camera, `ui.view_rows`).
-- WHOLE TABLE is as high as the screen. Between two whole sizes the picture is first enlarged in whole pixels, then brought down: even pixels, crisp edges.
+- WHOLE TABLE has the largest whole size that shows all of it. A table higher than the screen even at 1x is not made smaller: WIDE VIEW, as much as goes, following the ball.
+- CLOSE-UP is as wide as goes with enough of the table in sight, and follows the ball too (FULL WIDTH's camera, `ui.view_rows`).
+- With the picture turned (640 high), Pokémon and Mermaid are whole at 2x, and 'Gator whole at 1x.
 - The size of the screen is asked for: 480 x 320, 720 x 720, 1280 x 720 and 640 x 480 turned a quarter were looked at.
 - No map of the table beside the close-up, in any game (the user's choice).
 - **The sides** (the user's wish: the pattern goes on where there is one, else a blur): `continued` in `main_sdl.c`. Kirby's and 'Gator's walls, of the whole table, then cut to the rows shown (chosen in the part shown, the bricks changed as it moved); off the tables, `pb_backdrop_beside`; lines that reach the edge go on. The rest is a hole (`ND_HOLE`), and the game's own light, 16 x 12 pixels made large by the graphics chip, is seen through it. SIDES: BLACK turns it all off.

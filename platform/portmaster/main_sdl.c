@@ -5,8 +5,9 @@
  *
  * The app is the phone's (platform/mobile/app.c: the ROMs, the saves, the settings), without its picture: no phone around the
  * game, no controls on the screen. Two views, each game remembers its own (the user's design):
- *   WHOLE TABLE   all of it, as high as the screen; the first one of the small tables
- *   CLOSE-UP      as wide as the screen in whole pixels, following the ball; the first one of the big ones
+ *   WHOLE TABLE   all of it, or what the screen has room for, following the ball (WIDE VIEW); the first one of the small tables
+ *   CLOSE-UP      as wide as the screen, following the ball; the first one of the big ones
+ * always with a whole number of the screen's pixels for each of the game's, 1, 2, 3 (the user's rule: never a size between);
  * and the picture can be turned a quarter, for a device held upright. Nothing here knows the size of the screen: 640 x 480 is
  * only the most usual one.
  *
@@ -230,9 +231,9 @@ static void text(int x, int y, const char *s, uint32_t c)
 
 /* ------------------------------------------------------------------ the picture */
 
-static SDL_Texture *tex, *big, *glow, *page;            /* the game's; it in whole pixels, larger; the light beside it; the screen, to turn */
-static int tex_w, tex_h, big_w, big_h;
-static bool tex_smooth, lost;          /* lost: the graphics chip has forgotten its pictures */
+static SDL_Texture *tex, *glow, *page;                  /* the game's; the light beside it; the screen, to turn */
+static int tex_w, tex_h;
+static bool lost;          /* lost: the graphics chip has forgotten its pictures */
 
 static SDL_Texture *texture(int w, int h, int access, bool smooth)
 {
@@ -274,9 +275,29 @@ static int close_zoom(int w)
     return z < 1 ? 1 : z;
 }
 
+/* WHOLE TABLE: the same for all of it. A table higher than the screen even at one for one is not made smaller (its pixels would be lost):
+ * as much as goes, following the ball */
+static int table_w, table_h;                /* pb_layout_size: of all of it */
+static int whole_zoom(void)
+{
+    if (table_w <= 0 || table_h <= 0) return 1;
+    int zx = scr_w / table_w, zy = scr_h / table_h, z = zx < zy ? zx : zy;
+    return z < 1 ? 1 : z;
+}
+
+static int table_zoom(void) { return app.ui.full_width ? close_zoom(table_w) : whole_zoom(); }
+
+static const char *view_name(void)
+{
+    static char s[32];
+    snprintf(s, sizeof s, "%s %dX", app.ui.full_width ? "CLOSE-UP" : table_h * whole_zoom() > scr_h ? "WIDE VIEW" : "WHOLE TABLE", table_zoom());
+    return s;
+}
+
 /* the walls of a table (Kirby, 'Gator) as wide as the screen, of the whole of it: chosen in the part that CLOSE-UP shows, the bricks changed
  * as it moved. Made again only when the table's own edges change (its colours, a creature against a wall). The rows shown are cut from it */
 static uint32_t *walls;
+static unsigned walls_made;             /* how many times */
 static bool walls_of(int cw, int gx)
 {
     enum { EDGE = 32 };                     /* the columns that nd_render_game looks at */
@@ -297,6 +318,7 @@ static bool walls_of(int cw, int gx)
     was_w = cw;
     was_h = h;
     was = sum;
+    walls_made++;
     NdLayout L;
     memset(&L, 0, sizeof L);
     L.cw = cw; L.ch = h; L.play_h = h;
@@ -313,15 +335,19 @@ static bool walls_of(int cw, int gx)
  * (design.c: as on a phone). Where nothing does, a hole: the light below is seen through it. NULL: nothing at all */
 static uint32_t *around;
 static int around_w, around_h, around_x, around_y;
-static bool continued(const uint32_t *px, int w, int h, int stride, float zoom, bool table)
+static bool around_same;                /* as in the frame before: a table's walls stand still, unless it scrolls */
+static bool continued(const uint32_t *px, int w, int h, int stride, int zoom, bool table)
 {
     static size_t cap;
-    int cw = (int)ceilf(scr_w / zoom), ch = (int)ceilf(scr_h / zoom);
-    if (cw > ND_MAX_W) cw = ND_MAX_W;
-    if (ch > ND_MAX_H) ch = ND_MAX_H;
+    static int key[6];
+    int cw = (scr_w + zoom - 1) / zoom, ch = (scr_h + zoom - 1) / zoom;
+    around_same = false;
+    if (!table) key[0] = 0;
+    if (!table && cw > ND_MAX_W) cw = ND_MAX_W;     /* (walls are repeated beyond) */
+    if (!table && ch > ND_MAX_H) ch = ND_MAX_H;
     if ((cw - w) & 1) cw++;                 /* as much on either side: the picture stays in the middle */
     if ((ch - h) & 1) ch++;
-    if (cw < w || ch < h || (cw <= w && ch <= h) || cw > ND_MAX_W || ch > ND_MAX_H) return false;
+    if (cw < w || ch < h || (cw <= w && ch <= h) || (!table && (cw > ND_MAX_W || ch > ND_MAX_H))) return false;
     if (table && !app.ui.walls_ok) return false;
     if (cap < (size_t)cw * ch) {
         uint32_t *n = realloc(around, (size_t)cw * ch * 4);
@@ -336,18 +362,31 @@ static bool continued(const uint32_t *px, int w, int h, int stride, float zoom, 
     int bw, bh;
     const uint32_t *back = table ? NULL : pb_backdrop(app.pb, &bw, &bh);
     if (table) {
-        if (!walls_of(cw, around_x)) return false;
+        int side = around_x < (ND_MAX_W - w) / 2 ? around_x : (ND_MAX_W - w) / 2, ww = w + 2 * side, tiles = side / 8 * 8;
+        if (tiles < 8 || !walls_of(ww, side)) return false;
         int y0, y1;
         bool l, r;
         pb_table_edges(app.pb, &y0, &y1, &l, &r);
         int bottom = app.scr.src_h - y1, mid = h - y0 - bottom, cam = app.ui.wcam >= 0 ? app.ui.wcam_row : 0;
         if (cam > y1 - y0 - mid) cam = y1 - y0 - mid;
         if (cam < 0) cam = 0;
+        if (key[0] == cw && key[1] == ch && key[2] == cam && key[3] == (int)walls_made && key[4] == h && key[5] == y0) return around_same = true;
+        key[0] = cw; key[1] = ch; key[2] = cam; key[3] = (int)walls_made; key[4] = h; key[5] = y0;
         for (int y = 0; y < ch; y++) {
-            int v = y - around_y, from = v < y0 ? v : v < y0 + mid ? v + cam : y1 + (v - y0 - mid);        /* (full_width_view, screen.c) */
+            int v = y - around_y, from = v + cam;                       /* (full_width_view, screen.c) */
+            /* over the table, under it, beside its score: the wall goes on, in its rows of 8, from those nearest */
+            if (v < y0) from = y0 + (((v - y0) % 8) + 8) % 8 + 8 * ((y0 - 1 - v) / 8 % 4);
+            else if (v >= y0 + mid) { int d = v - y0 - mid; from = y1 - 8 + d % 8 - 8 * (d / 8 % 4); }
+            const uint32_t *line = walls + (size_t)from * ww;
             uint32_t *o = around + (size_t)y * cw;
-            if (v >= 0 && v < h && from < app.scr.src_h) memcpy(o, walls + (size_t)from * cw, (size_t)cw * 4);
-            else for (int x = 0; x < cw; x++) o[x] = ND_HOLE;
+            for (int x = 0; x < cw; x++) {
+                int u = x - around_x;                                   /* from the picture's left */
+                if (u >= 0 && u < w && v >= 0 && v < h) { o[x] = 0; continue; }     /* (under the picture) */
+                if (u < -side) u = -1 - (-1 - u) % tiles;               /* further than was made */
+                else if (u >= w + side) u = w + (u - w) % tiles;
+                else if (u >= 0 && u < w) u = -tiles + u % tiles;       /* over and under it: the left side's */
+                o[x] = line[side + u];
+            }
         }
     } else if (!back || !pb_backdrop_beside(app.pb, around, cw, ch, around_x, around_y)) {
         if (back) {                         /* above and below it only */
@@ -427,23 +466,19 @@ static void draw_game(void)
     bool l, r;
     const uint32_t *px = s->view_px;
     bool table = pb_table_edges(app.pb, &y0, &y1, &l, &r);
-    float fit = (float)scr_w / w < (float)scr_h / h ? (float)scr_w / w : (float)scr_h / h;
-    /* whole pixels where they fill the screen nearly as well: always so in CLOSE-UP, and mostly for the menus. A whole table is as
-     * high as the screen */
-    int whole = (int)fit;
-    float zoom = whole >= 1 && (whole >= fit * (table ? 0.95f : 0.85f) || (table && app.ui.full_width && whole == close_zoom(w))) ? (float)whole : fit;
-    bool sharp = zoom == (float)whole, smooth = !sharp && zoom < 1;
-    if (!tex || tex_w != w || tex_h != h || tex_smooth != smooth) {
+    int fit = scr_w / w < scr_h / h ? scr_w / w : scr_h / h, zoom = table ? table_zoom() : fit;
+    if (zoom > fit) zoom = fit;             /* (the view just changed: its picture is the next one) */
+    if (zoom < 1) zoom = 1;
+    if (!tex || tex_w != w || tex_h != h) {
         drop(&tex);
-        tex = texture(w, h, SDL_TEXTUREACCESS_STREAMING, smooth);
+        tex = texture(w, h, SDL_TEXTUREACCESS_STREAMING, false);
         tex_w = w;
         tex_h = h;
-        tex_smooth = smooth;
     }
     if (!tex) return;
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);           /* (the game's pixels have no alpha) */
     SDL_UpdateTexture(tex, NULL, px, stride * 4);
-    SDL_Rect at = { 0, 0, (int)lroundf(w * zoom), (int)lroundf(h * zoom) };
+    SDL_Rect at = { 0, 0, w * zoom, h * zoom };
     at.x = (scr_w - at.w) / 2;
     at.y = (scr_h - at.h) / 2;
     if (set.sides && (at.w < scr_w - 1 || at.h < scr_h - 1)) {
@@ -451,33 +486,19 @@ static void draw_game(void)
         static int ww, wh;
         light(px, w, h, stride);
         if (continued(px, w, h, stride, zoom, table)) {
-            if (!wall || ww != around_w || wh != around_h || lost) {
+            bool made = !wall || ww != around_w || wh != around_h || lost;
+            if (made) {
                 if (!lost) drop(&wall);
                 lost = false;
-                wall = texture(ww = around_w, wh = around_h, SDL_TEXTUREACCESS_STREAMING, !sharp);
+                wall = texture(ww = around_w, wh = around_h, SDL_TEXTUREACCESS_STREAMING, false);
                 if (wall) SDL_SetTextureBlendMode(wall, SDL_BLENDMODE_BLEND);
             }
-            SDL_Rect all = { at.x - (int)lroundf(around_x * zoom), at.y - (int)lroundf(around_y * zoom), (int)lroundf(around_w * zoom), (int)lroundf(around_h * zoom) };
-            if (wall) { SDL_UpdateTexture(wall, NULL, around, around_w * 4); SDL_RenderCopy(ren, wall, NULL, &all); }
+            SDL_Rect all = { at.x - around_x * zoom, at.y - around_y * zoom, around_w * zoom, around_h * zoom };
+            if (wall && (made || !around_same)) SDL_UpdateTexture(wall, NULL, around, around_w * 4);
+            if (wall) SDL_RenderCopy(ren, wall, NULL, &all);
         }
     }
-    SDL_Texture *from = tex;
-    if (!sharp && !smooth) {
-        /* between two whole sizes: made larger in whole pixels first, then brought down to size: even pixels, crisp edges */
-        int n = whole + 1;
-        if (!big || big_w != w * n || big_h != h * n) {
-            drop(&big);
-            big = texture(w * n, h * n, SDL_TEXTUREACCESS_TARGET, true);
-            big_w = w * n;
-            big_h = h * n;
-        }
-        if (big && SDL_SetRenderTarget(ren, big) == 0) {
-            SDL_RenderCopy(ren, tex, NULL, NULL);
-            SDL_SetRenderTarget(ren, set.turn ? page : NULL);
-            from = big;
-        }
-    }
-    SDL_RenderCopy(ren, from, NULL, &at);
+    SDL_RenderCopy(ren, tex, NULL, &at);
 }
 
 /* ------------------------------------------------------------------ the buttons */
@@ -631,7 +652,7 @@ static void menu_row(int i, char *out, size_t n)
     static const char *const TURN[] = { "OFF", "TOP TO THE RIGHT", "TOP TO THE LEFT" };
     static const char *const NAME[M_N] = { "RESUME", NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, "QUIT" };
     switch (i) {
-    case M_VIEW: snprintf(out, n, "VIEW: %s", app.ui.full_width ? "CLOSE-UP" : "WHOLE TABLE"); break;
+    case M_VIEW: snprintf(out, n, "VIEW: %s", view_name()); break;
     case M_TURN: snprintf(out, n, "TURN THE PICTURE: %s", TURN[set.turn]); break;
     case M_SIDES: snprintf(out, n, "SIDES: %s", set.sides ? "FILLED" : "BLACK"); break;
     case M_SWAP: snprintf(out, n, "SWAP A AND B: %s", set.swap_ab ? "ON" : "OFF"); break;
@@ -899,7 +920,7 @@ static void events(void)
             for (int i = 0; i < 4; i++) if (pads[i] && !SDL_GameControllerGetAttached(pads[i])) { SDL_GameControllerClose(pads[i]); pads[i] = NULL; }
             break;
         case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET:
-            drop(&tex); drop(&big); drop(&glow);
+            drop(&tex); drop(&glow);
             lost = true;
             screen_size();
             break;
@@ -949,7 +970,8 @@ static void game_ready(void)
     pb_set_full_width(app.pb, true);
     int w, h, stride;
     pb_frame(app.pb, &w, &h, &stride);
-    app.ui.view_rows = w > 0 ? scr_h / close_zoom(w) : 0;
+    pb_layout_size(app.pb, &table_w, &table_h);
+    app.ui.view_rows = table_w > 0 ? scr_h / table_zoom() : 0;
 }
 
 int main(int argc, char **argv)
@@ -1022,7 +1044,7 @@ int main(int argc, char **argv)
             if (in.held & K_SELECT && in.hit & ~(uint32_t)K_SELECT) in.select_used = true;
             if ((sel && !(in.held & K_SELECT) && !in.select_used) || in.hit & K_GUIDE) open_menu(true);
             sel = in.held & K_SELECT;
-            if (in.hit & K_STICK) { act(UI_ACT_TOGGLE_VIEW); if (app.ui.view_ok) ui_toast(&app.ui, app.ui.full_width ? "Close-up" : "Whole table", 1.5); }
+            if (in.hit & K_STICK) { act(UI_ACT_TOGGLE_VIEW); if (app.ui.view_ok) ui_toast(&app.ui, view_name(), 1.5); }
         }
         in.hit = 0;
         bool run = app_running(&app) && !app.ui.picker;

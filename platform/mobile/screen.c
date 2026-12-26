@@ -75,7 +75,7 @@ static const uint32_t *full_width_view(Pinball *pb, Ui *ui, const uint32_t *px, 
     static size_t cap;
     int y0, y1;
     bool l, r;
-    if (!(ui->full_width || ui->flippad) || !pb_table_edges(pb, &y0, &y1, &l, &r)) { ui->wcam = -1; return px; }
+    if (!(ui->full_width || ui->flippad || ui->view_rows > 0) || !pb_table_edges(pb, &y0, &y1, &l, &r)) { ui->wcam = -1; return px; }
     int rows = fw_rows(ui, *w);
     int bottom = *h - y1, mid = rows - y0 - bottom, span = y1 - y0;
     if (rows >= *h || mid < 48 || span <= mid) { ui->wcam = -1; return px; }

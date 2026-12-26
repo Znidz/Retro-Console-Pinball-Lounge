@@ -30,6 +30,7 @@ void md_rom_name(const uint8_t *rom, size_t size, char *out, size_t n);
 int  md_open(const uint8_t *rom, size_t size, uint32_t sample_rate);
 void md_close(void);
 bool md_is_open(void);
+float md_pixel_aspect(void);            /* 4.0: how wide a pixel was on a television, for its height: 32/35 in 320 columns, 8/7 in 256 (Europe: 1.109, 1.386) */
 bool md_pal(void);                      /* a European machine: 50 frames a second */
 
 void md_set_pad(uint16_t buttons);      /* player 1, MD_* */

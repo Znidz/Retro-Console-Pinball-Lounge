@@ -2176,6 +2176,8 @@ int pb_screen(const Pinball *pb)
 
 bool pb_in_game(const Pinball *pb) { return pb_screen(pb) == SCREEN_PINBALL_GAME; }
 
+float pb_pixel_aspect(const Pinball *pb) { return pb->md ? md_pixel_aspect() : pb->sn ? 8.0f / 7 : 1; }
+
 bool pb_playing(const Pinball *pb)
 {
     if (pb->md) return pb->md->table || pb->md->stage;

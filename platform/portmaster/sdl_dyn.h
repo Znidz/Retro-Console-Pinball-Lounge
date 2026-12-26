@@ -15,7 +15,7 @@
     X(SDL_Init) X(SDL_Quit) X(SDL_GetError) X(SDL_SetHint) X(SDL_GetVersion) X(SDL_CreateWindow) X(SDL_DestroyWindow) \
     X(SDL_ShowCursor) X(SDL_GetCurrentDisplayMode) X(SDL_GetCurrentVideoDriver) \
     X(SDL_CreateRenderer) X(SDL_DestroyRenderer) X(SDL_GetRendererInfo) X(SDL_GetRendererOutputSize) \
-    X(SDL_CreateTexture) X(SDL_DestroyTexture) X(SDL_UpdateTexture) X(SDL_SetTextureBlendMode) X(SDL_SetTextureColorMod) \
+    X(SDL_CreateTexture) X(SDL_DestroyTexture) X(SDL_UpdateTexture) X(SDL_SetTextureBlendMode) X(SDL_GetTextureBlendMode) X(SDL_SetTextureColorMod) \
     X(SDL_SetRenderTarget) X(SDL_SetRenderDrawColor) X(SDL_RenderClear) X(SDL_RenderCopy) X(SDL_RenderCopyEx) \
     X(SDL_RenderPresent) X(SDL_RenderReadPixels) \
     X(SDL_PollEvent) X(SDL_NumJoysticks) X(SDL_IsGameController) X(SDL_GameControllerOpen) X(SDL_GameControllerClose) \
@@ -59,6 +59,7 @@ static bool sdl_load(void)
 #define SDL_DestroyTexture dyn_SDL_DestroyTexture
 #define SDL_UpdateTexture dyn_SDL_UpdateTexture
 #define SDL_SetTextureBlendMode dyn_SDL_SetTextureBlendMode
+#define SDL_GetTextureBlendMode dyn_SDL_GetTextureBlendMode
 #define SDL_SetTextureColorMod dyn_SDL_SetTextureColorMod
 #define SDL_SetRenderTarget dyn_SDL_SetRenderTarget
 #define SDL_SetRenderDrawColor dyn_SDL_SetRenderDrawColor

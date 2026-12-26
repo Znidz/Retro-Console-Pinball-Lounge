@@ -155,6 +155,12 @@ void md_close(void)
 }
 
 bool md_is_open(void) { return M.open; }
+float md_pixel_aspect(void)
+{
+    bool narrow = M.open && bitmap.viewport.w > 0 && bitmap.viewport.w <= 256;
+    return md_pal() ? (narrow ? 1.386f : 1.109f) : narrow ? 8.0f / 7 : 32.0f / 35;
+}
+
 bool md_pal(void) { return M.open && vdp_pal; }
 
 void md_set_pad(uint16_t buttons) { M.pad = buttons; }

@@ -25,7 +25,7 @@ Pinball, Devil Crash MD, Battle Pinball.
 | Down arrow, A, B, START | what they do in the game |
 | Y | the console's SELECT |
 | A stick pressed in | WHOLE TABLE (WIDE VIEW for the tables higher than the screen) or CLOSE-UP |
-| SELECT | menu: view, quick save, change game, turn the picture, sides, swap A and B, speed counter |
+| SELECT | menu: view, width (original, TV, stretched), quick save, change game, turn the picture, sides, swap A and B, speed counter |
 | SELECT + START | save and quit |
 
 Each game remembers its view, and goes on where it was left. `log.txt` has the speed of the last run.

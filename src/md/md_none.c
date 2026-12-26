@@ -15,6 +15,7 @@ int  md_open(const uint8_t *rom, size_t size, uint32_t sample_rate) { (void)rom;
 void md_close(void) {}
 bool md_is_open(void) { return false; }
 bool md_pal(void) { return false; }
+float md_pixel_aspect(void) { return 1; }
 void md_set_pad(uint16_t buttons) { (void)buttons; }
 void md_run_frame(void) {}
 void mde_open(const uint8_t *rom, size_t size, MdTall *t) { (void)rom; (void)size; (void)t; }

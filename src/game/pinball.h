@@ -223,6 +223,8 @@ bool pb_in_game(const Pinball *pb);                                  /* on the p
 /* the table (or a bonus stage) is being played: not one of the in-game menus (pause menu,
  * choice of the Pokemon to evolve, end-of-ball bonus), which use the directional pad */
 bool pb_playing(const Pinball *pb);
+/* 4.0: how wide a pixel of this console was on a television of its time, for its height; 1 for the Game Boy, whose own are square */
+float pb_pixel_aspect(const Pinball *pb);
 /* the table being played: PB_TABLE_* (Red, Blue; Gold, Silver, Ruby, Sapphire in Generations), -1 none
  * (title, menus, bonus stages) */
 int  pb_table(const Pinball *pb);

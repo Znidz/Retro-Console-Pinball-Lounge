@@ -42,7 +42,7 @@ What the app must feel like, and why it is as it is. A change that goes against 
 - **A board of one screen is centred** over the controls (Battle Pinball's enemies), as are titles and cutscenes.
 - **WALLS** continues each row with bricks from the same height of the table, in its colours.
 
-- **Handhelds** (4.0, the user's design): 640 x 480 first, any size; WHOLE TABLE or CLOSE-UP, no map; only whole sizes (1x, 2x, 3x), on this version alone; flippers on the triggers too, the right stick the plunger, the left one the nudge. Beside the picture its pattern goes on where it has one, else its colours blurred ([notes](../platform/portmaster/NOTES.md)).
+- **Handhelds** (4.0, the user's design): 640 x 480 first, any size; WHOLE TABLE or CLOSE-UP, no map; only whole sizes (1x, 2x, 3x), on this version alone (WIDTH: TV or STRETCHED widens it, if asked for); flippers on the triggers too, the right stick the plunger, the left one the nudge. Beside the picture its pattern goes on where it has one, else its colours blurred ([notes](../platform/portmaster/NOTES.md)).
 
 ## Tried and dropped
 

@@ -4,7 +4,7 @@
 
 On the original consoles you saw a small window that scrolled after the ball. Here you see the full table, top to bottom, on a tall phone screen. The games themselves are unchanged: physics, rules and scoring are the originals'.
 
-**[Download the latest Android APK](../../releases/tag/latest)** (Android 8.0 or later, 64-bit ARM)
+**[Download the latest Android APK](../../releases/tag/latest)** (Android 8.0 or later, 64-bit ARM). On the same page: `pinball-lounge.zip`, a test version for PortMaster handhelds such as the R36S ([how to install it](#portmaster-handhelds)).
 
 > **You need your own ROMs.** No game is included here or in the app. Please don't add ROMs to this repository, its issues or its releases.
 
@@ -77,9 +77,19 @@ If something looks wrong, open an issue with the game's name and what was happen
 
 - The nine games above, made as good as they can be. Dragon's Revenge, Crüe Ball, Jaki Crush, Pinball Dreams and Pinball Fantasies were in version 3.7 and are put aside for now: their code is kept ([what is wrong with them](docs/GAMES.md#put-aside)).
 - Later, perhaps: Sonic Spinball (Mega Drive)
-- A PortMaster build for 640 × 480 handhelds such as the R36S: written, and being tried on a device ([notes](platform/portmaster/NOTES.md))
+- The PortMaster version: measured and tuned on a real device, then perhaps offered to PortMaster's catalogue
 
 The Game Boy Advance Pokémon pinball games are left out on purpose: another project covers them.
+
+## PortMaster handhelds
+
+A test version for handhelds with buttons, made for 640 × 480 screens such as the R36S's; other sizes work too. It has not been tried on a real device yet: if you try it, open an issue saying how it goes, with the `log.txt` it writes.
+
+1. Download `pinball-lounge.zip` from the [Releases page](../../releases/tag/latest) and unzip it into `roms/ports` on the card with your games. PortMaster must be installed; this port is not in its catalogue.
+2. Copy your ROMs into `roms/ports/pinball-lounge/roms`.
+3. Refresh the list of games and start it from Ports.
+
+The buttons are in [its own README](platform/portmaster/port/pinball-lounge/README.md), how it is made in its [notes](platform/portmaster/NOTES.md).
 
 ## Computers
 
@@ -121,7 +131,7 @@ If you publish a fork:
 
 ## Building
 
-GitHub builds the APK at each push to `main` (`.github/workflows/android.yml`, `platform/android/build_apk.sh`). For the other systems, see [README-Pinball-NS.md](README-Pinball-NS.md).
+GitHub builds the APK and the PortMaster zip at each push to `main` (`.github/workflows/android.yml`, `platform/android/build_apk.sh`, `platform/portmaster/build.sh`). For the other systems, see [README-Pinball-NS.md](README-Pinball-NS.md).
 
 ## Credits
 

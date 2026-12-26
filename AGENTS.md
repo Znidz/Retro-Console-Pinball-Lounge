@@ -33,7 +33,7 @@ make build/uisim_gl                           # the simulator with Android's own
 build/uisim -size 1080x2400 -insets 80,60,0,0,60 -dir /tmp/app -shot out import:/path/rom.md go:4000:s w:200 p:a:90 bot:600:1 s:a
 ```
 
-The APK is built by GitHub at each push to `main` (`.github/workflows/android.yml`) and published as the release `latest`.
+The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push to `main` (`.github/workflows/android.yml`) and published as the release `latest`. If either does not build, the last release stays.
 
 ## Where things are
 

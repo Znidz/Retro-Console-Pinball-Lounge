@@ -292,13 +292,18 @@ static int table_zoom(void) { return app.ui.full_width ? close_zoom(table_w) : w
 
 /* WIDTH: how much wider the picture is made, w of the game's pixels at zoom (its height stays a whole size: the user's rule).
  *   TV         as the console's pixels were on a television of its time: wider for the Super Nintendo, a little narrower for the Mega Drive
- *   STRETCHED  to the screen's sides in CLOSE-UP; WHOLE TABLE has the same shape, not the screen's width: a table four times as wide */
+ *   STRETCHED  towards the screen's sides in CLOSE-UP; WHOLE TABLE has the same shape, not the screen's width: a table four times as wide
+ * Never so much that the ball is not round any more (the user's rule). Every game draws it as wide as high, 9 to 16 pixels, so it is as oval as
+ * the picture is wide: a seventh more at most, what the televisions themselves did to the Super Nintendo's */
+#define OVAL_MOST (8.0f / 7)
 static float widened(int w, int zoom, bool table)
 {
     unsigned bit = app.game >= 0 && app.game < 32 ? 1u << app.game : 0;
     float most = (float)scr_w / (float)(w * zoom), r = 1;
     if (set.stretch & bit) r = table ? (float)scr_w / (float)(w * close_zoom(w)) : most;
     else if (set.tv & bit) r = pb_pixel_aspect(app.pb);
+    if (r > OVAL_MOST) r = OVAL_MOST;
+    if (r < 1 / OVAL_MOST) r = 1 / OVAL_MOST;
     if (r > most) r = most;
     return fabsf(r - 1) * (float)(w * zoom) < 2 ? 1 : r;
 }

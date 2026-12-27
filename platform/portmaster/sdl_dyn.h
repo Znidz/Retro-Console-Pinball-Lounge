@@ -30,6 +30,7 @@ static int (*dyn_rumble)(SDL_GameController *, Uint16, Uint16, Uint32);
 static int (*dyn_flush)(SDL_Renderer *);           /* (2.0.10; for crt_gl.h, that does without) */
 static void *(*dyn_glproc)(const char *);
 
+/* SDL2 found on the device when the program starts: nothing to link, any version will do */
 static bool sdl_load(void)
 {
     static const char *const NAME[] = { "libSDL2-2.0.so.0", "libSDL2-2.0.so", "libSDL2.so" };

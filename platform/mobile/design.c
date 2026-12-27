@@ -1,4 +1,3 @@
-#include <stdio.h>
 /*
  * design.c - "New Design": the screen of the Android version as one picture (see design.h).
  *
@@ -9,6 +8,7 @@
  * and dark grey of the menus for their keys. The bonus stages and the menus go on below the
  * game with what the game itself shows (its tiles, its palettes, its background colour).
  */
+#include <stdio.h>
 #include "design.h"
 #include "shell.h"
 #include "../../src/front/font5x7.h"
@@ -36,11 +36,13 @@
  * measured on the tables of Generations: Gold 733A00 / C58400, Silver 525263 / 9494AD */
 typedef struct { uint32_t frame, line, rivet; } RedFrame;
 typedef struct { uint32_t back, lane; } BlueBack;
+/* The colours of the frame around the Red table, or around Generations' Gold one */
 static RedFrame red_frame(int table)
 {
     if (table == PB_TABLE_GOLD) return (RedFrame){ 0x733A00u, 0xC58400u, C_RIVET };
     return (RedFrame){ C_RED, C_YELLOW, C_RIVET };
 }
+/* The colours behind the Blue table, or Generations' Silver one */
 static BlueBack blue_back(int table)
 {
     if (table == PB_TABLE_SILVER) return (BlueBack){ 0x525263u, 0x9494ADu };
@@ -86,6 +88,7 @@ static uint32_t faded(const Canvas *c, uint32_t col)
     return col;
 }
 
+/* A pixel, its colour as it is */
 static inline void put_raw(Canvas *c, int x, int y, uint32_t col)
 {
     if ((unsigned)x < (unsigned)c->w && (unsigned)y < (unsigned)c->h) c->p[y * c->w + x] = col;
@@ -93,6 +96,7 @@ static inline void put_raw(Canvas *c, int x, int y, uint32_t col)
 
 static inline void put(Canvas *c, int x, int y, uint32_t col) { put_raw(c, x, y, faded(c, col)); }
 
+/* A rectangle; it fades with the game's screen */
 static void fill(Canvas *c, int x, int y, int w, int h, uint32_t col)
 {
     col = faded(c, col);
@@ -114,6 +118,7 @@ static void sprite(Canvas *c, int x, int y, const char *const *rows, int n, cons
 
 static int text_w(const char *s) { int n = utf8_len(s); return n > 0 ? n * FONT_CELL_W - 1 : 0; }
 
+/* A line of text in the 5 x 7 letters */
 static void text(Canvas *c, int x, int y, const char *s, uint32_t col)
 {
     while (*s) {
@@ -161,6 +166,7 @@ static int corner_cut(int r, int dy)       /* pixels cut at a row dy (0 = first)
     return (int)floorf(r - sqrtf((float)r * r - yy * yy) + 0.5f);
 }
 
+/* A rectangle with round corners */
 static void round_box(Canvas *c, int x, int y, int w, int h, int r, uint32_t col)
 {
     for (int j = 0; j < h; j++) {
@@ -190,6 +196,7 @@ static const char *const *small_glyph(char ch)
     return NULL;
 }
 
+/* The width of a text in the small letters */
 static int small_w(const char *s)
 {
     int w = 0;
@@ -197,6 +204,7 @@ static int small_w(const char *s)
     return w > 0 ? w - 1 : 0;
 }
 
+/* A line of text in the small letters (MENU, START) */
 static void small_text(Canvas *c, int x, int y, const char *s, uint32_t col)
 {
     for (; *s; s++) {
@@ -263,6 +271,7 @@ static const int8_t FLIP_OAM[3][3][3] = {
 static uint8_t flip_px[3][FLIP_MAX][FLIP_MAX];  /* colour numbers (0: transparent) */
 static int flip_w, flip_h;                      /* the box of the three, 0: no sprite */
 
+/* The game's own flipper, taken from its tiles, for the icon */
 void nd_set_flipper(const uint8_t *tiles)
 {
     flip_w = flip_h = 0;
@@ -315,6 +324,7 @@ static float ctl_scale(int sw, int sh, int inset_b, bool hidden)
     return cs < 0.05f ? 0.05f : cs;
 }
 
+/* How many rows of a table `lw` pixels wide fit above the controls at FULL WIDTH */
 int nd_full_width_rows(int sw, int sh, int inset_t, int inset_b, int lw, bool hidden)
 {
     if (sw < 1 || lw < 1) return 0;
@@ -322,6 +332,7 @@ int nd_full_width_rows(int sw, int sh, int inset_t, int inset_b, int lw, bool hi
     return (int)floorf((sh - inset_t - inset_b - (hidden ? HIDDEN_H : CTL_H) * ctl_scale(sw, sh, inset_b, hidden)) / s - 0.01f);
 }
 
+/* Where everything is, in the game's pixels: the game, the controls, how many screen pixels one takes */
 void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner, int gw, int gh, int scene, bool tee, bool hidden, int lw, int lh)
 {
     memset(L, 0, sizeof *L);
@@ -402,11 +413,13 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
     if (hidden) L->play_h = L->vh;
 }
 
+/* The first row of the screen the controls use */
 float nd_controls_top(const NdLayout *L)
 {
     return (L->hidden ? L->btn[ND_MENU].y - 3 : L->btn[ND_LFLIP].y - 3) * L->cs;
 }
 
+/* The part of the screen that belongs to the game */
 void nd_play_rect(const NdLayout *L, float *x, float *y, float *w, float *h)
 {
     *x = L->gx * L->scale;
@@ -415,6 +428,7 @@ void nd_play_rect(const NdLayout *L, float *x, float *y, float *w, float *h)
     *h = L->play_h * L->scale;
 }
 
+/* The part its picture takes */
 void nd_game_rect(const NdLayout *L, float *x, float *y, float *w, float *h)
 {
     *x = L->gx * L->scale;
@@ -440,6 +454,7 @@ static bool in_pill(const NdRect *r0, int px, int py)
 }
 
 static float key_out(int sys, float half, float x, float y, bool mirror);
+/* A point is on a round flipper key (its outline: key_out) */
 static bool in_key(const NdRect *r, int px, int py, int sys, bool mirror)
 {
     float half = r->w / 2.0f;
@@ -465,6 +480,7 @@ static bool on_disc(int sys, int half, int x, int y, bool tee, int ha)
     return (sys == PB_SYS_MD || sys == PB_SYS_SNES) && fx * fx + fy * fy < (float)half * half && !(tee && y > ha);
 }
 
+/* A point is on the directional pad: which arm, or -1 */
 static int in_pad(const NdRect *r, int px, int py, bool tee, int sys)
 {
     int x = px - (r->x + r->w / 2), y = py - (r->y + r->w / 2);
@@ -507,6 +523,7 @@ static int flip_zone(const NdLayout *L, int px, int py)
     return -1;
 }
 
+/* The control under a point of the screen, or -1. `zones`: with the controls hidden, the bottom corners are the flippers */
 int nd_hit_zones(const NdLayout *L, float sx, float sy, uint8_t *dirs, bool zones)
 {
     float play = L->play_h * L->scale;
@@ -531,6 +548,7 @@ int nd_hit_zones(const NdLayout *L, float sx, float sy, uint8_t *dirs, bool zone
     return -1;
 }
 
+/* The console's buttons of a control: on a table the pad tilts, elsewhere it is the pad */
 uint8_t nd_key_buttons(int key, uint8_t dirs, bool field, bool tee)
 {
     switch (key) {
@@ -560,6 +578,7 @@ uint8_t nd_key_buttons(int key, uint8_t dirs, bool field, bool tee)
     }
 }
 
+/* The other way round: the controls to show pressed for the buttons held, a gamepad's too */
 void nd_targets(uint8_t on, bool field, bool tee, bool menu_open, float target[ND_NBTN], uint8_t *dirs)
 {
     if (menu_open) on = 0;
@@ -586,6 +605,7 @@ void nd_targets(uint8_t on, bool field, bool tee, bool menu_open, float target[N
     target[ND_MENU] = menu_open ? 1.0f : 0.0f;
 }
 
+/* A key goes down at once and comes up over three pictures */
 void nd_animate(float press[ND_NBTN], const float target[ND_NBTN])
 {
     for (int i = 0; i < ND_NBTN; i++) {
@@ -735,6 +755,7 @@ static const StageExt *stage_ext(const Pinball *pb, int stage)
     return NULL;
 }
 
+/* Pokemon Pinball: what surrounds this screen: a table's frame, a stage's own ground, or nothing */
 int nd_scene(const Pinball *pb, int gh)
 {
     const PbView *v = pb ? pb_view(pb) : NULL;          /* what the game showed with its picture */
@@ -745,6 +766,7 @@ int nd_scene(const Pinball *pb, int gh)
     return ND_SCENE_SCREEN;
 }
 
+/* A Game Boy Color colour as 0x00RRGGBB */
 static uint32_t rgb555(const uint8_t *pal, int idx)
 {
     uint16_t v = (uint16_t)(pal[idx * 2] | (pal[idx * 2 + 1] << 8));
@@ -757,6 +779,7 @@ typedef struct { const GBCPage *pg; uint16_t map; bool udata; const StageExt *e;
 
 static int fmod_pos(int a, int n) { int m = a % n; return m < 0 ? m + n : m; }
 
+/* A pixel of a tile of the game's background map */
 static uint32_t tile_px(const StageMap *m, uint8_t t, uint8_t a, int px, int py)
 {
     int r = (a & 0x40) ? 7 - py : py;
@@ -787,6 +810,7 @@ static bool tuft_at(int row, int col)
     return h % 100 < 24;
 }
 
+/* The grass of a stage goes on under it: tufts here and there as in the game */
 static uint32_t grass_px(const StageMap *m, int row, int col, int px, int py)
 {
     bool tuft = tuft_at(row, col) && !tuft_at(row, col - 1) && !tuft_at(row - 1, col);
@@ -800,6 +824,7 @@ static uint32_t pattern_px(const StageMap *m, int x, int vx, int row, int py)
     return map_px(m, row, x < ND_W / 2 ? col : 18 + col, vx & 7, py);
 }
 
+/* A bonus stage goes on under the console's screen with its own tiles. false: this one cannot */
 static bool ext_stage(Canvas *c, const NdLayout *L, const Pinball *pb, int stage)
 {
     const StageExt *e = stage_ext(pb, stage);
@@ -852,6 +877,7 @@ static bool ext_stage(Canvas *c, const NdLayout *L, const Pinball *pb, int stage
  */
 static bool in_arch(int x, int r) { float dx = x + 0.5f - 80.0f, dy = r - 7.83f; return dx * dx + dy * dy <= 256.0f; }
 
+/* The arch over Diglett's stage finished, above the console's screen */
 static void diglett_arch(Canvas *c, const NdLayout *L, const uint32_t *game, int stride)
 {
     if (!game) return;
@@ -895,6 +921,7 @@ static bool dex_list(const uint32_t *g, int stride)
     return ok;
 }
 
+/* The frame of the Pokedex goes on above and under it */
 static void dex_frame(Canvas *c, const NdLayout *L, const uint32_t *g, int stride)
 {
     const uint32_t *t = g + 143 * stride;                      /* the last row of the list: the template */
@@ -925,6 +952,7 @@ static void dex_frame(Canvas *c, const NdLayout *L, const uint32_t *g, int strid
  * and forth): their dark grey is read in their palette instead (BG palette 0, colour 3), which
  * stays the same during the change and fades with the screen. */
 static bool side_colour(const uint32_t *game, int stride, int gw, int gh, bool right, uint32_t *col);
+/* The colour a screen ends with at its top or bottom: the surround takes it */
 static uint32_t screen_colour(const Pinball *pb, const uint32_t *game, int stride, int gw, int gh, bool top)
 {
     if (!game || gw <= 0 || gh <= 0) return C_BLACK;
@@ -1096,6 +1124,7 @@ static float key_out(int sys, float half, float x, float y, bool mirror)
     return sqrtf(ox * ox + oy * oy) + (in < 0 ? in : 0) - r;
 }
 
+/* A flipper key in the shape of the console's own buttons, in the game's colours */
 static void draw_key(Canvas *c, const NdRect *r, const PbTheme *t, bool mirror, float press, const char *const *letter)
 {
     const int n = r->w;
@@ -1371,6 +1400,7 @@ static bool wall_texture(const uint32_t *row, int gw, int side)
     return true;
 }
 
+/* The nearest row whose edge has the wall's texture (a hole in it, a sign: not that) */
 static int wall_row(const uint32_t *game, int stride, int gw, int y0, int y1, int y, int side)
 {
     for (int d = 0; d <= y1 - y0; d += 8)
@@ -1389,6 +1419,7 @@ static int wall_row(const uint32_t *game, int stride, int gw, int y0, int y1, in
  * end, and got a brown from far away beside its green.) False: no such shape; the rows as before. */
 #define WALL_COLS 4                                         /* of the picture, that are looked at */
 #define WALL_BANDS (ND_MAX_H / 8 + 2)
+/* A tile's light and dark as 64 bits: two tiles of the same wall in other colours are alike */
 static uint64_t tile_shape(const uint32_t *game, int stride, int x, int y)
 {
     int lum[64], lo = 9999;
@@ -1403,6 +1434,7 @@ static uint64_t tile_shape(const uint32_t *game, int stride, int x, int y)
     return n < 4 || n > 56 ? 0 : m;                         /* 0: plain */
 }
 
+/* The bricks at the table's edge go on beside it. false: its edge is not made of bricks */
 static bool wall_bricks(Canvas *c, const NdLayout *L, const uint32_t *game, int stride, int y0, int y1, int side)
 {
     static uint64_t shape[WALL_BANDS][WALL_COLS];
@@ -1471,6 +1503,7 @@ static bool wall_bricks(Canvas *c, const NdLayout *L, const uint32_t *game, int 
 #define BLUR_B 4
 #define BLUR_GW (ND_MAX_W / BLUR_B + 2)
 #define BLUR_GH (1200 / BLUR_B + 2)
+/* Beside a table: itself, blurred, in pixels as large as the console's */
 static void blur_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int stride)
 {
     if (L->holes) return;
@@ -1579,12 +1612,14 @@ static void blur_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int s
 typedef struct { uint32_t deep, base, base2, accent, accent2, light, mid; } FramePal;
 
 static int luma8(uint32_t c) { return (int)((2 * ((c >> 16) & 255) + 5 * ((c >> 8) & 255) + (c & 255)) / 8); }
+/* How much of a colour a colour has, 0 to 255 */
 static int sat8(uint32_t c)
 {
     int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
     int mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
     return mx ? (mx - mn) * 255 / mx : 0;
 }
+/* How far two colours are from each other */
 static int cdist(uint32_t a, uint32_t b)
 {
     int d = 0;
@@ -1592,6 +1627,7 @@ static int cdist(uint32_t a, uint32_t b)
     return d;
 }
 
+/* The colours a game is mostly made of, for the frame drawn around it */
 static FramePal frame_palette(const uint32_t *game, int stride, int gw, int gh)
 {
     static uint32_t cnt[4096];
@@ -1643,6 +1679,7 @@ static FramePal frame_palette(const uint32_t *game, int stride, int gw, int gh)
     return f;
 }
 
+/* Beside a table: a plain frame in the game's own colours */
 static void frame_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int stride)
 {
     static FramePal pal;
@@ -1696,6 +1733,7 @@ static void frame_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int 
     }
 }
 
+/* What surrounds the game, in one picture; drawn again only when something in it changes */
 void nd_render_game(const NdLayout *L, const Pinball *pb, const uint32_t *game, int game_stride, uint32_t *bg, int fade[2])
 {
     Canvas c = { bg, L->cw, L->ch, 0, 0 };
@@ -1854,6 +1892,7 @@ static NdRect strip_rect(int i)
 _Static_assert(2 * (KEY_W + 1) + PAD_W <= ND_W, "the controls' pictures fit the narrowest canvas");
 _Static_assert(KEY_W + 3 + PILL_H + 1 < ND_STRIP_H, "and their rows");
 
+/* Where a control's drawing is in the picture, and where it goes on the screen */
 bool nd_sprite(const NdLayout *L, int i, NdRect *src, float *x, float *y, float *w, float *h)
 {
     if (L->hidden && i != ND_MENU && i != ND_START) return false;
@@ -1866,6 +1905,7 @@ bool nd_sprite(const NdLayout *L, int i, NdRect *src, float *x, float *y, float 
     return true;
 }
 
+/* The surround and, under it in the same picture, the drawings of the controls */
 void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg, uint32_t *out)
 {
     font_init();
@@ -1901,6 +1941,7 @@ void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg
     }
 }
 
+/* The app's icon, `n` pixels wide */
 void nd_icon(uint32_t *out, int n)
 {
     if (n < 8) n = 8;

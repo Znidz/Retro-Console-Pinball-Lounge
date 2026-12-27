@@ -24,6 +24,7 @@
 
 /* ------------------------------------------------------------------ files */
 
+/* A file in the app's own folder */
 static void path_of(const MobileApp *a, const char *name, char *out, size_t n)
 {
     snprintf(out, n, "%s/%s", a->dir, name);
@@ -39,6 +40,7 @@ static void game_path(const MobileApp *a, int game, const char *name, char *out,
     snprintf(out, n, "%s/%s%s%s", a->dir, prefix[game], other ? "dmg_" : "", name);
 }
 
+/* Whether a file can be opened */
 static bool file_exists(const char *path)
 {
     FILE *f = fopen(path, "rb");
@@ -46,6 +48,7 @@ static bool file_exists(const char *path)
     return f != NULL;
 }
 
+/* A whole file (malloc). NULL: not there, empty, or larger than `max` */
 static uint8_t *read_all(const char *path, size_t *size, size_t max)
 {
     FILE *f = fopen(path, "rb");
@@ -61,6 +64,7 @@ static uint8_t *read_all(const char *path, size_t *size, size_t max)
     return d;
 }
 
+/* Written beside, then renamed: if the phone stops in the middle, the old file is still whole */
 static bool write_all(const char *path, const void *data, size_t size)
 {
     char tmp[600];
@@ -91,6 +95,7 @@ static bool write_later(MobileApp *a, int slot, const char *path, const void *da
     return true;
 }
 
+/* The writer thread's work: the files waiting are written */
 void app_io_run(MobileApp *a)
 {
     for (int i = 0; i < 2; i++) {
@@ -101,6 +106,7 @@ void app_io_run(MobileApp *a)
     }
 }
 
+/* Waits until they are (the app is about to stop, or to read one of them) */
 void app_io_wait(MobileApp *a)
 {
     for (int t = 0; t < 3000; t++) {                    /* 3 s at most */
@@ -114,6 +120,7 @@ void app_io_wait(MobileApp *a)
 
 /* ------------------------------------------------------------------ settings */
 
+/* settings.txt: a name and a number a line. What is missing keeps its value: an older version's file is fine */
 static void settings_load(MobileApp *a)
 {
     char p[600];
@@ -162,6 +169,7 @@ static void settings_load(MobileApp *a)
     a->wide = (wide & set) | (APP_WIDE_DEFAULT & ~set);  /* the games not chosen: the default */
 }
 
+/* settings.txt, written by the writer thread */
 static void settings_save(MobileApp *a)
 {
     char p[600], buf[384];
@@ -178,6 +186,7 @@ static void settings_save(MobileApp *a)
 
 /* ------------------------------------------------------------------ save data */
 
+/* The game's cartridge save */
 static void sram_load(MobileApp *a)
 {
     app_io_wait(a);                                     /* a save being written: the new one */
@@ -191,6 +200,7 @@ static void sram_load(MobileApp *a)
     memcpy(a->sav_last, s, a->sav_last_size);
 }
 
+/* The cartridge save written if it has changed, by the writer thread */
 static void sram_flush(MobileApp *a)
 {
     if (!a->pb) return;
@@ -215,6 +225,7 @@ static void sram_flush_now(MobileApp *a)
     a->io_async = async;
 }
 
+/* The whole console at this moment, in a file of the game's folder */
 static bool state_save(MobileApp *a, const char *name)
 {
     if (!a->pb) return false;
@@ -229,6 +240,7 @@ static bool state_save(MobileApp *a, const char *name)
     return ok;
 }
 
+/* And back. false: no file, or one that does not fit */
 static bool state_load(MobileApp *a, const char *name)
 {
     if (!a->pb) return false;
@@ -311,6 +323,7 @@ static bool start_game(MobileApp *a, bool resume)
 
 static void pick_game(MobileApp *a, int game);
 
+/* The app at its start: settings, the games installed, the last one played, or the list. `dir`: the app's own folder */
 int app_init(MobileApp *a, const char *dir, uint32_t rate)
 {
     memset(a, 0, sizeof *a);
@@ -343,6 +356,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     return 0;
 }
 
+/* The game and the screen freed */
 void app_free(MobileApp *a)
 {
     if (a->pb) { pb_free(a->pb); free(a->pb); a->pb = NULL; }
@@ -359,6 +373,7 @@ void app_free(MobileApp *a)
 typedef struct { const uint8_t *in; size_t len, pos; uint32_t bits; int nbits; uint8_t *out; size_t cap, n; int err; } Inflate;
 typedef struct { short count[16]; short symbol[288]; } Huff;
 
+/* DEFLATE (a zip's compression), the smallest that works: the next `need` bits */
 static int inf_bits(Inflate *s, int need)
 {
     uint32_t v = s->bits;
@@ -372,6 +387,7 @@ static int inf_bits(Inflate *s, int need)
     return (int)(v & ((1u << need) - 1));
 }
 
+/* The next symbol of a Huffman code */
 static int inf_decode(Inflate *s, const Huff *h)
 {
     int code = 0, first = 0, index = 0;
@@ -388,6 +404,7 @@ static int inf_decode(Inflate *s, const Huff *h)
     return -1;
 }
 
+/* A Huffman code from the lengths of its symbols. Not 0: the lengths make no complete code */
 static int inf_build(Huff *h, const short *length, int n)
 {
     short offs[16];
@@ -402,6 +419,7 @@ static int inf_build(Huff *h, const short *length, int n)
     return left;
 }
 
+/* A block's bytes and copies, until its end */
 static int inf_codes(Inflate *s, const Huff *lc, const Huff *dc)
 {
     static const short lens[29] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 };
@@ -429,6 +447,7 @@ static int inf_codes(Inflate *s, const Huff *lc, const Huff *dc)
     }
 }
 
+/* A file of a zip unpacked. Not 0: damaged, or larger than `cap` */
 static int inflate_raw(const uint8_t *in, size_t len, uint8_t *out, size_t cap, size_t *outn)
 {
     Inflate s = { in, len, 0, 0, 0, out, cap, 0, 0 };
@@ -499,6 +518,7 @@ static int inflate_raw(const uint8_t *in, size_t len, uint8_t *out, size_t cap, 
 static uint32_t rd16(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8; }
 static uint32_t rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
+/* A file name ends so, in small or capital letters */
 static bool name_has_ext(const uint8_t *nm, size_t n, const char *ext)
 {
     size_t e = strlen(ext);
@@ -596,6 +616,7 @@ static const char *const GAME_NAME[APP_GAMES] = { "Pokémon Pinball", "Pokémon 
                                                    "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crüe Ball",
                                                    "Battle Pinball", "Jaki Crush", "Pinball Dreams", "Pinball Fantasies", "Pokémon Pinball Ruby & Sapphire" };
 
+/* The checksum of zip files and BPS patches */
 static uint32_t crc32_of(const uint8_t *d, size_t n)
 {
     uint32_t c = 0xFFFFFFFFu;
@@ -718,6 +739,7 @@ static uint8_t *patch_load(const MobileApp *a, int k, int *game, size_t *n)
     return d;
 }
 
+/* A patch kept in the app, to be applied when the ROM of its game comes */
 static void patch_store(MobileApp *a, const uint8_t *d, size_t n, int game)
 {
     char p[600];
@@ -983,6 +1005,7 @@ static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const c
     return ok;
 }
 
+/* A file the player gives: a zip, a patch or a ROM. What it is, is seen from what is in it, never from its extension */
 bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const char *name)
 {
     if (size >= 4 && !memcmp(data, "PK\3\4", 4)) {                /* a zip: the game inside it */
@@ -1037,6 +1060,7 @@ bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const 
 
 bool app_import_rom(MobileApp *a, const uint8_t *data, size_t size) { return app_import_rom_named(a, data, size, NULL); }
 
+/* Whether this game is installed: a folder looked at again leaves it alone */
 bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
 {
     if (is_ips(data, size) || is_bps(data, size)) return false;      /* a patch is always taken (it is kept, and applied) */
@@ -1054,6 +1078,7 @@ bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
     return rom && a->installed[rom->id == PB_ROM_GENERATIONS ? APP_GAME_GENERATIONS : APP_GAME_POKEMON];
 }
 
+/* Several files at once: the games are installed, none is started */
 void app_batch_begin(MobileApp *a, bool auto_scan)
 {
     a->batch = true;
@@ -1062,6 +1087,7 @@ void app_batch_begin(MobileApp *a, bool auto_scan)
     a->batch_original = false;
 }
 
+/* And one message says how many were new */
 void app_batch_end(MobileApp *a)
 {
     if (!a->batch) return;
@@ -1150,11 +1176,13 @@ void app_touch(MobileApp *a, int action, int id, float x, float y) { ui_touch(&a
 
 void app_set_pad(MobileApp *a, uint8_t b) { ui_set_external_buttons(&a->ui, b); }
 
+/* The parts of the screen the phone keeps (camera, rounded corners, its own bars) */
 void app_set_insets(MobileApp *a, int top, int bottom, int left, int right, int corner)
 {
     ui_set_insets(&a->ui, top, bottom, left, right, corner);
 }
 
+/* The phone's back key: the menu, or out of it */
 void app_back(MobileApp *a)
 {
     if (a->ui.picker) return;                           /* the picker: no menu there */
@@ -1163,6 +1191,7 @@ void app_back(MobileApp *a)
     if (a->ui.menu_open) a->ui.menu_sel = 0;          /* keys: the first entry is selected */
 }
 
+/* The strongest hit of the ball since the last call; none twice */
 bool app_take_feel(MobileApp *a, PbFeel *f)
 {
     *f = a->feel;
@@ -1170,6 +1199,7 @@ bool app_take_feel(MobileApp *a, PbFeel *f)
     return f->kind != PB_FEEL_NONE;
 }
 
+/* What a key touched should feel like; none twice */
 int app_take_haptic(MobileApp *a)
 {
     int h = a->ui.haptic;
@@ -1180,6 +1210,7 @@ int app_take_haptic(MobileApp *a)
 /* ------------------------------------------------------------------ frames and audio */
 
 #ifdef PNS_TEST
+/* Tests only: sends a game of Pokemon Pinball into a bonus stage */
 void app_test_command(MobileApp *a, const char *cmd)
 {
     int n;
@@ -1188,6 +1219,7 @@ void app_test_command(MobileApp *a, const char *cmd)
 
 /* as tools/uisim's bonus:N, once the ball is in the bottom half of a table */
 #define PBR (a->pb->rom)
+/* Tests only: done as soon as the game can */
 static void test_step(MobileApp *a)
 {
     if (a->pb->srp || a->pb->md || a->pb->sn || a->pb->ag) { a->test_bonus = 0; return; }
@@ -1208,6 +1240,7 @@ static void test_step(MobileApp *a)
 /* tools (uisim perf): milliseconds spent in the game's frames, the picture (the filter of its
  * flicker, the composition of its background) */
 double app_prof[3];
+/* A clock in ms, for the measures of a build with PNS_PROF */
 static double prof_now(void)
 {
     struct timespec t;
@@ -1219,6 +1252,7 @@ static double prof_now(void)
 #define PROF(i, stmt) stmt
 #endif
 
+/* A frame of the game: buttons in; sound, picture and hits out */
 void app_run_frame(MobileApp *a)
 {
     if (!app_running(a)) return;
@@ -1254,6 +1288,7 @@ void app_run_frame(MobileApp *a)
     if (f.kind && a->ui.vibration && (f.kind > a->feel.kind || (f.kind == a->feel.kind && f.strength > a->feel.strength))) a->feel = f;
 }
 
+/* Silence added until this much sound waits: after a pause, room for the sound card */
 void app_audio_pad(MobileApp *a, uint32_t level)
 {
     uint32_t w = atomic_load_explicit(&a->ring_w, memory_order_relaxed);
@@ -1267,21 +1302,25 @@ void app_audio_pad(MobileApp *a, uint32_t level)
     atomic_store_explicit(&a->ring_w, r + level, memory_order_release);
 }
 
+/* That much of the sound waiting is thrown away: too late to be heard in time */
 void app_audio_drop(MobileApp *a, uint32_t frames)
 {
     atomic_store_explicit(&a->ring_drop, frames, memory_order_release);    /* done by the audio thread */
 }
 
+/* The sound a little faster or slower, to stay in step with the device's (pacing.h) */
 void app_set_audio_rate(MobileApp *a, double rate)
 {
     if (a->pb) pb_set_audio_rate(a->pb, rate);
 }
 
+/* How much sound waits to be heard */
 uint32_t app_audio_queued(MobileApp *a)
 {
     return atomic_load_explicit(&a->ring_w, memory_order_acquire) - atomic_load_explicit(&a->ring_r, memory_order_acquire);
 }
 
+/* Called by the device's sound thread: the next `frames` of sound; silence for what is missing */
 int app_audio_pull(MobileApp *a, int16_t *out, int frames)
 {
     uint32_t r = atomic_load_explicit(&a->ring_r, memory_order_relaxed);
@@ -1318,6 +1357,7 @@ static void keys_guard(MobileApp *a)
 
 /* ------------------------------------------------------------------ menu, timers */
 
+/* Once a picture, before the frame: what the menu asked for, the messages, the files to write */
 void app_update(MobileApp *a, double now)
 {
     a->now = now;
@@ -1447,6 +1487,7 @@ void app_update(MobileApp *a, double now)
     }
 }
 
+/* The app may be stopped from here on: the game as it is, its save and the settings are written */
 void app_suspend(MobileApp *a)
 {
     if (!a->pb) return;

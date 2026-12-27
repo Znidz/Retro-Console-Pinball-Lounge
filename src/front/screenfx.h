@@ -46,12 +46,14 @@ typedef struct {
     float *lcd;                    /* LCD: [3][k][kp] */
 } ScreenFx;
 
+/* Its pictures freed */
 static inline void screenfx_free(ScreenFx *f)
 {
     free(f->toned); free(f->prev); free(f->dirty); free(f->out); free(f->wdot); free(f->lcd);
     memset(f, 0, sizeof *f);
 }
 
+/* A colour as it is, in greys, or as on an old screen */
 static inline uint32_t screenfx_tone(int colors, uint32_t p)
 {
     if (colors == FX_COLORS_ORIGINAL) return p & 0xFFFFFFu;

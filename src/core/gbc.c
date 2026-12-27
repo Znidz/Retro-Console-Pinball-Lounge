@@ -15,6 +15,7 @@ static const int TAC_BIT[4] = { 9, 3, 5, 7 };
 
 /* ------------------------------------------------------------------ timing */
 
+/* A byte sent through the link cable: with nobody at the other end, FF comes back */
 static void serial_finish(GBC *g)
 {
     GBCState *s = &g->s;
@@ -26,6 +27,7 @@ static void serial_finish(GBC *g)
 
 int gbc_default_engine = GBC_ENGINE_AUTO;
 
+/* `t` cycles pass for everything but the processor: timers, picture, sound */
 static inline void tick(GBC *g, int t)
 {
     GBCState *s = &g->s;
@@ -77,11 +79,13 @@ static inline uint32_t rom_bank_index(const GBC *g)
     return g->rom_mask ? (g->s.rom_bank & g->rom_mask) : g->s.rom_bank % g->rom_banks;
 }
 
+/* A byte of the cartridge's RAM, in the bank chosen */
 static inline uint8_t *sram_ptr(GBCState *s, uint16_t a)
 {
     return &s->sram[(((uint32_t)s->ram_bank << 13) | (a & 0x1FFFu)) & (s->sram_size - 1)];
 }
 
+/* A byte as the processor sees it */
 uint8_t gbc_read(GBC *g, uint16_t a)
 {
     GBCState *s = &g->s;
@@ -104,12 +108,14 @@ uint8_t gbc_read(GBC *g, uint16_t a)
     return s->ie;
 }
 
+/* A byte of work RAM somebody asked to be told about (gbc_add_watch) */
 static void wram_written(GBC *g, uint16_t a, uint8_t v)
 {
     for (int i = 0; i < g->nwatch; i++)
         if (g->watch_addr[i] == a) g->watch_fn[i](g, a, v, g->watch_user[i]);
 }
 
+/* A byte written by the processor: below $8000 it speaks to the cartridge (banks) */
 void gbc_write(GBC *g, uint16_t a, uint8_t v)
 {
     GBCState *s = &g->s;
@@ -178,6 +184,7 @@ void gbc_write(GBC *g, uint16_t a, uint8_t v)
 
 /* ------------------------------------------------------------------ I/O */
 
+/* A register, $FF00 to $FF7F */
 uint8_t gbc_io_read(GBC *g, uint16_t a)
 {
     GBCState *s = &g->s;
@@ -247,6 +254,7 @@ uint8_t gbc_io_read(GBC *g, uint16_t a)
  * count in a register). */
 void (*gbc_hdma_trace)(GBC *g, uint16_t src, uint16_t dst);   /* tools only: each block copied */
 
+/* 16 bytes of the video memory's fast copy */
 static void hdma_block(GBC *g)
 {
     GBCState *s = &g->s;
@@ -260,6 +268,7 @@ static void hdma_block(GBC *g)
     s->io[0x53] = (uint8_t)(dst >> 8);  s->io[0x54] = (uint8_t)dst;
 }
 
+/* $FF55 written: a copy at once, or 16 bytes at the end of each line */
 static void hdma_start(GBC *g, uint8_t v)
 {
     GBCState *s = &g->s;
@@ -290,6 +299,7 @@ void gbc_hdma_hblank(GBC *g)
     s->io[0x55] = left ? (uint8_t)(0x80 | (~(left - 1) & 0x7F)) : 0;
 }
 
+/* A register written, and what that does */
 void gbc_io_write(GBC *g, uint16_t a, uint8_t v)
 {
     GBCState *s = &g->s;
@@ -370,6 +380,7 @@ static inline void wr8(GBC *g, uint16_t a, uint8_t v) { tick(g, 4); gbc_write(g,
 static inline uint8_t fetch8(GBC *g) { return rd8(g, g->s.pc++); }
 static inline uint16_t fetch16(GBC *g) { uint8_t lo = fetch8(g); uint8_t hi = fetch8(g); return (uint16_t)(lo | (hi << 8)); }
 
+/* PUSH, with the time it takes */
 static inline void push16(GBC *g, uint16_t v)
 {
     GBCState *s = &g->s;
@@ -377,6 +388,7 @@ static inline void push16(GBC *g, uint16_t v)
     wr8(g, --s->sp, (uint8_t)v);
 }
 
+/* POP, with the time it takes */
 static inline uint16_t pop16(GBC *g)
 {
     GBCState *s = &g->s;
@@ -392,6 +404,7 @@ static inline uint16_t pop16(GBC *g)
 #define SETDE(v) do { uint16_t v_ = (uint16_t)(v); s->d = (uint8_t)(v_ >> 8); s->e = (uint8_t)v_; } while (0)
 #define SETHL(v) do { uint16_t v_ = (uint16_t)(v); s->h = (uint8_t)(v_ >> 8); s->l = (uint8_t)v_; } while (0)
 
+/* The operand of an instruction by its number: B C D E H L (HL) A */
 static inline uint8_t getr(GBC *g, int i)
 {
     GBCState *s = &g->s;
@@ -401,6 +414,7 @@ static inline uint8_t getr(GBC *g, int i)
     }
 }
 
+/* The same, written */
 static inline void setr(GBC *g, int i, uint8_t v)
 {
     GBCState *s = &g->s;
@@ -410,6 +424,7 @@ static inline void setr(GBC *g, int i, uint8_t v)
     }
 }
 
+/* ADD ADC SUB SBC AND XOR OR CP, by number, with their flags */
 static inline void alu(GBCState *s, int op, uint8_t v)
 {
     uint8_t a = s->a;
@@ -428,6 +443,7 @@ static inline void alu(GBCState *s, int op, uint8_t v)
     }
 }
 
+/* RLC RRC RL RR SLA SRA SWAP SRL, by number, with their flags */
 static inline uint8_t rot(GBCState *s, int op, uint8_t v)
 {
     uint8_t r; int c;
@@ -445,6 +461,7 @@ static inline uint8_t rot(GBCState *s, int op, uint8_t v)
     return r;
 }
 
+/* INC of a byte: the carry stays */
 static inline uint8_t inc8(GBCState *s, uint8_t v)
 {
     uint8_t r = (uint8_t)(v + 1);
@@ -452,6 +469,7 @@ static inline uint8_t inc8(GBCState *s, uint8_t v)
     return r;
 }
 
+/* DEC of a byte: the carry stays */
 static inline uint8_t dec8(GBCState *s, uint8_t v)
 {
     uint8_t r = (uint8_t)(v - 1);
@@ -459,6 +477,7 @@ static inline uint8_t dec8(GBCState *s, uint8_t v)
     return r;
 }
 
+/* ADD HL,rr: the zero flag stays */
 static inline void add_hl(GBC *g, uint16_t v)
 {
     GBCState *s = &g->s;
@@ -468,6 +487,7 @@ static inline void add_hl(GBC *g, uint16_t v)
     tick(g, 4);
 }
 
+/* SP plus a signed byte, the flags from the low byte */
 static inline uint16_t sp_plus(GBCState *s, int8_t e)
 {
     uint16_t sp = s->sp;
@@ -476,6 +496,7 @@ static inline uint16_t sp_plus(GBCState *s, int8_t e)
     return (uint16_t)(sp + e);
 }
 
+/* NZ Z NC C */
 static inline bool cond(GBCState *s, int cc)
 {
     switch (cc) {
@@ -488,6 +509,8 @@ static inline bool cond(GBCState *s, int cc)
 
 /* ------------------------------------------------------------------ hooks */
 
+/* `fn` is called when the game's code reaches this address: how the games are made to show more without changing the ROM.
+ * -1: no room */
 int gbc_add_hook(GBC *g, int bank, uint16_t addr, GBCHookFn fn, void *user)
 {
     if (g->nhooks >= GBC_MAX_HOOKS || addr >= 0x8000) return -1;
@@ -499,6 +522,7 @@ int gbc_add_hook(GBC *g, int bank, uint16_t addr, GBCHookFn fn, void *user)
     return 0;
 }
 
+/* `fn` is called when the game writes this byte of work RAM */
 int gbc_add_watch(GBC *g, uint16_t addr, GBCWatchFn fn, void *user)
 {
     if (g->nwatch >= 8) return -1;
@@ -508,6 +532,7 @@ int gbc_add_watch(GBC *g, uint16_t addr, GBCWatchFn fn, void *user)
     return 0;
 }
 
+/* The processor is at an address that has a hook. true: the hook did the routine's work */
 bool gbc_run_hooks(GBC *g)
 {
     GBCState *s = &g->s;
@@ -522,6 +547,7 @@ bool gbc_run_hooks(GBC *g)
     return false;
 }
 
+/* A word on the game's stack, no time passing */
 void gbc_push(GBC *g, uint16_t v)
 {
     GBCState *s = &g->s;
@@ -529,6 +555,7 @@ void gbc_push(GBC *g, uint16_t v)
     gbc_write(g, --s->sp, (uint8_t)v);
 }
 
+/* A word off it */
 uint16_t gbc_pop(GBC *g)
 {
     GBCState *s = &g->s;
@@ -575,6 +602,7 @@ static int64_t frame_room(const GBC *g)
     return end > s->cycles ? (int64_t)((end - s->cycles - 1) / 44) : 0;
 }
 
+/* A routine of the game run to its end, as if the game had called it. false: it did not come back */
 bool gbc_call(GBC *g, uint16_t addr)
 {
     GBCState *s = &g->s;
@@ -613,6 +641,7 @@ bool gbc_call(GBC *g, uint16_t addr)
     return true;
 }
 
+/* The same from the hook on that very routine: the hook is not called again */
 bool gbc_call_orig(GBC *g, uint16_t addr)
 {
     g->hook_skip = addr;
@@ -651,6 +680,7 @@ bool gbc_farcall(GBC *g, uint16_t bankswitch, uint8_t bank, uint16_t addr)
 
 /* ------------------------------------------------------------------ CPU step */
 
+/* One instruction, the plain way: what the fast interpreters are compared with */
 void gbc_step(GBC *g)
 {
     GBCState *s = &g->s;
@@ -808,6 +838,7 @@ void gbc_step(GBC *g)
 
 /* ------------------------------------------------------------------ lifecycle */
 
+/* The picture made of bands, each from a page of video memory of its own (gbc.h) */
 void gbc_set_bands(GBC *g, const GBCBand *bands, int n, int fw, int fh)
 {
     GBCState *s = &g->s;
@@ -822,6 +853,7 @@ void gbc_set_bands(GBC *g, const GBCBand *bands, int n, int fw, int fh)
  * palette 0 follows BGP, object palettes 0 and 1 follow OBP0 and OBP1 (a sprite picks one with attribute bit 4). */
 static const uint16_t dmg_shades[4] = { 0x7FFF, 0x56B5, 0x2D6B, 0x0000 };
 
+/* A game of the first Game Boy: its shades as colours */
 void gbc_dmg_palettes(GBC *g)
 {
     GBCState *s = &g->s;
@@ -836,6 +868,7 @@ void gbc_dmg_palettes(GBC *g)
         }
 }
 
+/* A console switched on with this ROM, the BIOS already done. -1: not a size a ROM has */
 int gbc_init(GBC *g, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     memset(g, 0, sizeof(*g));
@@ -889,12 +922,14 @@ int gbc_init(GBC *g, const uint8_t *rom, size_t size, uint32_t sample_rate)
     return 0;
 }
 
+/* A save put in the cartridge */
 void gbc_load_sram(GBC *g, const uint8_t *data, size_t size)
 {
     if (size > g->s.sram_size) size = g->s.sram_size;
     memcpy(g->s.sram, data, size);
 }
 
+/* The buttons held (GBC_A...) */
 void gbc_set_buttons(GBC *g, uint8_t mask)
 {
     uint8_t newly = (uint8_t)(mask & ~g->s.buttons);
@@ -907,6 +942,7 @@ void gbc_set_buttons(GBC *g, uint8_t mask)
  * more than any loading: what is left is then run in time, as before. */
 #define QUICK_BUDGET 600000
 #define QUICK_WAITS 40
+/* 3.13: the game loads with its screen off: that takes no time here */
 static bool run_screen_off(GBC *g)
 {
     GBCState *s = &g->s;
@@ -929,6 +965,7 @@ static bool run_screen_off(GBC *g)
     return (s->io[0x40] & 0x80) != 0;
 }
 
+/* Until the screen has been drawn once */
 void gbc_run_frame(GBC *g)
 {
     GBCState *s = &g->s;
@@ -952,6 +989,7 @@ size_t gbc_state_size(void) { return sizeof(GBCState); }
 
 void gbc_state_save(const GBC *g, void *dst) { memcpy(dst, &g->s, sizeof(GBCState)); }
 
+/* The whole console put back */
 int gbc_state_load(GBC *g, const void *src, size_t size)
 {
     if (size != sizeof(GBCState)) return -1;

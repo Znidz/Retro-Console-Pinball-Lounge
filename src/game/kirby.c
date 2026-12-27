@@ -28,11 +28,13 @@ static const KbProfile PROFILES[2] = {
     { KB_GATOR, 0x4E, 0, 6, 0,   568, false, { 49, 49, 41, 41 } },
 };
 
+/* Kirby's Pinball Land, original or coloured by a patch (the title stays) */
 bool kirby_rom_ok(const uint8_t *rom, size_t size)
 {
     return size >= 0x40000 && !memcmp(rom + 0x134, "KIRBY'S PINBALL", 15);
 }
 
+/* Which of the two games it is, with its places in memory */
 const KbProfile *kb_profile(const uint8_t *rom, size_t size)
 {
     static const uint8_t zeros[8] = { 0 };
@@ -60,12 +62,14 @@ static void end_flight(const Kirby *k, GBC *g)
     g->s.hram[0x12] = g->s.hram[0x16] = 0;
 }
 
+/* No echo is any good now: another table, or a saved game */
 static void echoes_end(Kirby *k)
 {
     k->kept_age = k->kept_floor = -1;
     for (int i = 0; i < 4; i++) { KbEcho *e = &k->echo[i]; e->live = e->has_place = false; e->seek = e->wait = 0; }
 }
 
+/* Nothing seen yet */
 void kirby_init(Kirby *k, GBC *g)
 {
     memset(k, 0, sizeof *k);
@@ -77,6 +81,7 @@ void kirby_init(Kirby *k, GBC *g)
     echoes_end(k);
 }
 
+/* All of it freed */
 void kirby_free(Kirby *k)
 {
     crew_close(&k->crew);
@@ -108,6 +113,7 @@ static void leave_table(Kirby *k)
     memset(k->trail, 0, sizeof k->trail);
 }
 
+/* A saved game loaded: the floors are gathered again */
 void kirby_reset(Kirby *k)
 {
     memset(k->have, 0, sizeof k->have);
@@ -206,6 +212,8 @@ static void keep_objects(Kirby *k, int vt, int min_age)
 /* how long each sprite has been there: one of the frame before within a few pixels of it on the table (its tile can change,
  * the view can have moved), or one kept from the last time these rows were seen */
 #define OBJ_AGE 60
+/* For how many pictures each sprite has been there, followed from one to the next: only what has stayed a while is kept as
+ * part of a floor */
 static void age_objects(Kirby *k, int vt)
 {
     int dv = vt - k->oam_vt;
@@ -276,6 +284,7 @@ static void capture(Kirby *k, GBC *g, int vt)       /* g: the game, or an echo *
  * drawn with other tiles than the ball's: a second one was seen */
 #define PIN_X 200
 #define PIN_Y 70
+/* An echo's ball held where nothing meets it, without speed, in both places the game keeps it */
 static void pin_ball(const Kirby *k, KbEcho *e)
 {
     e->ball[H_BALL_Y - 0x0A - 2] = e->ball_w[H_BALL_Y - 0x0A - 2] = PIN_X;
@@ -313,6 +322,7 @@ static void echo_start(Kirby *k, int floor, const GBCState *from)
 static const struct { int id; uint16_t slot, wait; } CENTRE[] = { { 0, 0x1E10, 0x68AF }, { 1, 0x1E20, 0x6833 } };
 #define CENTRE_FLOOR 3
 
+/* The creature in the middle of this table's bottom floor: its place in CENTRE, or -1 */
 static int centre_of(const Kirby *k)
 {
     if (k->p->id != KB_KIRBY) return -1;
@@ -322,6 +332,7 @@ static int centre_of(const Kirby *k)
 
 /* table 1's red ball, on the middle floor, is the same: off (bit 4 of $C3F6) when the ball comes there from another floor */
 #define W_RED 0x03F6
+/* An echo's table without what the game itself has thrown away when the ball left the floor */
 static void drop_red(const Kirby *k, GBC *g)
 {
     int stop = k->g->s.hram[k->p->stop_h];
@@ -331,6 +342,7 @@ static void drop_red(const Kirby *k, GBC *g)
 /* 3.15: the time left of floor f's tomato ($C325 the top's, $C326, $C327 the bottom's; about 16 frames each): the bottom's waits
  * while the ball is away, the others are gone as soon as it falls past them. An echo's own went down, or stayed */
 #define W_TOMATO 0x0324
+/* An echo's tomato goes when the game's does */
 static void follow_tomato(const Kirby *k, GBC *g, int f)
 {
     if (k->p->id != KB_KIRBY || f < 1 || f > 3) return;
@@ -339,6 +351,7 @@ static void follow_tomato(const Kirby *k, GBC *g, int f)
     else if (*mine) *mine = 1;                          /* the game takes it off the table when it comes to 0 */
 }
 
+/* An echo does not bring that creature back before the game does: its wait never ends there */
 static void hold_centre(const Kirby *k, GBC *g)
 {
     int c = centre_of(k);
@@ -436,6 +449,7 @@ static void floor_run(void *job)
     if (e->live && !e->off) capture(k, e->g, f * 144);
 }
 
+/* The other floors, alive: their machines started, brought to their floor and run beside the game */
 static void echoes_run(Kirby *k, int vt)
 {
     int stop = (vt + 36) / 72, here = !(stop & 1) && vt == 72 * stop ? stop / 2 : -1;
@@ -525,12 +539,14 @@ static void ride(Kirby *k)
     memcpy(g->fb, k->tmp_fb, sizeof g->fb);
 }
 
+/* Every floor of this table has been seen */
 static bool all_floors(const Kirby *k)
 {
     for (int s = k->p->stop_lo; s <= k->p->stop_hi; s++) if (!k->have[s]) return false;
     return true;
 }
 
+/* The console shows flippers now: a table, not a screen between two */
 static bool flippers_there(const GBC *g)
 {
     for (int i = 0; i < 40; i++) { const uint8_t *o = &g->s.page[0].oam[i * 4]; if (o[0] && o[0] < 160 && is_flipper(o)) return true; }
@@ -561,6 +577,8 @@ static int sprites_late(const Kirby *k, int n)
  * second). Four at most: which are there in the bits of $C44C, columns from $C452, rows from $C45A, speeds from $C462 and $C46A (all
  * 8.8), frames left from $C472 */
 #define W_STARS 0x044C
+/* The stars behind the ball as it goes from a floor to the next: they go on at their own speed where they were, on the whole
+ * table */
 static void trail_run(Kirby *k)
 {
     const GBC *g = k->g;
@@ -599,6 +617,7 @@ static void keep_last(Kirby *k)
     }
 }
 
+/* A frame: is this a table, on which floor, was it seen before? The floors never seen are gathered at the start */
 void kirby_run_frame(Kirby *k)
 {
     GBC *g = k->g;
@@ -687,6 +706,7 @@ static void draw_pixels(uint32_t *dst, int stride, int hmax, int x, int y, int h
  * of them move with the two buttons: as the pair in the view (there is always one). Up to 3.2 the sprites of that pair were
  * copied 144 rows away: Gator's upper floors have theirs 8 columns further, and got half a flipper */
 #define FLIP_RIGHT 38
+/* The flippers of every floor from their tiles, in step with the keys, but where the console draws them itself */
 static void draw_flippers(Kirby *k, uint32_t *dst, int stride, int live0, int live1)
 {
     static const uint8_t DY[3][3] = { { 116, 116, 120 }, { 116, 119, 119 }, { 116, 113, 105 } };   /* rows in the floor */
@@ -735,6 +755,7 @@ static void draw_stale(const Kirby *k, uint32_t *dst, int stride)
     }
 }
 
+/* The sprites of a machine (the game's or an echo's) at their place on the table */
 static void draw_objects(const GBC *g, const Kirby *k, uint32_t *dst, int stride, int top, int live0, int live1, bool echo)
 {
     const uint8_t *oam = g->s.page[0].oam;
@@ -750,6 +771,7 @@ static void draw_objects(const GBC *g, const Kirby *k, uint32_t *dst, int stride
     }
 }
 
+/* The picture: the floors one above the other, what is alive on each, the ball, then the status bar */
 void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
 {
     GBC *g = k->g;

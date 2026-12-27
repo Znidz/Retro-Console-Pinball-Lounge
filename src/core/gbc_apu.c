@@ -61,6 +61,7 @@ static inline int sq_period(const GBCSquare *c) { return (2048 - c->period) * 4;
 static inline int wave_period(const GBCWave *c) { return (2048 - c->period) * 2; }
 static inline int noise_period(const GBCNoise *c) { return c->shift >= 14 ? BIG : (NOISE_DIV[c->div] << c->shift); }
 
+/* The sound chip as the BIOS leaves it */
 void gbc_apu_init(GBC *g, uint32_t sample_rate)
 {
     GBCApu *a = &g->s.apu;
@@ -123,6 +124,7 @@ static void emit(GBCApu *a, double al, double ar)
 #endif
 }
 
+/* The level kept for some time goes into the samples it covers: no harsh edges */
 static void accumulate(GBCApu *a, double l, double r, double dt)
 {
     while (a->sample_pos + dt >= a->cyc_per_sample) {
@@ -141,6 +143,7 @@ static void accumulate(GBCApu *a, double l, double r, double dt)
 }
 
 
+/* The four voices, left and right, now */
 static void mix(const GBCApu *a, double *l, double *r)
 {
     double out[4];
@@ -166,6 +169,7 @@ static void mix(const GBCApu *a, double *l, double *r)
     *r = sr * ((nr50 & 7) + 1);
 }
 
+/* The first voice's sliding pitch: the next one */
 static int sweep_calc(GBCApu *a)
 {
     GBCSquare *c = &a->ch1;
@@ -177,6 +181,7 @@ static int sweep_calc(GBCApu *a)
     return nf;
 }
 
+/* Voices that stop by themselves */
 static void clock_length(GBCApu *a)
 {
     if (a->ch1.len_en && a->ch1.len > 0 && --a->ch1.len == 0) a->ch1.on = false;
@@ -185,6 +190,7 @@ static void clock_length(GBCApu *a)
     if (a->ch4.len_en && a->ch4.len > 0 && --a->ch4.len == 0) a->ch4.on = false;
 }
 
+/* A voice's volume, a step up or down */
 static void env_step(int *vol, int dir, int pace, int *timer)
 {
     if (!pace) return;
@@ -195,6 +201,7 @@ static void env_step(int *vol, int dir, int pace, int *timer)
     }
 }
 
+/* The sliding pitch, a step */
 static void clock_sweep(GBCApu *a)
 {
     GBCSquare *c = &a->ch1;
@@ -213,6 +220,7 @@ static void clock_sweep(GBCApu *a)
     }
 }
 
+/* 512 times a second: lengths, slides and volumes each at their own beat */
 static void frame_seq(GBCApu *a)
 {
     switch (a->fs_step) {
@@ -228,6 +236,7 @@ static void frame_seq(GBCApu *a)
     a->fs_step = (a->fs_step + 1) & 7;
 }
 
+/* The third voice's next sample, 4 bits */
 static inline void wave_fetch(GBCApu *a)
 {
     uint8_t b = a->regs[0x20 + (a->ch3.pos >> 1)];
@@ -316,6 +325,7 @@ static void noise_run(GBCApu *a, uint64_t now)
     if (a->ch3.on) a->ch3.timer -= (int)used;
 }
 
+/* The sound up to now: only when something is about to change it */
 void gbc_apu_run(GBC *g)
 {
     GBCApu *a = &g->s.apu;
@@ -363,6 +373,7 @@ void gbc_apu_run(GBC *g)
 
 void gbc_apu_end_frame(GBC *g) { gbc_apu_run(g); }
 
+/* A sound register, or a byte of the third voice's wave */
 uint8_t gbc_apu_read(GBC *g, uint16_t addr)
 {
     GBCApu *a = &g->s.apu;
@@ -379,6 +390,7 @@ uint8_t gbc_apu_read(GBC *g, uint16_t addr)
     return a->regs[r] | READ_MASK[r];
 }
 
+/* A length switched on at the wrong moment counts one at once, as on the console */
 static void length_enable(GBCApu *a, bool *len_en, int *len, bool *on, uint8_t v, int max)
 {
     bool was = *len_en;
@@ -393,6 +405,7 @@ static void length_enable(GBCApu *a, bool *len_en, int *len, bool *on, uint8_t v
     }
 }
 
+/* A sound register written: a note begins, stops or changes */
 void gbc_apu_write(GBC *g, uint16_t addr, uint8_t v)
 {
     GBCApu *a = &g->s.apu;
@@ -508,6 +521,7 @@ void gbc_apu_write(GBC *g, uint16_t addr, uint8_t v)
     }
 }
 
+/* The rate of the samples; the game's pitch does not change */
 void gbc_set_audio_rate(GBC *g, double sample_rate)
 {
     GBCApu *a = &g->s.apu;
@@ -516,6 +530,7 @@ void gbc_set_audio_rate(GBC *g, double sample_rate)
     if (a->sample_pos > a->cyc_per_sample) a->sample_pos = a->cyc_per_sample;   /* the sample ends now */
 }
 
+/* What the console's own capacitor does: a level that stays goes away */
 void gbc_set_audio_highpass(GBC *g, double hz)
 {
     GBCApu *a = &g->s.apu;
@@ -523,11 +538,13 @@ void gbc_set_audio_highpass(GBC *g, double hz)
     a->hp_factor = exp(-2 * 3.14159265358979 * hz / a->sample_rate);   /* per sample */
 }
 
+/* The samples waiting */
 int gbc_audio_available(GBC *g)
 {
     return (int)(g->s.apu.ring_w - g->s.apu.ring_r);
 }
 
+/* The samples made since the last call, left and right in turn */
 int gbc_audio_read(GBC *g, int16_t *out, int max_frames)
 {
     GBCApu *a = &g->s.apu;

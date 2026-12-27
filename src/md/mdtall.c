@@ -93,6 +93,7 @@ static const MdtProfile PROFILES[] = {
       0, { { 0, 0, 0 } }, 0, { 0, 0 }, 0, 370, 0xFF859C, 0, 200, 24, 0xFF9334, 0xFF9340, 6 },
 };
 
+/* What is known of this game, by the name in its header; NULL: not one of ours */
 const MdtProfile *mdt_profile(const uint8_t *rom, size_t size)
 {
     char name[64];
@@ -118,6 +119,8 @@ typedef struct {
     bool h40;
 } Vdp;
 
+/* The video chip's registers in words: where the planes, the sprites and the scrolling are in its memory, and the colours
+ * now */
 static void vdp_read(Vdp *v)
 {
     uint8_t r16 = md_vdp_reg(16);
@@ -277,6 +280,7 @@ static uint8_t *banks_save(MdTall *t, size_t *size, bool always)
     return o;
 }
 
+/* Devil Crash: the patterns of each part of the table, as saved with the game */
 static void banks_load(MdTall *t, const uint8_t *d, size_t size)
 {
     if (size != 4 + MDT_BANKS * (1 + (size_t)MDT_BANK_SIZE) || memcmp(d, "MDTB", 4) != 0) return;
@@ -287,6 +291,8 @@ static void banks_load(MdTall *t, const uint8_t *d, size_t size)
         }
 }
 
+/* The table's record, packed line by line, to be saved with the game: a table once seen is whole at once the next time.
+ * NULL: nothing new */
 uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always)
 {
     if (t->p && t->bank[0]) return banks_save(t, size, always);
@@ -317,6 +323,7 @@ uint8_t *mdt_memo_save(MdTall *t, size_t *size, bool always)
     return o;
 }
 
+/* A line unpacked: pairs of a count and a value. false: the file is damaged */
 static bool unrle(const uint8_t *d, size_t size, size_t *k, uint8_t *o, size_t n)
 {
     size_t j = 0;
@@ -331,6 +338,7 @@ static bool unrle(const uint8_t *d, size_t size, size_t *k, uint8_t *o, size_t n
     return true;
 }
 
+/* A record saved before; one of another game or another version is left out */
 void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size)
 {
     if (t->p && t->bank[0]) { banks_load(t, d, size); return; }
@@ -355,6 +363,7 @@ void mdt_memo_load(MdTall *t, const uint8_t *d, size_t size)
     }
 }
 
+/* Room for the picture and, for a streamed table, for its record. -1: not enough memory */
 int mdt_init(MdTall *t, const MdtProfile *p)
 {
     memset(t, 0, sizeof *t);
@@ -395,6 +404,7 @@ int mdt_init(MdTall *t, const MdtProfile *p)
 }
 
 static Crew hands;
+/* All of it freed */
 void mdt_free(MdTall *t)
 {
     crew_close(&hands);
@@ -409,6 +419,7 @@ void mdt_free(MdTall *t)
     t->spr_live = t->spr_map = t->spr_known = NULL;
 }
 
+/* A saved game loaded: the table is recognised again; what was recorded of it still holds */
 void mdt_reset(MdTall *t)
 {
     t->table = t->have_obj = t->stage = false;
@@ -438,6 +449,7 @@ static bool stage_now(const MdTall *t)
     return (md_vsram16(1) & 1023) == 480;
 }
 
+/* The console shows a table: its video chip is set as only the tables set it */
 static bool on_table(const MdtProfile *p)
 {
     for (int i = 0; i < p->nsig; i++) {
@@ -527,6 +539,7 @@ static void record(MdTall *t, const Vdp *v);
  * skeletons. So each part has its own, kept: from the video memory when the camera rests there, else from the echo that is
  * there. The console's screen is always drawn from the video memory */
 static const int16_t BANK_CAM[MDT_BANKS] = { 0, 130, 300, 472 }, BANK_END[MDT_BANKS] = { 189, 339, 510, 32767 };
+/* Devil Crash: the patterns of the part of the table a sprite is on, when that is not the part loaded now */
 static const uint8_t *bank_of(const MdTall *t, int line, int lines)
 {
     if (t->p->id != MDT_DEVIL || (line >= t->cam + table_top(t->p) && line + lines <= t->cam + scr_end(t->p))) return NULL;
@@ -535,6 +548,7 @@ static const uint8_t *bank_of(const MdTall *t, int line, int lines)
     return t->bank_known[i] ? t->bank[i] : NULL;
 }
 
+/* Devil Crash: the patterns of the part being played, recorded while they are in the video memory */
 static void banks_keep(MdTall *t)
 {
     /* the part whose patterns are loaded, by where the camera has been: they change at about 190 going up and 230 going down,
@@ -617,6 +631,7 @@ static void put_sprite(uint8_t *lines, int sx, int sy, int size, uint16_t attr, 
  * the camera shows (spr_map): the lines out of its sight keep the sprites last seen there */
 static const uint16_t *skip_tile;   /* mdt_lines: tiles left out, and its own first line of table (0: the screen's) */
 static int skip_n, lines_top;
+/* The console's sprites drawn alone, as colour numbers, to go on the table's picture at their place */
 static void sprite_layer(MdTall *t, const Vdp *v, bool rec)
 {
     const MdtProfile *p = t->p;
@@ -687,12 +702,14 @@ static const FlipSet FLIP_SETS[] = {
         { { 0x2EA, 3, 2, 16, -12 }, { 0x2F0, 2, 3, 0, -4 }, { 0x2F6, 2, 1, 16, 4 }, { 0x2F8, 1, 1, 16, 12 } } },
       { { 0, 214, 240 }, { 1, 278, 240 }, { 1, 309, 398 }, { 0, 165, 436 }, { 1, 235, 436 }, { 0, 177, 652 }, { 1, 237, 652 }, { -1, 0, 0 } } },
 };
+/* How a game's flippers are made of sprites, if that is known */
 static const FlipSet *flip_set(const MdtProfile *p)
 {
     for (size_t i = 0; i < sizeof FLIP_SETS / sizeof FLIP_SETS[0]; i++) if (FLIP_SETS[i].id == p->id) return &FLIP_SETS[i];
     return NULL;
 }
 
+/* The flippers out of view drawn from their patterns, moving with their keys at the game's speed */
 static void draw_flip_set(MdTall *t, const Vdp *v, const FlipSet *f)
 {
     int seen[2] = { -1, -1 };
@@ -729,6 +746,7 @@ static void draw_flip_set(MdTall *t, const Vdp *v, const FlipSet *f)
  * (low), else the backdrop. 3.10: in one pass, 16 pixels at once (it was a pass for each of the six, over the whole table: most
  * of the frame's time) */
 typedef uint8_t U8x16 __attribute__((vector_size(16)));
+/* Rows of the table's record turned into colours, with the sprites over them (the slowest loop: 16 pixels at once on ARM) */
 static void draw_record(MdTall *t, const Vdp *v, bool sprites, int y0, int y1)
 {
     static const uint8_t NONE[MAPW + 16];
@@ -787,6 +805,7 @@ static void draw_record(MdTall *t, const Vdp *v, bool sprites, int y0, int y1)
     }
 }
 
+/* A piece of the console's own picture copied into ours */
 static void copy_screen(MdTall *t, int sx0, int sy0, int w, int h, int dx, int dy)
 {
     int sw, sh, stride;
@@ -976,6 +995,7 @@ static void ball_ride(MdTall *t)
     memset(t->fresh, 0, (size_t)max_lines(p));
 }
 
+/* Whether parts of the table are still unknown, and the ball at rest, so that a sweep can be made unseen */
 static bool sweep_due(MdTall *t)
 {
     const MdtProfile *p = t->p;
@@ -987,6 +1007,7 @@ static bool sweep_due(MdTall *t)
     return false;
 }
 
+/* What an echo's machine shows, as colour numbers with their place on the table */
 bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o)
 {
     o->table = false;
@@ -1021,6 +1042,7 @@ bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o
     return true;
 }
 
+/* Whether all these rows are moving now (seen by the game or by an echo), not kept from before */
 bool mdt_alive(const MdTall *t, int y0, int y1)
 {
     if (!t->table || !t->alive) return false;
@@ -1035,6 +1057,7 @@ bool mdt_alive(const MdTall *t, int y0, int y1)
  * the lines in the camera's sight. Those near its edges too, away from the ball: the games leave out what is half off their
  * screen (Dragon's Revenge: the head in the middle of the table, cut in two) */
 #define EDGE 48
+/* The lines the echoes saw go in the table's record, each from the echo that has it the furthest from its edges */
 static void merge_echoes(MdTall *t)
 {
     const MdtProfile *p = t->p;
@@ -1145,12 +1168,14 @@ static struct { Vdp v; bool bare; } now;
  * lines recorded, the picture's rows drawn. Each has its own rows, and only reads the rest */
 #define HANDS 3
 typedef struct { MdTall *t; const Vdp *v; bool rec; int y0, y1; } Rows;
+/* Some rows recorded or drawn, on one of the threads */
 static void rows_job(void *job)
 {
     const Rows *k = (const Rows *)job;
     if (k->rec) record_lines(k->t, k->v, k->y0, k->y1); else draw_record(k->t, k->v, !now.bare, k->y0, k->y1);
 }
 
+/* Rows recorded or drawn by several threads at once; few of them: by this one alone */
 static void share(MdTall *t, const Vdp *v, bool rec, int y0, int y1)
 {
     Rows k[HANDS];
@@ -1170,6 +1195,7 @@ static void record(MdTall *t, const Vdp *v)
     t->memo_changed = true;
 }
 
+/* Rows of the picture */
 static void draw_rows(MdTall *t, int y0, int y1)
 {
     const MdtProfile *p = t->p;
@@ -1180,6 +1206,7 @@ static void draw_rows(MdTall *t, int y0, int y1)
     share(t, v, false, y0, y1);
 }
 
+/* 4.1: more rows of this frame's picture, when the view shown moves past those drawn */
 void mdt_rows(MdTall *t, int y0, int y1)
 {
     if (!t->p || !t->table) return;
@@ -1205,6 +1232,7 @@ int mdt_unseen(const MdTall *t)
     return p->hud_from_a ? 0 : p->hud_h;
 }
 
+/* After each frame of the console: is this a table? where is the camera? Then the whole table's picture */
 void mdt_frame(MdTall *t)
 {
     const MdtProfile *p = t->p;
@@ -1295,6 +1323,7 @@ void mdt_frame(MdTall *t)
     if (p->streamed && rec && sweep_due(t)) { if (p->ball_y) ball_ride(t); else sweep(t); }
 }
 
+/* The size the screen is laid out for: the table's, on every screen of the game, so that nothing jumps */
 void mdt_layout_size(const MdTall *t, int *w, int *h)
 {
     *w = *h = 0;
@@ -1303,6 +1332,7 @@ void mdt_layout_size(const MdTall *t, int *w, int *h)
     *h = hud_rows(t) + t->wy1 - t->wy0 + t->p->hud_bot;
 }
 
+/* The rows that scroll with the ball, and whether the table's art goes to each edge of the picture */
 bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right)
 {
     if (!t->p || !t->table) return false;
@@ -1313,6 +1343,7 @@ bool mdt_edges(const MdTall *t, int *y0, int *y1, bool *left, bool *right)
     return true;
 }
 
+/* The part of the picture the console itself shows */
 bool mdt_live_rect(const MdTall *t, int *x0, int *y0, int *x1, int *y1, int *table)
 {
     if (!t->p || !t->table) return false;
@@ -1325,6 +1356,7 @@ bool mdt_live_rect(const MdTall *t, int *x0, int *y0, int *x1, int *y1, int *tab
     return true;
 }
 
+/* The row the view follows: the middle of what the console itself shows */
 int mdt_focus_y(const MdTall *t)
 {
     if (!t->p || !t->table) return -1;
@@ -1334,6 +1366,7 @@ int mdt_focus_y(const MdTall *t)
     return y < 0 ? 0 : y >= h ? h - 1 : y;
 }
 
+/* Not used: the buttons are translated in pinball.c (md_buttons) */
 uint16_t mdt_map_buttons(const MdTall *t, uint8_t gb_buttons)
 {
     (void)t;

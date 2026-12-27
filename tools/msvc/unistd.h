@@ -14,6 +14,7 @@ static int pb_rename(const char *from, const char *to) { remove(to); return rena
 /* nanosleep, to the millisecond (Sleep of kernel32, declared here: no windows.h in the mobile code) */
 #include <time.h>
 __declspec(dllimport) void __stdcall Sleep(unsigned long ms);
+/* Waits, to the ms */
 static int pb_nanosleep(const struct timespec *t, struct timespec *rem)
 {
     (void)rem;

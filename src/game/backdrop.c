@@ -38,6 +38,7 @@ struct Backdrop {
     uint32_t pic[BD_H][BD_W];
 };
 
+/* Its memory, only once a screen needs it */
 static bool made(Backdrop **b)
 {
     if (!*b) *b = (Backdrop *)calloc(1, sizeof **b);
@@ -61,6 +62,7 @@ static void tile_line(Backdrop *b, const GBC *g, int tile, int attr, int r, int 
 
 #define NOTHING 0xFF000000u
 
+/* A colour between two, k / 256 of the way */
 static uint32_t mix(uint32_t a, uint32_t b, int k)
 {
     uint32_t o = 0;
@@ -108,6 +110,7 @@ static bool pattern(const GBC *g, int tile, int attr, bool odd)
  * same upside down over it, lines 31 to 0) and under the ranking (8 lines lower, cut there). It is drawn as it would go on
  * towards the player: columns that meet 95 lines down, rows a little round, as fitted on the art (nine pixels in ten the same) */
 #define FLOOR_FROM 119
+/* Kirby's bonus stages: is the chequered floor there? If so it goes on to the horizon on both sides */
 static bool floor_on(Backdrop *b, const GBC *g)
 {
     if (!b->checked) {
@@ -356,6 +359,7 @@ static bool plain(const GBC *g, int y)
     return true;
 }
 
+/* One colour above the game's screen and one under it */
 static void flat(Backdrop *b, uint32_t above, uint32_t below)
 {
     b->kind = FLAT;
@@ -394,6 +398,7 @@ bool bd_srp(Backdrop **pb, const GBC *g)
 
 static uint32_t roll(Backdrop *b) { return (b->dice = b->dice * 1103515245u + 12345u) >> 16; }
 
+/* One of the Little Mermaid's bubbles, going on past the console's screen */
 static void bubble(Backdrop *b, const GBC *g, const uint8_t *tile, int x, int y)
 {
     const uint32_t *rgb = g->palc_rgb[0][1];                /* the sprites' palette 0 */
@@ -493,6 +498,7 @@ bool bd_mermaid(Backdrop **pb, const GBC *g)
 
 void bd_none(Backdrop *b) { if (b) b->on = false; }
 
+/* The background made, and its size */
 const uint32_t *bd_picture(const Backdrop *b, int *w, int *h)
 {
     if (!b || !b->on) return NULL;
@@ -509,6 +515,7 @@ static bool still_edge(const GBC *g, int x)
     return turns <= 2;
 }
 
+/* The same around a screen shown smaller than the whole width. false: this one cannot, the usual surround is drawn */
 bool bd_beside(Backdrop *b, const GBC *g, uint32_t *out, int w, int h, int gx, int gy)
 {
     if (!b) return false;

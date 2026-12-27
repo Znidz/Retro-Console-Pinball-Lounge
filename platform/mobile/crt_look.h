@@ -26,6 +26,7 @@ typedef struct {
     float shift;                    /* added to y: with an even number of pixels a line, one of them is in its middle */
 } CrtLook;
 
+/* The numbers of a television for a size of the game's pixels: lines too thin to be seen even are left out */
 static inline CrtLook crt_look(int filter, float scale_x, float scale_y)
 {
     static const float SIG[3][4] = { { 1, 0, 0, 0.06f }, { 1.3f, 0.6f, 0.035f, 0.11f }, { 2.0f, 0.85f, 0.10f, 0.13f } };     /* SCAN, SVIDEO, RF */
@@ -124,6 +125,7 @@ static inline void crt_time(unsigned frame, float t[2])
 /* ---- the same in C (softui.h). fetch: the picture between its pixels, r g b, inside its part */
 typedef void CrtFetch(const void *of, float x, float y, float c[3]);
 
+/* A little noise, -0.5 to 0.5, the same for the same point */
 static inline float crt_grain(float x, float y)
 {
     float q[3] = { x * 0.1031f, y * 0.1031f, x * 0.1031f };
@@ -134,6 +136,7 @@ static inline float crt_grain(float x, float y)
     return g - floorf(g) - 0.5f;
 }
 
+/* One pixel of the screen: the same steps as the shader above, for the tools and the desktops */
 static inline void crt_pixel(const CrtLook *L, CrtFetch *fetch, const void *of, float u, float v, int X, const float time[2], float col[3])
 {
     static const float Y[3] = { 0.299f, 0.587f, 0.114f };

@@ -21,6 +21,7 @@ static int view_match(const GBC *g, int tx, int ty, int k)
     return all > 0 ? same * 100 / all : 0;
 }
 
+/* Where the game's window is on the table: the place, near the camera's, where the map in work RAM is what the screen shows */
 static void view_find(const GBC *g, int *tx, int *ty, int *score)
 {
     int scy = g->s.io[0x42], x = g->s.io[0x43];
@@ -36,6 +37,7 @@ static void view_find(const GBC *g, int *tx, int *ty, int *score)
     *score = best < 0 ? 0 : best;
 }
 
+/* The same, for the tools */
 void srp_viewport(const GBC *g, int *tx, int *ty)
 {
     int sc, x, y;
@@ -44,6 +46,7 @@ void srp_viewport(const GBC *g, int *tx, int *ty)
     if (ty) *ty = y;
 }
 
+/* The console's sprites, with their place on the table instead of on the screen */
 int srp_visible_sprites(const GBC *g, SrpSprite *out, int max)
 {
     int tx, ty, n = 0;
@@ -186,6 +189,7 @@ static bool hk_object(GBC *g, void *u)
     return false;
 }
 
+/* hook: an object of the table is about to write its sprites: from here on in the list they are its own */
 static bool hk_object_writes(GBC *g, void *u)
 {
     Srp *srp = (Srp *)u;
@@ -193,6 +197,7 @@ static bool hk_object_writes(GBC *g, void *u)
     return false;
 }
 
+/* Hook: it has: they are taken to our own list, longer than the console's 40, and leave the game's */
 static bool hk_object_done(GBC *g, void *u)
 {
     Srp *srp = (Srp *)u;
@@ -219,6 +224,7 @@ static void close_list(Srp *srp)
     srp->closed = true;
 }
 
+/* hook: every object has been drawn: our list is complete */
 static bool hk_list_done(GBC *g, void *u)
 {
     (void)g;
@@ -257,6 +263,7 @@ static bool hk_sprites(GBC *g, void *u)
     return true;
 }
 
+/* Super Robot Pinball: the hooks on its routines */
 void srp_init(Srp *srp, GBC *g)
 {
     memset(srp, 0, sizeof *srp);
@@ -270,6 +277,7 @@ void srp_init(Srp *srp, GBC *g)
     srp->from = -1;
 }
 
+/* The Game Boy games that need no patch of ours: Kirby and 'Gator, or the Little Mermaid */
 void srp_init_plain(Srp *srp, GBC *g)
 {
     memset(srp, 0, sizeof *srp);
@@ -285,6 +293,7 @@ void srp_init_plain(Srp *srp, GBC *g)
     }
 }
 
+/* All of it freed */
 void srp_free(Srp *srp)
 {
     if (!srp) return;
@@ -298,6 +307,7 @@ void srp_free(Srp *srp)
     srp->mer = NULL;
 }
 
+/* A frame of whichever of these games it is; then whether its screen is a table */
 void srp_run_frame(Srp *srp)
 {
     GBC *g = srp->g;
@@ -404,6 +414,7 @@ void srp_render_table(GBC *g, uint32_t *out, int stride, const SrpSprite *spr, i
     s->io[0x43] = io43;
 }
 
+/* Super Robot Pinball, by its title and by the two routines the hooks are put on */
 bool srp_rom_ok(const uint8_t *rom, size_t size)
 {
     static const uint8_t test[12] = { 0xE0, 0x96, 0xE5, 0xD5, 0x21, 0x0F, 0xC5, 0x79, 0x96, 0x5F, 0x23, 0x78 };
@@ -412,6 +423,7 @@ bool srp_rom_ok(const uint8_t *rom, size_t size)
            !memcmp(rom + 0x2332, test, sizeof test) && !memcmp(rom + 0x2226, writer, sizeof writer);
 }
 
+/* Kirby, 'Gator or the Little Mermaid, by the title in the header. 'Gator's is only PINBALL: its size counts too */
 int srp_plain_game(const uint8_t *rom, size_t size)
 {
     if (size < 0x8000 || size > 0x400000) return SRP_PLAIN_NONE;
@@ -448,6 +460,7 @@ typedef struct { int d[3]; bool bar; uint32_t gauge[32]; } SrpClock;
 
 static bool is_clock(int x, int y) { return x >= 128 && x < 160 && (y == 10 || y == 26); }
 
+/* The clock of a battle, which the game writes with sprites on the table's right side: its digits */
 static bool read_clock(const GBC *g, SrpClock *c)
 {
     const GBCPage *p = &g->s.page[0];
@@ -475,6 +488,7 @@ static bool read_clock(const GBC *g, SrpClock *c)
     return true;
 }
 
+/* The clock written again in the status bar, so that it does not hide the table */
 static void draw_clock(uint32_t *pic, int tw, int y0, const SrpClock *c)
 {
     static const uint8_t font[10][7] = {                      /* 5 x 7 */
@@ -498,6 +512,7 @@ static void draw_clock(uint32_t *pic, int tw, int y0, const SrpClock *c)
 #define SRP_TRACE(far, all, fade) ((void)0)
 #endif
 
+/* The picture: the table drawn from the game's map, its objects, then the status bar */
 void srp_compose(Srp *srp, uint32_t *dst, int stride, int *w, int *h)
 {
     GBC *g = srp->g;

@@ -20,6 +20,7 @@ static Desk D;
 static int W = 576, H = 870;
 static double now = 100.0;
 
+/* A frame, as the desktop versions make it */
 static void frame(void)
 {
     desk_frame(&D);
@@ -29,6 +30,7 @@ static void frame(void)
     desk_tick(&D, now);
 }
 
+/* The window in a file */
 static void shot(const char *name)
 {
     DeskPicture p;
@@ -43,6 +45,7 @@ static void shot(const char *name)
     printf("%s: picture %dx%d at %d,%d size %dx%d%s\n", path, p.w, p.h, p.x, p.y, p.dw, p.dh, p.smooth ? " smooth" : "");
 }
 
+/* The commands, one after the other */
 int main(int argc, char **argv)
 {
     const char *cfg = "desktest.cfg";

@@ -65,6 +65,7 @@ static double tick_s;                       /* seconds per unit of mach_absolute
 /* the clock of the display link's times */
 static double now_s(void) { return (double)mach_absolute_time() * tick_s; }
 
+/* Waits */
 static void sleep_s(double s)
 {
     if (s <= 0) return;
@@ -85,6 +86,7 @@ static bool audio_ok, audio_running;
 static SoundPacer snd;
 static Pacer pacer;
 
+/* The system asks for sound */
 static OSStatus render(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 n,
                        AudioBufferList *io)
 {
@@ -105,6 +107,7 @@ static OSStatus render(void *ref, AudioUnitRenderActionFlags *flags, const Audio
     return 0;
 }
 
+/* The sound. None: the game goes on without */
 static void audio_open(void)
 {
     AudioComponentDescription d = { kAudioUnitType_Output, kAudioUnitSubType_DefaultOutput, kAudioUnitManufacturer_Apple, 0, 0 };
@@ -125,6 +128,7 @@ static void audio_open(void)
     sound_restart(&snd, now_s());
 }
 
+/* The sound stopped for a moment, or on again */
 static void audio_hold(bool hold)
 {
     if (!audio_ok || hold == !audio_running) return;
@@ -152,6 +156,7 @@ static void audio_pump(void)
     }
 }
 
+/* The game's sound kept in step with the Mac's clock (pacing.h) */
 static int audio_pace(double t, int frames_left)
 {
     if (!audio_ok) return SOUND_KEEP;
@@ -185,6 +190,7 @@ static pthread_mutex_t vs_lock;
 static pthread_cond_t vs_cond;
 static uint64_t vs_host, vs_count, vs_seen;
 
+/* The screen begins a picture */
 static CVReturn vsync_cb(CVDisplayLinkRef l, const CVTimeStamp *now, const CVTimeStamp *out, CVOptionFlags fi,
                          CVOptionFlags *fo, void *ctx)
 {
@@ -205,6 +211,7 @@ static void link_display(void)
     if (num) CVDisplayLinkSetCurrentCGDisplay(link, MSG0(unsigned int, num, "unsignedIntValue"));
 }
 
+/* Asks to be told of each picture of the screen */
 static void link_open(void)
 {
     pthread_mutex_init(&vs_lock, NULL);
@@ -299,6 +306,7 @@ static unsigned mac_key(unsigned short kc)
     }
 }
 
+/* The window's title */
 static void set_title(void)
 {
     msg_set(win, "setTitle:", nsstr(D.pb && D.pb->rom->id == PB_ROM_GENERATIONS ? "Pinball NS - Generations" : "Pinball NS"));
@@ -306,6 +314,7 @@ static void set_title(void)
 
 static void reshape(void);
 
+/* What a key asked of the window (DESK_*) */
 static void do_action(int a)
 {
     switch (a) {
@@ -322,6 +331,7 @@ static void do_action(int a)
 
 /* ------------------------------------------------------------------ the ROM */
 
+/* A ROM opened; `report`: said if it cannot be */
 static bool try_rom(const char *path, bool report)
 {
     char err[1024];
@@ -334,6 +344,7 @@ static bool try_rom(const char *path, bool report)
     return true;
 }
 
+/* The system's own window to choose the ROM. false: none was chosen */
 static bool ask_rom(void)
 {
     id panel = msg(CLASS("NSOpenPanel"), "openPanel");
@@ -420,6 +431,7 @@ static NSUInteger d_should_terminate(id self, SEL s, id sender) { (void)self; (v
 static BOOL d_open_file(id self, SEL s, id sender, id file) { (void)self; (void)s; (void)sender; return try_rom(cstr(file), true) ? YES : NO; }
 static void d_did_launch(id self, SEL s, id note) { (void)self; (void)s; (void)note; launched = true; }
 static void d_will_close(id self, SEL s, id note) { (void)self; (void)s; (void)note; running = false; }
+/* The window is no longer in front: no key is held */
 static void d_resign_key(id self, SEL s, id note)
 {
     (void)self; (void)s; (void)note;
@@ -429,6 +441,7 @@ static void d_resign_key(id self, SEL s, id note)
 static void d_screen(id self, SEL s, id note) { (void)self; (void)s; (void)note; link_display(); redraw = true; }
 /* the menu's items as their keys (a page shown first closed by Esc) */
 static void press(unsigned vk) { do_action(desk_key(&D, vk, true, false)); desk_key(&D, vk, false, false); }
+/* One of the program's pages opened from the menu bar */
 static void page(int want)
 {
     for (int i = 0; i < 3 && D.page && D.page != want; i++) press(DK_ESCAPE);
@@ -449,6 +462,7 @@ static id menu_item(const char *title, const char *action, const char *key, NSUI
     return it;
 }
 
+/* The menu bar */
 static void make_menu(void)
 {
     id bar = new_of("NSMenu"), app_item = new_of("NSMenuItem"), m = new_of("NSMenu");
@@ -469,6 +483,7 @@ static void make_menu(void)
     msg_set(app, "setMainMenu:", bar);
 }
 
+/* Our Objective-C classes, made from C */
 static void make_classes(void)
 {
     Class v = make_class("PNSView", "NSView");
@@ -499,6 +514,7 @@ static void make_classes(void)
 
 /* ------------------------------------------------------------------ the window and its picture */
 
+/* The window */
 static void make_window(void)
 {
     id screen = msg(CLASS("NSScreen"), "mainScreen");
@@ -585,6 +601,7 @@ static void present(bool force)
 
 /* ------------------------------------------------------------------ gamepads (GameController) */
 
+/* A button of a gamepad is held */
 static bool pressed(id gp, const char *name)
 {
     if (!responds(gp, name)) return false;
@@ -658,6 +675,7 @@ static void finish(void)
     desk_free(&D);
 }
 
+/* The application, its window, then a frame at a time */
 int main(int argc, char **argv)
 {
     mach_timebase_info_data_t tb;

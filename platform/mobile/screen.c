@@ -6,6 +6,7 @@
 #include <string.h>
 #include <math.h>
 
+/* The pictures of the whole screen */
 bool screen_init(NdScreen *s)
 {
     memset(s, 0, sizeof *s);
@@ -14,6 +15,7 @@ bool screen_init(NdScreen *s)
     return s->canvas && s->bg;
 }
 
+/* They are freed */
 void screen_free(NdScreen *s)
 {
     free(s->canvas);
@@ -25,6 +27,7 @@ void screen_free(NdScreen *s)
     s->shown = NULL;
 }
 
+/* Another game: nothing of the last one is shown */
 void screen_reset(NdScreen *s, int table)
 {
     s->pic_seq = 0;
@@ -144,6 +147,7 @@ static const uint32_t *game_picture(NdScreen *s, Pinball *pb, int *w, int *h, in
     return px;
 }
 
+/* Nothing has moved: the surround drawn before still holds */
 static bool same_layout(const NdLayout *x, const NdLayout *y)
 {
     return x->sw == y->sw && x->sh == y->sh && x->cw == y->cw && x->ch == y->ch && x->gx == y->gx && x->gy == y->gy &&
@@ -179,12 +183,14 @@ static void compose_game(NdScreen *s, Pinball *pb, Ui *ui)
 
 /* 4.3: the flicker filter of a tall table, on a handheld: its rows shared by three threads (each has its own) */
 typedef struct { Deflicker *d; const uint32_t *px; int stride, y0, y1, top, end, a, b; } FilterPart;
+/* A part of the picture's rows, on one of the threads */
 static void filter_part(void *job)
 {
     const FilterPart *p = (const FilterPart *)job;
     deflicker_part(p->d, p->px, p->stride, p->y0, p->y1, p->top, p->end, p->a, p->b);
 }
 
+/* The picture without its flicker: what a game shows in every second frame is half there in all of them (deflicker.h) */
 static const uint32_t *filtered(NdScreen *s, const uint32_t *px, int w, int h, int stride, int y0, int y1, int top, int end)
 {
     if (s->canvas || h < 300) return deflicker_rows(&s->defl, px, w, h, stride, y0, y1, top, end);
@@ -255,6 +261,7 @@ static void lay_out(NdScreen *s, Pinball *pb, Ui *ui, int *w, int *h)
     }
 }
 
+/* What is on the screen, as a list of shapes, texts and pieces of picture for the device to draw */
 void screen_build(NdScreen *s, Pinball *pb, Ui *ui, UiList *l)
 {
     int w = 0, h = 0, stride;
@@ -272,6 +279,7 @@ void screen_build(NdScreen *s, Pinball *pb, Ui *ui, UiList *l)
     ui_build(ui, l, w, h);
 }
 
+/* The picture those pieces are taken from: the game, what surrounds it, the controls */
 const uint32_t *screen_frame(NdScreen *s, Pinball *pb, Ui *ui, int *w, int *h, int *stride)
 {
     if (!pb) { *w = *h = 0; *stride = 0; return NULL; }

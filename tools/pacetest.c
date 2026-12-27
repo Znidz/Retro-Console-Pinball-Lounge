@@ -118,6 +118,7 @@ typedef struct {
     long expect_n;
 } Stats;
 
+/* Something that would be heard, unless it is excused here */
 static void event(Stats *st, const Case *c, double t, long *count)
 {
     if (t < 1.0) return;                    /* the start: the stream fills */
@@ -129,6 +130,7 @@ static void event(Stats *st, const Case *c, double t, long *count)
     else st->ev_steady++;
 }
 
+/* Some minutes of a screen and a sound card with clocks of their own */
 static int run(const Case *c)
 {
     Pacer p;
@@ -342,6 +344,7 @@ static int run(const Case *c)
     return good;
 }
 
+/* All the cases, or one of them step by step */
 int main(int argc, char **argv)
 {
     int first = 0;

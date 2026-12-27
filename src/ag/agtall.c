@@ -38,6 +38,7 @@
 static uint16_t g16(const uint8_t *m, uint32_t a) { uint16_t v; memcpy(&v, m + a, 2); return v; }
 static void p16(uint8_t *m, uint32_t a, int v) { uint16_t w = (uint16_t)v; memcpy(m + a, &w, 2); }
 
+/* The one game known so far, by its size and its code. A game in another language has other addresses: not taken */
 int agt_id(const uint8_t *rom, size_t size)
 {
     char code[5];
@@ -53,6 +54,7 @@ static bool on_table(const Ag *a)
 
 /* ---- the twins ---------------------------------------------------------------------------------------- */
 
+/* Where the game's camera is now, and where it was a frame before (the picture shows that one) */
 static void camera(AgtView *v)
 {
     const uint8_t *g = ag_wram(v->ag) + A_GAME;
@@ -71,6 +73,7 @@ static void hold(AgtView *v)
     p16(g, G_BASEY, v->want - (int16_t)g16(g, G_SCROLL) - (int16_t)g16(g, G_ADJUST));
 }
 
+/* A frame of a twin, on one of the crew's threads: its camera held at its place, the game's rules left alone */
 static void twin_run(void *job)
 {
     AgtView *v = (AgtView *)job;
@@ -133,6 +136,7 @@ static void places(AgTall *t)
     else t->twins = t->view[3].on ? 3 : 2;                  /* (a frame that is not shown: as in the one before) */
 }
 
+/* A twin becomes the game as it is now, looking elsewhere */
 static void copy_game(AgTall *t, AgtView *v)
 {
     bool again = v->on;
@@ -285,6 +289,7 @@ typedef struct {
 } Line;
 typedef struct { uint8_t c[AGT_W], pri[AGT_W], semi[AGT_W]; } ObjLine;      /* c: 0 none (its colour 0 of a palette is clear) */
 
+/* A pixel on top of a line. The one under it is kept, for the colours that let it through */
 static inline void put(Line *o, int x, int c, int l, int semi)
 {
     o->c[1][x] = o->c[0][x];
@@ -412,6 +417,7 @@ static void colours(const uint16_t *fx3, const uint16_t *pal, const uint16_t *ob
 /* layer 0's cells with a place of their own under the table, which are not drawn over it: the score's (rows 62, 63), the timer's (11, 12) */
 #define TIMER_ROW 11
 #define TIMER_COL 25
+/* The game shows its timer: four cells of layer 0 */
 static bool timer_on(const Ag *a)
 {
     const uint8_t *map = ag_vram(a) + (ag_reg(a, 0x08) >> 8 & 31) * 0x800;
@@ -485,6 +491,7 @@ typedef struct {
     unsigned behind;                                        /* the layers a sprite can be seen through on, a bit each */
 } Look;
 
+/* A colour on its way to white (2) or to black (3), as the console's fade effect makes it */
 static uint32_t faded(unsigned c, int fade, int ey)
 {
     unsigned r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
@@ -493,6 +500,7 @@ static uint32_t faded(unsigned c, int fade, int ey)
     return rgb(r, g, b);
 }
 
+/* How the console mixes its layers at this frame: their order, the fade, the colours that let others through */
 static void look_of(const AgTall *t, Look *k)
 {
     const Ag *a = t->view[0].ag;
@@ -674,6 +682,7 @@ static void table_row(const AgTall *t, const Look *k, int y)
     }
 }
 
+/* Rows of the table, by the quick way wherever the console does nothing special with their colours */
 static void table_rows(const AgTall *t, const Look *k, int y0, int y1)
 {
     for (int y = y0; y < y1; y++) if (k->slow || own_effects(t, y)) table_row_slow(t, k, y); else table_row(t, k, y);
@@ -722,6 +731,7 @@ static void screen_rows(const AgTall *t)
 /* the rows shared by three threads: each has its own, and only reads the rest */
 typedef struct { const AgTall *t; const Look *k; int y0, y1; } Rows;
 static void rows_job(void *job) { const Rows *r = (const Rows *)job; table_rows(r->t, r->k, r->y0, r->y1); }
+/* Rows of the picture, shared by three threads */
 static void draw(AgTall *t, int y0, int y1)
 {
     Rows k[3];
@@ -735,6 +745,7 @@ static void draw(AgTall *t, int y0, int y1)
     crew_finish(&t->hands);
 }
 
+/* 4.1: more rows of this frame's picture, when the view shown moves past those drawn */
 void agt_rows(AgTall *t, int y0, int y1)
 {
     if (!t->table) return;
@@ -748,6 +759,7 @@ void agt_rows(AgTall *t, int y0, int y1)
 
 /* ---- */
 
+/* The game's machine and its twins, each on the same ROM. -1: not enough memory */
 int agt_init(AgTall *t, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     memset(t, 0, sizeof *t);
@@ -768,6 +780,7 @@ int agt_init(AgTall *t, const uint8_t *rom, size_t size, uint32_t sample_rate)
     return 0;
 }
 
+/* Everything freed; the structure can be used again */
 void agt_free(AgTall *t)
 {
     crew_close(&t->crew);
@@ -779,12 +792,14 @@ void agt_free(AgTall *t)
     memset(t, 0, sizeof *t);
 }
 
+/* After a saved game is loaded: the table is recognised again, the twins copied again */
 void agt_reset(AgTall *t)
 {
     t->table = t->stage = false;
     for (int i = 1; i <= AGT_TWINS; i++) t->view[i].on = false;
 }
 
+/* A frame of the game and of its twins at the same time, then the checks that keep them the same game, then the picture */
 void agt_run_frame(AgTall *t, uint16_t pad)
 {
     AgtView *me = &t->view[0];
@@ -859,6 +874,7 @@ void agt_run_frame(AgTall *t, uint16_t pad)
 
 void agt_layout_size(const AgTall *t, int *w, int *h) { *w = t->id ? AGT_W : AG_W; *h = t->id ? AGT_H : AG_H; }
 
+/* The rows of the picture that scroll with the ball: the bar with the score, under them, stays */
 bool agt_edges(const AgTall *t, int *y0, int *y1, bool *left, bool *right)
 {
     if (!t->table) return false;
@@ -879,6 +895,7 @@ int agt_rumble(AgTall *t)
     return p > 0 && p < 15 ? p : 0;
 }
 
+/* The ball's place and speed in pixels, read from the game's memory (for the vibration). false: no ball in play */
 bool agt_ball(const AgTall *t, float *x, float *y, float *vx, float *vy)
 {
     const uint8_t *m = ag_wram(t->view[0].ag);

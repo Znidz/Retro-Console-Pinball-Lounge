@@ -14,6 +14,7 @@
 #include "png_write.h"
 #include <stdio.h>
 
+/* The whole table of Super Robot Pinball at the frames asked for */
 int main(int argc, char **argv)
 {
     engine_from_env();

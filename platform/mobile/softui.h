@@ -11,6 +11,7 @@
 #include "../../src/front/font5x7.h"
 #include <math.h>
 
+/* A colour over another, `a` of it */
 static void su_blend(uint32_t *d, uint32_t c, float a)
 {
     if (a <= 0) return;
@@ -21,6 +22,7 @@ static void su_blend(uint32_t *d, uint32_t c, float a)
     *d = (R << 16) | (G << 8) | B;
 }
 
+/* A box with round corners, or a disc, its edge smooth */
 static void su_shape(uint32_t *fb, int W, int H, const UiItem *it)
 {
     float cx = it->x + it->w / 2, cy = it->y + it->h / 2, hw = it->w / 2, hh = it->h / 2;
@@ -51,6 +53,7 @@ static void su_shape(uint32_t *fb, int W, int H, const UiItem *it)
         }
 }
 
+/* A text */
 static void su_text(uint32_t *fb, int W, int H, const UiList *l, const UiItem *it)
 {
     const char *s = l->text + it->text;
@@ -85,6 +88,7 @@ static void su_tone(int colors, float c[3])
     for (int k = 0; k < 3; k++) c[k] = g[i][k] + (g[i + 1][k] - g[i][k]) * f;
 }
 
+/* A pixel of the picture, never outside its piece */
 static void su_texel(const UiItem *it, const uint32_t *px, int stride, float x, float y, float c[3])
 {
     if (x < it->fx0) x = it->fx0;
@@ -100,12 +104,14 @@ static void su_texel(const UiItem *it, const uint32_t *px, int stride, float x, 
 
 typedef struct { const UiItem *it; const uint32_t *px; int stride; } SuPic;
 
+/* The same, for the Game Boys' looks */
 static void su_cell(const void *of, float x, float y, float c[3])
 {
     const SuPic *p = (const SuPic *)of;
     su_texel(p->it, p->px, p->stride, x, y, c);
 }
 
+/* A point between four pixels, for the television's looks */
 static void su_fetch(const void *of, float x, float y, float c[3])
 {
     const SuPic *p = (const SuPic *)of;
@@ -114,6 +120,7 @@ static void su_fetch(const void *of, float x, float y, float c[3])
     for (int k = 0; k < 3; k++) c[k] = (q[0][k] * (1 - fx) + q[1][k] * fx) * (1 - fy) + (q[2][k] * (1 - fx) + q[3][k] * fx) * fy;
 }
 
+/* A pixel of the game through the screen filter chosen */
 static uint32_t su_filtered(const UiItem *it, const uint32_t *px, int stride, float u, float v, float scale)
 {
     float pxx = floorf(u), pyy = floorf(v), col[3];
@@ -195,6 +202,7 @@ static void su_game(uint32_t *fb, int W, int H, const UiItem *it, const uint32_t
     }
 }
 
+/* The whole list drawn, as the phone's graphics chip would: what the tools take pictures of */
 static void softui_render(uint32_t *fb, int W, int H, const UiList *l, const uint32_t *px, int fw, int fh, int stride)
 {
     for (int i = 0; i < l->n; i++) {

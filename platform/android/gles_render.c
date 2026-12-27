@@ -135,6 +135,7 @@ static const char *FS_GAME =
 #define GAME_TEX_W 1024           /* the game image (256 x 290 at most) or the New Mode canvas */
 #define GAME_TEX_H 1024
 
+/* A shader; `ok` becomes false if the phone refuses it */
 static GLuint compile(GLenum type, const char *src, bool *ok)
 {
     GLuint s = glCreateShader(type);
@@ -151,6 +152,7 @@ static GLuint compile(GLenum type, const char *src, bool *ok)
     return s;
 }
 
+/* Two shaders as a program */
 static GLuint program(const char *vs, const char *fs, bool *ok)
 {
     GLuint p = glCreateProgram();
@@ -173,6 +175,7 @@ static GLuint program(const char *vs, const char *fs, bool *ok)
     return p;
 }
 
+/* The programs and the pictures. false: this phone cannot */
 bool gr_init(GlRenderer *r)
 {
     memset(r, 0, sizeof *r);
@@ -238,6 +241,7 @@ bool gr_init(GlRenderer *r)
     return ok;
 }
 
+/* The picture of this frame, to the graphics chip */
 void gr_upload(GlRenderer *r, const uint32_t *px, int stride, int h)
 {
     if (!px || stride <= 0 || stride > GAME_TEX_W || h <= 0) return;
@@ -247,11 +251,13 @@ void gr_upload(GlRenderer *r, const uint32_t *px, int stride, int h)
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, stride, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
 }
 
+/* A colour, for a shader */
 static void set_rgba(GLint loc, uint32_t c)
 {
     glUniform4f(loc, ((c >> 16) & 255) / 255.f, ((c >> 8) & 255) / 255.f, (c & 255) / 255.f, (c >> 24) / 255.f);
 }
 
+/* The list drawn, from the back to the front (softui.h does the same without a graphics chip) */
 void gr_draw(GlRenderer *r, const UiList *l, int w, int h, int fw, int fh)
 {
     r->frame++;

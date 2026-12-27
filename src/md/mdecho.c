@@ -58,6 +58,7 @@ static struct {
     int64_t from;
 } E;
 
+/* A clock, to see whether the echoes make the phone late */
 static int64_t now_us(void)
 {
     struct timespec s;
@@ -137,6 +138,7 @@ static void echo_run(void *job)
     else if (e->age > 400) e->state = E_OFF;
 }
 
+/* The copies of the machine for this game, if it is one whose ball and camera are known (DEFS) */
 void mde_open(const uint8_t *rom, size_t size, MdTall *t)
 {
     const MdtProfile *p = t->p;
@@ -167,6 +169,7 @@ void mde_open(const uint8_t *rom, size_t size, MdTall *t)
     crew_finish(&E.crew);
 }
 
+/* The copies stopped and freed */
 void mde_close(void)
 {
     crew_close(&E.crew);
@@ -179,6 +182,7 @@ void mde_close(void)
     memset(&E, 0, sizeof E);
 }
 
+/* Another table, or a saved game loaded: the echoes start again in a moment */
 void mde_reset(void)
 {
     for (int i = 0; i < MDE_COPIES; i++) E.e[i].state = E_OFF;
@@ -205,6 +209,8 @@ static void in_view(const MdTall *t)
     }
 }
 
+/* The echoes' frame, on other threads, while the game runs its own. The one on its way takes the place of an old one when it
+ * has arrived */
 void mde_start(MdTall *t, uint16_t pad)
 {
     if (!E.d) return;
@@ -256,6 +262,7 @@ void mde_start(MdTall *t, uint16_t pad)
     crew_start(&E.crew);
 }
 
+/* The echoes' frame is over: their lines go to the table. Too slow on average: they stop, the game's speed first */
 void mde_end(MdTall *t)
 {
     t->nechoes = 0;
@@ -267,6 +274,7 @@ void mde_end(MdTall *t)
     if (E.took > SLOW && !E.tired) { E.tired = true; E.tires++; }      /* the game's speed first */
 }
 
+/* The state of the echoes in words, for the tools. Returns how many are alive */
 int mde_info(char *out, size_t n)
 {
     int alive = 0;

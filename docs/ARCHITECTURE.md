@@ -17,7 +17,10 @@ platform (Android...)                          60 times a second
   └ app_run_frame            platform/mobile/app.c
       └ pb_run_frame(buttons)        src/game/pinball.c
           ├ Game Boy: gbc_run_frame, then srp / kirby / mermaid draws the table
-          └ Mega Drive: md_run_frame, then mdt_frame draws the table
+          ├ Mega Drive: md_run_frame, then mdt_frame draws the table
+          ├ Super Nintendo: snt_run_frame (battle.c: bat_run_frame)
+          ├ Game Boy Advance: agt_run_frame
+          └ feel_run: what the ball has hit (feel.h)
       └ screen_new_picture           platform/mobile/screen.c
           (30 Hz flicker mixed; FULL WIDTH: the part shown; what surrounds the game)
   └ app_build    -> display list (UiList)       ui.c
@@ -39,8 +42,10 @@ Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEF
 | `pb_focus_y` | the row to follow: the ball, or the middle of the game's own view |
 | `pb_set_full_width` | the table alone, without a panel beside it |
 | `pb_snapshot_*`, `pb_sram`, `pb_table_memo` | saves; the recorded parts of a streamed table |
+| `pb_feel` | the hit of the frame just run: its kind and strength, for the vibration |
+| `pb_theme`, `pb_console_size` | the kind and colours of the buttons on the screen; the size of the console's own picture |
 
-`Pinball` holds one of four engines: `pb->md` (Mega Drive), `pb->sn` (Super Nintendo), `pb->srp` (Game Boy games but Pokémon's), or neither (Pokémon Pinball, the original of the project).
+`Pinball` holds one of five engines: `pb->md` (Mega Drive), `pb->sn` (Super Nintendo), `pb->ag` (Game Boy Advance), `pb->srp` (Game Boy games but Pokémon's), or none of these (Pokémon Pinball, the original of the project).
 
 ## How each kind of table is drawn
 

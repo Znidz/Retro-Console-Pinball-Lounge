@@ -103,6 +103,7 @@ static bool bricks(MdWall *w)
     return other > 1000;
 }
 
+/* Which of Psycho Pinball's screens is shown, by the way its chip is set and by what is where in its planes */
 static int which(MdWall *w)
 {
     int size = md_vdp_reg(16), scroll = md_vdp_reg(11) & 7;
@@ -214,6 +215,7 @@ static void fill_holes(MdWall *w)
 /* 3.16: Devil Crash's points after a bonus stage: a hall of six pillars, cut by the console's edge: they go on down. All of it
  * is in the window; known by the six being nearly the same there */
 static const int16_t PILLAR[6] = { 0, 48, 112, 192, 256, 304 };
+/* Devil Crash's title: the same pillar six times across the screen */
 static bool pillars(MdWall *w)
 {
     if (md_vdp_reg(16) != 0x30 || md_vdp_reg(17) != 0x80 || md_vdp_reg(18) != 0x80) return false;
@@ -251,6 +253,7 @@ static void stage_floor(MdWall *w, const uint32_t *col)
     memset(w->pic, 0, sizeof w->pic[0] * H);                    /* (the stage is there) */
 }
 
+/* Makes the background again if this is a screen that has one. false: none, the usual surround is drawn */
 bool mdw_frame(MdWall **pw, const MdTall *t)
 {
     if (!t || t->table || (mdt_id(t->p) != MDT_PSYCHO && mdt_id(t->p) != MDT_DEVIL)) { if (*pw) (*pw)->on = false; return false; }
@@ -294,6 +297,7 @@ bool mdw_frame(MdWall **pw, const MdTall *t)
     return true;
 }
 
+/* The background made, and its size */
 const uint32_t *mdw_picture(const MdWall *w, int *pw, int *ph)
 {
     if (!w || !w->on) return NULL;

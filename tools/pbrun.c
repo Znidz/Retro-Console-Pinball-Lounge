@@ -48,6 +48,7 @@ static uint64_t run_hash = 1469598103934665603ull;
 static FILE *hashlog, *audiodump;
 static bool ratewobble;                   /* -ratewobble: the sound's rate changed at every frame, as the front-ends do */
 
+/* A sum, to compare pictures and sound between two versions */
 static uint64_t fnv(uint64_t h, const void *d, size_t n)
 {
     const uint8_t *p = (const uint8_t *)d;
@@ -59,6 +60,7 @@ static uint8_t held;
 static long frames;
 static const char *prefix = "pb";
 
+/* A button by its name */
 static int btn(const char *n)
 {
     if (!strcmp(n, "a")) return GBC_A;
@@ -76,6 +78,7 @@ static uint8_t rd(uint16_t a) { return gbc_read(&pb.g, a); }
 
 /* -check: report wild jumps and resets, count time per stage */
 static long wild, resets, stage_frames[32], screen_frames[16];
+/* The program is still where a program can be */
 static void check_trace(GBC *g, void *u)
 {
     (void)u;
@@ -94,6 +97,7 @@ typedef struct { uint16_t pc; uint8_t bank; long n; } LagPc;
 static LagPc lag_pc[512];
 static int lag_npc;
 static long lag_vblanks, lag_field, lag_field_late, lag_late_run, lag_late_max, lag_late_runs[8];
+/* A frame of the console begins: was the game ready for it? */
 static bool hk_vblank(GBC *g, void *u)
 {
     (void)u;
@@ -127,6 +131,7 @@ static long wait_sp_n[0x100];          /* stack pointer at the entry of the wait
 static uint16_t wait_sps[16];
 static long wait_spc[16];
 static int wait_nsp;
+/* The game has done its frame */
 static bool hk_wait_entry(GBC *g, void *u)
 {
     (void)u;
@@ -137,11 +142,13 @@ static bool hk_wait_entry(GBC *g, void *u)
     if (i < 16) wait_spc[i]++;
     return false;
 }
+/* The most frequent first */
 static int lag_cmp(const void *a, const void *b)
 {
     long x = ((const LagPc *)a)->n, y = ((const LagPc *)b)->n;
     return x < y ? 1 : x > y ? -1 : 0;
 }
+/* How often it was late, and where it was then */
 static void lag_report(void)
 {
     qsort(lag_pc, (size_t)lag_npc, sizeof lag_pc[0], lag_cmp);
@@ -163,6 +170,7 @@ static void lag_report(void)
 /* -pcm: Pikachu's voice (the sample player of bank $14): the state of the wave channel when it
  * starts, and how long it took */
 static uint64_t pcm_t0;
+/* When a recorded voice is played */
 static bool hk_pcm_log(GBC *g, void *u)
 {
     const GBCApu *a = &g->s.apu;
@@ -198,6 +206,7 @@ static void sfx_end_frame(void)          /* 2 frames later: was it asked by the 
             sfx_frame[i][1] = 0;
         }
 }
+/* The sounds each half of the table asked for */
 static void sfx_report(void)
 {
     fprintf(stderr, "sound effects of the other half played at the end of the frame: %ld\n", pb.stats_sfx_replayed);
@@ -225,6 +234,7 @@ static int fl_ww, fl_wh;
 static bool use_deflicker;                  /* -deflicker: measured on what the front-ends show */
 static Deflicker defl;
 
+/* What flickers from a frame to the next */
 static void flicker_frame(void)
 {
     int w, h, stride;
@@ -278,11 +288,13 @@ static void save_png_rows(const char *name, const uint32_t *p, int w, int h) { p
 static uint32_t *lc_pic[2];
 static long lc_found, lc_frames, lc_saved, lc_row_hist[GBC_FB_H];
 
+/* A row that has not changed */
 static bool row_same(const uint32_t *a, const uint32_t *b, int w, int y)
 {
     return !memcmp(a + (size_t)y * w, b + (size_t)y * w, (size_t)w * 4);
 }
 
+/* Rows wrong for one frame only */
 static void linecheck_frame(void)
 {
     int w, h, stride;
@@ -326,6 +338,7 @@ static void linecheck_frame(void)
     memcpy(lc_pic[0], cur, (size_t)w * h * 4);
 }
 
+/* How many there were, and which */
 static void linecheck_report(void)
 {
     fprintf(stderr, "linecheck: %ld bands of 1-2 rows shown for one frame only, in %ld frames compared\n", lc_found, lc_frames);
@@ -341,6 +354,7 @@ static bool sramwatch;
 static uint8_t sram_last[0x8000];
 static long sram_changes;
 
+/* A clock in ms */
 static double now_ms(void)
 {
 #ifdef _WIN32
@@ -361,6 +375,7 @@ static double now_ms(void)
 static double ft_kind_sum[5], ft_kind_max[5];
 static long ft_kind_n[5];
 
+/* A frame, with the measures asked for */
 static void frame(void)
 {
     double t0 = frametime ? now_ms() : 0;
@@ -448,6 +463,7 @@ static DWORD WINAPI prof_thread(LPVOID u)
     return 0;
 }
 
+/* Windows: another thread looks where the program is, many times a second */
 static void prof_start(void)
 {
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &prof_main, 0, FALSE, DUPLICATE_SAME_ACCESS);
@@ -457,6 +473,7 @@ static void prof_start(void)
 typedef struct { char name[160]; long n; } ProfRow;
 static int prof_cmp(const void *a, const void *b) { return (int)(((const ProfRow *)b)->n - ((const ProfRow *)a)->n); }
 
+/* And says where it was the most */
 static void prof_report(void)
 {
     prof_stop = 1;
@@ -524,6 +541,7 @@ static void prof_start(void) {}
 static void prof_report(void) {}
 #endif
 
+/* The picture in a file */
 static void shot(const char *name)
 {
     char path[512];
@@ -587,6 +605,7 @@ static void print_stats(void)
 }
 #endif
 
+/* The options, then the buttons of the script */
 int main(int argc, char **argv)
 {
     engine_from_env();

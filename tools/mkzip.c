@@ -30,6 +30,7 @@ static char **execs;
 static int nexecs;
 static uint32_t crc_table[256];
 
+/* A zip's checksum */
 static uint32_t crc32(uint32_t c, const uint8_t *p, size_t n)
 {
     c = ~c;
@@ -40,6 +41,7 @@ static uint32_t crc32(uint32_t c, const uint8_t *p, size_t n)
 static void put16(FILE *f, unsigned v) { fputc(v & 255, f); fputc((v >> 8) & 255, f); }
 static void put32(FILE *f, uint32_t v) { put16(f, v & 0xFFFF); put16(f, v >> 16); }
 
+/* A file that must be a program once unzipped */
 static bool is_exec(const char *name)
 {
     const char *b = strrchr(name, '/');
@@ -48,6 +50,7 @@ static bool is_exec(const char *name)
     return false;
 }
 
+/* A file or a folder for the zip */
 static void add(const char *rel, bool dir)
 {
     if (nents >= MAXE) { fprintf(stderr, "mkzip: too many files\n"); exit(1); }
@@ -62,6 +65,7 @@ static void add(const char *rel, bool dir)
 /* the tree, folders before their contents, names sorted */
 static int cmp(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
 
+/* All that is in a folder */
 static void walk(const char *root, const char *rel)
 {
     char *names[MAXE];
@@ -113,6 +117,7 @@ static void walk(const char *root, const char *rel)
     }
 }
 
+/* The zip written, without compression */
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: mkzip out.zip DIR [EXEC_NAME...]\n"); return 2; }

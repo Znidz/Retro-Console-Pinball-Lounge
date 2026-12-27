@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* A long random game: does the table drawn agree with the console's screen? */
 int main(int argc, char **argv)
 {
     FILE *f = fopen(argv[1], "rb");

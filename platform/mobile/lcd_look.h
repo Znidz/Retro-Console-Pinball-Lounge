@@ -20,6 +20,7 @@ typedef struct {
     float shift[2];                 /* added to the place: one pixel of the screen in each gap, not two halves */
 } LcdLook;
 
+/* The numbers of a Game Boy's screen for a size of the game's pixels */
 static inline LcdLook lcd_look(int filter, float sx, float sy)
 {
     LcdLook l;
@@ -66,12 +67,14 @@ static inline LcdLook lcd_look(int filter, float sx, float sy)
 /* the same in C. cell: the game's pixel at x, y, r g b, inside its part */
 typedef void LcdCell(const void *of, float x, float y, float c[3]);
 
+/* How much of the light is left near the edge of a cell */
 static inline float lcd_gap(float half, float f)
 {
     float e = (f < 1 - f ? f : 1 - f) / half;
     return e >= 1 ? 1 : e * e * (3 - 2 * e);
 }
 
+/* One pixel of the screen: the same steps as the shader above, for the tools and the desktops */
 static inline void lcd_pixel(const LcdLook *L, LcdCell *cell, const void *of, float u, float v, float col[3])
 {
     static const float Y[3] = { 0.299f, 0.587f, 0.114f }, M[3][3] = { { 0.86f, 0.20f, -0.06f }, { 0.085f, 0.725f, 0.19f }, { 0.055f, 0.105f, 0.84f } };

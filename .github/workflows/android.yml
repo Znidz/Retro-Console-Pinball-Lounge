@@ -94,6 +94,6 @@ jobs:
 
           **PortMaster handhelds** (R36S and others, 64-bit ARM), a test version, not in PortMaster's catalogue: unzip pinball-lounge.zip into roms/ports and copy your ROMs into roms/ports/pinball-lounge/roms.
 
-          The list of games and the controls are in the [README](https://github.com/${GITHUB_REPOSITORY}#readme).
+          The list of games, the controls and what is new are in the [README](https://github.com/${GITHUB_REPOSITORY}#readme); the exact versions of the ROMs in [docs/ROMS.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/docs/ROMS.md).
 
           Built from commit ${GITHUB_SHA::7}. Each new build replaces this one."

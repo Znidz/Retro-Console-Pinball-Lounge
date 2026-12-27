@@ -19,6 +19,7 @@
 #include "../src/front/pacing.h"
 #include "../platform/windows/refresh_win.h"
 
+/* How even the pictures of this screen are, in one way of waiting for them */
 static void measure(const char *name, double seconds)
 {
     HWND desk = GetDesktopWindow();
@@ -61,6 +62,7 @@ static void measure(const char *name, double seconds)
            hist[0], hist[1], hist[2], hist[3] + hist[4], odd);
 }
 
+/* Every way Windows has, or the one named */
 int main(int argc, char **argv)
 {
     timeBeginPeriod(1);

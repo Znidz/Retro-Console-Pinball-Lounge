@@ -8,6 +8,7 @@ Read this page first, then the one you need:
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How a frame goes from the ROM to the screen, the modules, the coordinate systems |
 | [docs/GAMES.md](docs/GAMES.md) | What was found out about each game: memory addresses, table sizes, flippers |
+| [docs/ROMS.md](docs/ROMS.md) | The exact version of each ROM, how strict the app is about it |
 | [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md) | Adding a table, step by step, and how to find what it needs |
 | [docs/TESTING.md](docs/TESTING.md) | The simulator, its commands, what to check before a commit |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | What the app must feel like, and what was tried and dropped |
@@ -68,6 +69,7 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 ## Habits of the code
 
 - C11, 4 spaces, lines up to about 130 columns, `static` helpers above their use, no dependencies beyond the C library.
+- Each function has a line above it that says what it is for; calls whose name says it all may go without.
 - Comments say **why**, and what was found out about the game (addresses in hexadecimal with `$`). "(3.0)", "(3.2)" in a comment is the version of the app the change came with.
 - Pictures are `uint32_t` `0x00RRGGBB`, with a stride in pixels.
 - Nothing slow on the game's thread: files are written by a writer thread, and a frame must stay well under 16 ms on a phone.

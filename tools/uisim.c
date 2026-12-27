@@ -49,6 +49,7 @@
 extern double app_prof[3];
 #endif
 
+/* A clock in ms */
 static double now_ms(void)
 {
 #ifdef _WIN32
@@ -83,6 +84,7 @@ static char dir[512] = "uisim_data";
 
 static UiList list;
 
+/* The phone's screen as it is now, in memory */
 static void render(void)
 {
     app_build(&app, &list);
@@ -98,6 +100,7 @@ static void render(void)
 #include <EGL/eglext.h>
 static GlRenderer gr;
 static bool gl_ready;
+/* A graphics chip without a window (uisim_gl) */
 static void gl_init(void)
 {
     EGLDisplay dpy = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
@@ -117,6 +120,7 @@ static void gl_init(void)
     gl_ready = true;
 }
 
+/* s:NAME: the screen in a file, drawn by Android's own renderer */
 static void shot(const char *name)
 {
     if (!gl_ready) gl_init();
@@ -139,6 +143,7 @@ static void shot(const char *name)
     png_write_rgb(p, fb, W, H, W, 1);
 }
 #else
+/* s:NAME: the screen in a file */
 static void shot(const char *name)
 {
     render();
@@ -179,6 +184,7 @@ static bool hk_cry_log(GBC *g, void *u)       /* cries: the game plays them with
 static bool vlog_on;
 static long vlog_frame = -1;
 static int vlog_lo[2][2], vlog_hi[2][2], vlog_n[2][2], vlog_q[2][2];
+/* What was written in the video memory in a frame, on one line */
 static void vlog_flush(void)
 {
     for (int p = 0; p < 2; p++)
@@ -190,6 +196,7 @@ static void vlog_flush(void)
     memset(vlog_n, 0, sizeof vlog_n);
     memset(vlog_q, 0, sizeof vlog_q);
 }
+/* A byte written there */
 static void vlog_fn(GBC *g, int page, int bank, uint16_t off, uint8_t v, void *u)
 {
     (void)v; (void)u;
@@ -203,6 +210,7 @@ static void vlog_fn(GBC *g, int page, int bank, uint16_t off, uint8_t v, void *u
 /* vtrace:T0:T1:F0:F1: every write to the tiles T0..T1 (bank 0) of the top page between frames
  * F0 and F1, out of time included, with the writer and its stack */
 static int vt_t0 = -1, vt_t1, vt_f0, vt_f1;
+/* Which of the game's routines writes a tile */
 static void vtrace_fn(GBC *g, int page, int bank, uint16_t off, uint8_t v, void *u)
 {
     (void)u;
@@ -218,6 +226,7 @@ static void vtrace_fn(GBC *g, int page, int bank, uint16_t off, uint8_t v, void 
     printf("\n");
 }
 static bool force_hooked;
+/* Starts a mode of Pokemon Pinball by its own routine */
 static bool hk_force(GBC *g, void *u)
 {
     (void)u;
@@ -253,6 +262,7 @@ static void flip_touch(int id, int key)
 
 static int table_wanted = -1;          /* table:T */
 
+/* A frame, as the phone makes it */
 static void frame(void)
 {
     /* as the device: the interface is built at every frame (layout, key animations) */
@@ -296,6 +306,7 @@ static void frame(void)
     frames++;
 }
 
+/* rec:NAME: this frame in a file */
 static void rec_frame(void)
 {
     if (rec_special && (!app.pb || !gbc_read(&app.pb->g, W_InSpecialMode))) return;
@@ -312,6 +323,7 @@ static void rec_frame(void)
 static uint32_t *gl_buf[3];
 static int gl_w, gl_h;
 static long gl_found;
+/* Three pictures of a glitch: before, during, after */
 static void png3(const char *tag, int k, uint32_t *const b[3])
 {
     static const char *const sfx[3] = { "a", "b", "c" };
@@ -321,12 +333,14 @@ static void png3(const char *tag, int k, uint32_t *const b[3])
         png_write_rgb(p, b[i], gl_w, gl_h, gl_w, 1);
     }
 }
+/* How many pixels are not the same */
 static long gl_diff(const uint32_t *a, const uint32_t *b, int n)
 {
     long d = 0;
     for (int i = 0; i < n; i++) d += (a[i] & 0xFFFFFF) != (b[i] & 0xFFFFFF);
     return d;
 }
+/* glitch: looks for a picture unlike the one before and the one after */
 static void glitch_frame(long k)
 {
     app_build(&app, &list);
@@ -350,6 +364,7 @@ static void glitch_frame(long k)
     }
 }
 
+/* A button by its name */
 static int btn(const char *n)
 {
     if (!strcmp(n, "a")) return GBC_A;
@@ -364,6 +379,7 @@ static int btn(const char *n)
     exit(2);
 }
 
+/* The commands, one after the other (the list is at the top) */
 int main(int argc, char **argv)
 {
     engine_from_env();

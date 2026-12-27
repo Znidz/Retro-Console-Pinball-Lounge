@@ -54,6 +54,7 @@ static size_t nstubs, capstubs;
 /* a field of GBC.fast: from r15 = g (x64), from x20 = &g->fast (ARM64) */
 static long FX(long ox) { return x64 ? OG(fast) + ox : ox; }
 
+/* A line of assembly */
 static void E(const char *fmt, ...)
 {
     va_list ap;
@@ -64,6 +65,7 @@ static void E(const char *fmt, ...)
     va_end(ap);
 }
 
+/* A label */
 static void LB(const char *fmt, ...)
 {
     va_list ap;
@@ -92,6 +94,7 @@ static void S(const char *fmt, ...)          /* a line of the stubs ("name:" lin
     stubs[nstubs++] = '\n';
 }
 
+/* The rare cases, written after the code that is always run */
 static void flush_stubs(void)
 {
     fwrite(stubs, 1, nstubs, out);
@@ -123,6 +126,7 @@ static void a_get8(const char *dst, int r)
     }
 }
 
+/* ARM: a byte register of the Game Boy, in its half of ours */
 static void a_set8(int r, const char *src)
 {
     switch (r) {
@@ -231,6 +235,7 @@ static void reload(void)             /* the registers, the time and the limit fr
 
 /* ------------------------------------------------------------------ time and memory */
 
+/* The time an instruction takes */
 static void tick(int t)
 {
     if (!careful && !wrote) {
@@ -339,12 +344,14 @@ static void wr(int src)              /* tick, then src to the byte at the addres
     wrote = 1;
 }
 
+/* The next byte of the program */
 static void pc_inc(void)
 {
     if (x64) E("inc bp");
     else { E("add w24, w24, #1"); E("and w24, w24, #0xFFFF"); }
 }
 
+/* The stack, one up or down */
 static void sp_add(int d)
 {
     if (x64) E(d > 0 ? "inc r9w" : "dec r9w");
@@ -425,6 +432,7 @@ static void x_flags(long table)      /* x64: F from LAHF through a table */
     E("movzx r8d, byte ptr [r15+rdi+%ld]", FX(table));
 }
 
+/* ADD ADC SUB SBC AND XOR OR CP with their flags */
 static void alu(int op, int src)
 {
     if (x64) {
@@ -612,6 +620,7 @@ static void next(void)
 
 /* ------------------------------------------------------------------ the instructions */
 
+/* The code of an instruction */
 static void gen_op(int op)
 {
     if (op >= 0x40 && op < 0x80) {
@@ -967,6 +976,7 @@ static void gen_op(int op)
     }
 }
 
+/* The code of an instruction after $CB */
 static void gen_cb(int cb)
 {
     int r = cb & 7, bit = (cb >> 3) & 7, v = r;
@@ -1001,6 +1011,7 @@ static void gen_cb(int cb)
     if (r == RM) wr(RT);
 }
 
+/* One of them with its label */
 static void handler(const char *prefix, int code, int is_cb)
 {
     wrote = 0;
@@ -1759,6 +1770,7 @@ static void routines(void)
     E("ret");
 }
 
+/* Where each instruction's code is */
 static void tables(void)
 {
     static const char *name[] = { "f", "c", "fcb", "ccb" };
@@ -1770,6 +1782,7 @@ static void tables(void)
     }
 }
 
+/* The whole interpreter */
 static void write_asm(const char *path)
 {
     out = fopen(path, "wb");             /* LF line ends on every machine */
@@ -1834,6 +1847,7 @@ static void write_asm(const char *path)
 
 /* ------------------------------------------------------------------ the offsets */
 
+/* Where the fields of GBC are, for the assembly */
 static void write_offsets(const char *path)
 {
     FILE *f = fopen(path, "wb");
@@ -1867,6 +1881,7 @@ static void write_offsets(const char *path)
     fclose(f);
 }
 
+/* Both versions, for x64 and for ARM */
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : "src/core";

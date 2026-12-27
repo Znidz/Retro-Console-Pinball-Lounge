@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include "mermaid.h"
 
+/* Little Mermaid II: Pinball Frenzy, by the title in its header */
 bool mer_is_rom(const uint8_t *rom, size_t size)
 {
     return size >= 0x150 && !memcmp(rom + 0x134, "PNBALFRENZY", 11);
@@ -12,6 +13,7 @@ bool mer_is_rom(const uint8_t *rom, size_t size)
 /* The game's camera (00:1A32: DE the x, HL the y it wants, in tiles and 256ths of one): it sets the scroll, a row of tiles
  * a frame at most, and draws the rows it comes to. During the sweep, where the sweep wants it. */
 #define MER_CAMERA 0x1A32
+/* Hook on the game's camera: during a sweep, and in the echoes, it goes where we want it */
 static bool camera_hook(GBC *g, void *user)
 {
     Mermaid *m = (Mermaid *)user;
@@ -22,6 +24,7 @@ static bool camera_hook(GBC *g, void *user)
     return false;                                        /* the game's routine runs */
 }
 
+/* Nothing seen yet; the hook, if the camera's routine is where it is known to be */
 void mer_init(Mermaid *m, GBC *g)
 {
     memset(m, 0, sizeof *m);
@@ -49,11 +52,13 @@ typedef struct MerEcho {
 } MerEcho;
 static const uint8_t PART_Y[MER_PARTS] = { 0, 88, 176 };
 
+/* No echo is any good now */
 static void echoes_off(Mermaid *m)
 {
     for (int i = 0; i <= MER_PARTS; i++) if (m->echo[i]) m->echo[i]->on = false;
 }
 
+/* All of it freed */
 void mer_free(Mermaid *m)
 {
     crew_close(&m->crew);
@@ -64,6 +69,7 @@ void mer_free(Mermaid *m)
     }
 }
 
+/* An echo made the game as it is now, looking at another part of the table */
 static bool echo_copy(const Mermaid *m, MerEcho *e, int part)
 {
     if (!e->g) {
@@ -98,6 +104,7 @@ static bool echo_copy(const Mermaid *m, MerEcho *e, int part)
 #define BALL_AT 5
 static int ball_x(const uint8_t *w) { return (w[1] | w[2] << 8) >> 5; }
 static int ball_y(const uint8_t *w) { return (w[3] | w[4] << 8) >> 5; }
+/* A ball as the game has it: there or not, its place, its look */
 static void ball_read(const GBC *g, int i, uint8_t *w)
 {
     const uint8_t *b = &g->s.wram[W_BALLS + i * 12];
@@ -118,6 +125,7 @@ static bool astray(const Mermaid *m, const GBC *g)
 
 static bool is_ball(const uint8_t *o) { return (o[3] & 7) == 0; }                 /* the only things in the sprites' palette 0 */
 
+/* The 16 rows of a sprite in its colours now */
 static void sprite_pixels(const GBC *g, const uint8_t *o, uint32_t px[16][8])
 {
     const GBCPage *pg = &g->s.page[g->s.cpu_page];
@@ -145,6 +153,7 @@ static void echo_job(void *job)
     frame(&e->m);
 }
 
+/* The echoes run their frame on other threads, with the same buttons, beside the game's */
 void mer_start(Mermaid *m)
 {
     if (!m->table || m->forced) return;
@@ -158,6 +167,7 @@ void mer_start(Mermaid *m)
     crew_start(&m->crew);
 }
 
+/* After the frame: echoes too old or no longer the same game are made again, their lines go in the picture */
 static void echoes_run(Mermaid *m)
 {
     if (!m->table || m->forced) { if (!m->table) echoes_off(m); return; }
@@ -209,6 +219,7 @@ static const MerEcho *echo_of(const Mermaid *m, int y)
     return best;
 }
 
+/* Whether all these rows are moving now, not kept from before */
 bool mer_alive(const Mermaid *m, int y0, int y1)
 {
     if (!m->table || y0 < 0 || y1 > MER_TABLE_H) return false;
@@ -216,6 +227,7 @@ bool mer_alive(const Mermaid *m, int y0, int y1)
     return true;
 }
 
+/* Another table: what was recorded of the last one is of no use */
 static void forget(Mermaid *m)
 {
     memset(m->known, 0, sizeof m->known);
@@ -224,6 +236,7 @@ static void forget(Mermaid *m)
     if (memcmp(m->g->rom + MER_CAMERA, "\x7A\xFE\xE0", 3) == 0) m->swept = false;
 }
 
+/* A saved game loaded */
 void mer_reset(Mermaid *m)
 {
     m->table = false;
@@ -314,6 +327,7 @@ static void draw_still(const Mermaid *m, uint32_t *dst, int stride)
 
 static void sweep(Mermaid *m);
 
+/* After each frame of the console: its table, then the balls and the echoes */
 void mer_frame(Mermaid *m)
 {
     crew_finish(&m->crew);
@@ -326,6 +340,7 @@ void mer_frame(Mermaid *m)
     echoes_run(m);
 }
 
+/* What the console shows goes in the table's record, at its place */
 static void frame(Mermaid *m)
 {
     GBC *g = m->g;
@@ -446,6 +461,7 @@ static void sweep(Mermaid *m)
     free(fb);
 }
 
+/* The picture: the record, then what is alive now, then the balls */
 void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h)
 {
     GBC *g = m->g;
@@ -513,6 +529,7 @@ void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h)
     *h = MER_H;
 }
 
+/* The part of the table the console itself shows */
 bool mer_live_rect(const Mermaid *m, int *x0, int *y0, int *x1, int *y1)
 {
     if (!m->table) return false;
@@ -523,6 +540,7 @@ bool mer_live_rect(const Mermaid *m, int *x0, int *y0, int *x1, int *y1)
     return true;
 }
 
+/* The row the view follows: the middle of what the console itself shows */
 int mer_focus_y(const Mermaid *m)
 {
     if (!m->table) return -1;

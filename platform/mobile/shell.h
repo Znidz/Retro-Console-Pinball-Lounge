@@ -28,6 +28,7 @@ static inline void sh_mix(float c[3], uint32_t to, float d, float k)        /* `
     for (int i = 0; i < 3; i++) c[i] += ((float)(to >> (16 - 8 * i) & 255) - c[i]) * a;
 }
 
+/* A made-up handheld around the game: `unit` is the size of one of the game's pixels */
 static inline void shell_draw(uint32_t *out, int W, int H, int gx, int gy, int gw, int gh, float unit, bool old)
 {
     const uint32_t body = old ? 0xD6CDB2u : 0x2F8C88u, glass = old ? 0x3E4339u : 0x20262Au, dark = old ? 0x9C937Au : 0x1C605Eu, light = old ? 0xF2EBD6u : 0x5CB8B2u;

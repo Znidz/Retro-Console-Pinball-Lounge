@@ -32,6 +32,7 @@ int load_archive(char *filename, unsigned char *buffer, int maxsize, char *exten
     return n;
 }
 
+/* The checksum Genesis Plus GX asks zlib for: here to do without zlib */
 unsigned long md_crc32(unsigned long crc, const unsigned char *buf, unsigned int len)
 {
     static uint32_t table[256];
@@ -46,12 +47,14 @@ unsigned long md_crc32(unsigned long crc, const unsigned char *buf, unsigned int
     return c ^ 0xFFFFFFFFu;
 }
 
+/* Called by the emulator when the game reads the gamepad */
 void osd_input_update(void)
 {
     input.pad[0] = M.pad;
     input.pad[1] = 0;
 }
 
+/* The settings of the emulator: its best sound, the console of the cartridge's region, a pad with three buttons */
 static void config_defaults(void)
 {
     memset(&config, 0, sizeof config);
@@ -89,12 +92,14 @@ static void config_defaults(void)
     for (int i = 0; i < MAX_INPUTS; i++) config.input[i].padtype = DEVICE_PAD3B;   /* the pinball games' pad */
 }
 
+/* SEGA in the header */
 bool md_is_rom(const uint8_t *rom, size_t size)
 {
     if (!rom || size < 0x200 || size > MAXROMSIZE) return false;
     return memcmp(rom + 0x100, "SEGA", 4) == 0 || memcmp(rom + 0x101, "SEGA", 4) == 0;
 }
 
+/* The game's name in its header, with single spaces: how the games are told apart */
 void md_rom_name(const uint8_t *rom, size_t size, char *out, size_t n)
 {
     if (!n) return;
@@ -118,6 +123,7 @@ void md_rom_name(const uint8_t *rom, size_t size, char *out, size_t n)
     out[k] = 0;
 }
 
+/* Switches the one Mega Drive of the program on with this ROM */
 int md_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     md_close();
@@ -147,6 +153,7 @@ int md_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
     return 0;
 }
 
+/* Switches it off */
 void md_close(void)
 {
     if (!M.open) return;
@@ -155,6 +162,7 @@ void md_close(void)
 }
 
 bool md_is_open(void) { return M.open; }
+/* How wide a pixel was on a television, for its height */
 float md_pixel_aspect(void)
 {
     bool narrow = M.open && bitmap.viewport.w > 0 && bitmap.viewport.w <= 256;
@@ -165,6 +173,7 @@ bool md_pal(void) { return M.open && vdp_pal; }
 
 void md_set_pad(uint16_t buttons) { M.pad = buttons; }
 
+/* A frame, and its sound put in the ring the app reads. `unseen`: the lines of the picture are not made (4.1) */
 static void run_frame(int unseen)
 {
     if (!M.open) return;
@@ -192,6 +201,7 @@ void md_run_silent(void)
     audio_update(M.buf);
 }
 
+/* The console's own picture, where the emulator drew it */
 const uint32_t *md_screen(int *w, int *h, int *stride)
 {
     *w = bitmap.viewport.w > 0 ? bitmap.viewport.w : 320;
@@ -201,6 +211,7 @@ const uint32_t *md_screen(int *w, int *h, int *stride)
     return M.bmp + (size_t)bitmap.viewport.y * BMP_W + bitmap.viewport.x;
 }
 
+/* The sound made since the last call */
 int md_audio_read(int16_t *out, int max_frames)
 {
     int n = 0;
@@ -213,6 +224,7 @@ int md_audio_read(int16_t *out, int max_frames)
     return n;
 }
 
+/* The app changes the rate a little to keep in step with the phone's sound (pacing.h) */
 void md_set_audio_rate(double sample_rate)
 {
     if (!M.open || sample_rate < 8000 || sample_rate > 96000) return;
@@ -229,11 +241,13 @@ uint8_t md_vram8(uint32_t addr) { return vram[(addr & 0xFFFF) ^ 1]; }
 const uint8_t *md_vram(void) { return vram; }
 uint16_t md_vram16(uint32_t addr) { return *(uint16_t *)&vram[addr & 0xFFFE]; }
 
+/* Patterns out of the video memory, in the console's order of bytes */
 void md_vram_copy(uint8_t *dst, uint32_t addr, size_t n)
 {
     for (size_t i = 0; i + 1 < n; i += 2) { uint16_t w = md_vram16(addr + (uint32_t)i); dst[i] = (uint8_t)(w >> 8); dst[i + 1] = (uint8_t)w; }
 }
 
+/* One of the 64 colours, now */
 uint32_t md_cram_rgb(int index)
 {
     unsigned c = *(uint16_t *)&cram[(index & 63) << 1];      /* BBBGGGRRR */
@@ -243,6 +257,7 @@ uint32_t md_cram_rgb(int index)
 
 uint16_t md_vsram16(int index) { return *(uint16_t *)&vsram[(index % 40) << 1]; }
 
+/* The cartridge's save memory; NULL: it has none */
 uint8_t *md_sram(size_t *size)
 {
     if (!M.open || !sram.on) { *size = 0; return NULL; }
@@ -250,6 +265,7 @@ uint8_t *md_sram(size_t *size)
     return sram.sram;
 }
 
+/* A save put in the cartridge */
 void md_load_sram(const uint8_t *data, size_t size)
 {
     if (!M.open || !sram.on || !data) return;
@@ -258,12 +274,14 @@ void md_load_sram(const uint8_t *data, size_t size)
 
 size_t md_state_size(void) { return STATE_SIZE; }
 
+/* The whole machine in `dst`. What is not used of it is 0, so that two saves of the same moment are the same */
 void md_state_save(uint8_t *dst)
 {
     memset(dst, 0, STATE_SIZE);
     if (M.open) state_save(dst);
 }
 
+/* The machine put back. -1: not a save of this version */
 int md_state_load(const uint8_t *src)
 {
     if (!M.open) return -1;

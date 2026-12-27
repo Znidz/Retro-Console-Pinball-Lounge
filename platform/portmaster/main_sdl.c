@@ -46,6 +46,7 @@ static volatile sig_atomic_t stop;
 /* turn: 0, 1 (its top to the right), 2 (to the left). sides: 0 black, 1 filled, 2 a console, for the Game Boy's games. tv, stretch: WIDTH, a bit for each game (APP_GAME_*) */
 static struct { int turn, sides, swap_ab, fps; unsigned tv, stretch; } set = { .sides = 1, .fps = 1 };
 
+/* A clock in seconds */
 static double now_s(void)
 {
     struct timespec t;
@@ -59,6 +60,7 @@ static void on_signal(int s) { (void)s; stop = 1; }
 
 static void port_path(char *out, size_t n) { snprintf(out, n, "%s/handheld.txt", app.dir); }
 
+/* This version's own settings; the rest are in app.c's */
 static void port_load(void)
 {
     char p[600], k[32];
@@ -77,6 +79,7 @@ static void port_load(void)
     fclose(f);
 }
 
+/* The same, written */
 static void port_save(void)
 {
     char p[600];
@@ -92,6 +95,7 @@ static void port_save(void)
 static sem_t io_sem;
 static atomic_bool io_quit;
 static void io_wake(void) { sem_post(&io_sem); }
+/* The writer thread: files are never written on the game's */
 static void *io_main(void *u)
 {
     (void)u;
@@ -106,6 +110,7 @@ static atomic_bool playing;
 static SoundPacer sound;
 static Pacer pacer;
 
+/* SDL asks for sound */
 static void audio_cb(void *u, Uint8 *out, int bytes)
 {
     (void)u;
@@ -114,6 +119,7 @@ static void audio_cb(void *u, Uint8 *out, int bytes)
     atomic_fetch_add(&pulled, (uint64_t)n);
 }
 
+/* The sound card, at 48000 Hz whatever it has */
 static void audio_open(void)
 {
     SDL_AudioSpec want, have;
@@ -131,6 +137,7 @@ static void audio_open(void)
     SDL_PauseAudioDevice(card, 0);
 }
 
+/* The game's sound kept in step with the card's clock (pacing.h) */
 static int audio_pace(double t, int left)
 {
     if (!card) return SOUND_KEEP;
@@ -146,6 +153,7 @@ static int audio_pace(double t, int left)
 
 /* ------------------------------------------------------------------ the games' files */
 
+/* A file of a size a ROM can have */
 static uint8_t *read_file(const char *path, size_t *n)
 {
     struct stat st;
@@ -158,6 +166,7 @@ static uint8_t *read_file(const char *path, size_t *n)
     return d;
 }
 
+/* Worth opening, by its name's end */
 static bool known_ext(const char *name)
 {
     static const char *const EXT[] = { ".gb", ".gbc", ".gba", ".sgb", ".md", ".gen", ".bin", ".smd", ".sfc", ".smc", ".zip", ".ips", ".bps" };
@@ -166,6 +175,7 @@ static bool known_ext(const char *name)
     return false;
 }
 
+/* In a folder that has other games too: one of the pinball ones, by its name */
 static bool known_name(const char *name)
 {
     static const char *const WORD[] = { "pinball", "gator", "devil", "psycho", "frenzy" };
@@ -211,6 +221,7 @@ static SDL_Texture *ov_tex;
 #define GOLD  0xFFFFC24Au
 #define PANEL 0xE0141420u
 
+/* A rectangle of the overlay (menu, messages) */
 static void box(int x, int y, int w, int h, uint32_t c)
 {
     ov_used = true;
@@ -219,6 +230,7 @@ static void box(int x, int y, int w, int h, uint32_t c)
 
 static int text_w(const char *s) { return utf8_len(s) * FONT_CELL_W - 1; }
 
+/* A text of the overlay */
 static void text(int x, int y, const char *s, uint32_t c)
 {
     ov_used = true;
@@ -240,6 +252,7 @@ static SDL_Texture *tex, *glow, *page, *wide;                  /* the game's; th
 static int tex_w, tex_h;
 static bool shell_lost, lost;          /* lost: the graphics chip has forgotten its pictures */
 
+/* A picture for SDL; NULL: the graphics chip has no room for it */
 static SDL_Texture *texture_of(uint32_t format, int w, int h, int access, bool smooth)
 {
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, smooth ? "1" : "0");
@@ -300,6 +313,8 @@ static int table_zoom(void) { return app.ui.full_width ? close_zoom(table_w) : w
  * Never so much that the ball is not round any more (the user's rule). Every game draws it as wide as high, 9 to 16 pixels, so it is as oval as
  * the picture is wide: a seventh more at most, what the televisions themselves did to the Super Nintendo's */
 #define OVAL_MOST (8.0f / 7)
+/* How much wider than high the pixels are shown, for WIDTH: ORIGINAL, TV or STRETCHED. The ball stays round enough
+ * (OVAL_MOST) */
 static float widened(int w, int zoom, bool table)
 {
     unsigned bit = app.game >= 0 && app.game < 32 ? 1u << app.game : 0;
@@ -312,6 +327,7 @@ static float widened(int w, int zoom, bool table)
     return fabsf(r - 1) * (float)(w * zoom) < 2 ? 1 : r;
 }
 
+/* The next WIDTH; TV only where a television's pixels were not square */
 static void next_width(int by)
 {
     if (!app.pb || app.game < 0 || app.game >= 32) return;
@@ -324,6 +340,7 @@ static void next_width(int by)
     else if (at) set.tv |= bit;
 }
 
+/* The view's name in the menu, with how many times the game's pixels are enlarged */
 static const char *view_name(void)
 {
     static char s[32];
@@ -531,6 +548,7 @@ static uint32_t *glow_px;               /* its picture, its size and its place o
 static int glow_w, glow_h;
 static SDL_Rect glow_at;
 static bool glow_new;
+/* The light the game's picture throws on what is beside it */
 static void light(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at)
 {
     static float was[GLOW_H][GLOW_W][3];
@@ -676,6 +694,7 @@ static void screen_cell(const void *of, float x, float y, float c[3])
     for (int k = 0; k < 3; k++) c[k] = (float)(p >> (16 - 8 * k) & 255) / 255;
 }
 
+/* The picture in the colours of a Game Boy's screen; only what changed is made again */
 static const uint32_t *screen_colours(const uint32_t *px, int w, int h, int stride, int which)
 {
     static uint32_t *out[2], was[1024], is[1024];
@@ -711,12 +730,14 @@ static bool look_ok(int zoom) { return app.ui.filter != UI_FILTER_NONE && zoom >
 static SDL_Texture *mask[2], *lit, *soft;   /* the two masks, as large as the screen; the light, as it is made; the picture, softened */
 static int mask_key[6];
 
+/* Another filter or another size: the masks are made again */
 static void look_drop(void)
 {
     drop(&mask[0]); drop(&mask[1]); drop(&lit); drop(&soft);
     mask_key[0] = 0;
 }
 
+/* The pattern of the screen (lines, dots), once for a size, for a device without shaders */
 static bool look_made(int zoom, float zx, const SDL_Rect *at)
 {
     int key[6] = { app.ui.filter, scr_w, scr_h, zoom, at->x * 4096 + ((at->y % zoom) + zoom) % zoom, (int)lroundf(zx * 1000) };
@@ -777,6 +798,7 @@ static void look(const uint32_t *px, int w, int h, int stride, int zoom, float z
     SDL_RenderCopy(ren, lit, part, part);
 }
 
+/* The game's picture on the screen: only in whole multiples of its pixels, then WIDTH, the light and the filter */
 static void draw_game(void)
 {
     const NdScreen *s = &app.scr;
@@ -905,12 +927,14 @@ static struct {
     bool select_used;                   /* SELECT was held for another button */
 } in;
 
+/* A stick, -1 to 1 */
 static float axis(int i, SDL_GameControllerAxis a)
 {
     float v = SDL_GameControllerGetAxis(pads[i], a) / 32767.0f;
     return v < -1 ? -1 : v;
 }
 
+/* The buttons held on every gamepad, as ours */
 static void pads_read(void)
 {
     static const struct { SDL_GameControllerButton b; uint32_t k; } MAP[] = {
@@ -1014,6 +1038,7 @@ static int step(double t)
 
 static void act(int a) { app.ui.pending_action = a; app_update(&app, now_s()); }
 
+/* The menu opened or closed */
 static void open_menu(bool on)
 {
     ui_open_menu(&app.ui, on);
@@ -1022,6 +1047,7 @@ static void open_menu(bool on)
     if (on) app_suspend(&app);              /* a handheld is switched off from anywhere: the game is safe from here */
 }
 
+/* The picture turned, for a screen that is mounted on its side */
 static void turn(int by)
 {
     set.turn = (set.turn + by + 3) % 3;
@@ -1029,6 +1055,7 @@ static void turn(int by)
     port_save();
 }
 
+/* A row of the menu, with its value */
 static void menu_row(int i, char *out, size_t n)
 {
     static const char *const TURN[] = { "OFF", "RIGHT", "LEFT" };
@@ -1060,6 +1087,7 @@ static void menu_row(int i, char *out, size_t n)
     }
 }
 
+/* The menu's keys */
 static void menu_keys(double t)
 {
     int d = step(t);
@@ -1102,6 +1130,7 @@ static void panel(const char *title, int n, int wide, int *x, int *y, int *gap)
     *y = y0 + 20;
 }
 
+/* The menu */
 static void draw_menu(void)
 {
     int x, y, gap;
@@ -1114,6 +1143,7 @@ static void draw_menu(void)
     }
 }
 
+/* The games to choose from */
 static int games_here(int *list)
 {
     int n = 0;
@@ -1121,6 +1151,7 @@ static int games_here(int *list)
     return n;
 }
 
+/* The list's keys */
 static void pick_keys(double t)
 {
     int list[APP_GAMES], n = games_here(list), d = step(t);
@@ -1131,6 +1162,7 @@ static void pick_keys(double t)
     if (in.hit & (K_A | K_START)) act(UI_ACT_PICK_GAME + list[list_at]);
 }
 
+/* The list of games, or how to add the first one */
 static void draw_picker(void)
 {
     int list[APP_GAMES], n = games_here(list), x, y, gap;
@@ -1186,6 +1218,7 @@ static void measure(double t, double work, int frames)
     n10 = f10 = 0;
 }
 
+/* What is over the game: the list, the menu, the plunger's gauge, messages, the speed */
 static void draw_over(double t)
 {
     static bool shown;
@@ -1242,6 +1275,7 @@ static int steps;
 __attribute__((noinline)) void bench_mark(void) { __asm__ volatile(""); }
 static char shot[300];
 
+/* tests: a file of commands takes the place of the player (NOTES.md) */
 static void script_run(void)
 {
     static long at = -1;
@@ -1284,6 +1318,7 @@ static void script_run(void)
     }
 }
 
+/* tests: the screen written in a file */
 static void take_shot(void)
 {
     if (!shot[0]) return;
@@ -1298,6 +1333,7 @@ static void take_shot(void)
 
 /* ------------------------------------------------------------------ */
 
+/* The keyboard of a computer, to try this version there */
 static void key(SDL_Keycode c, bool down)
 {
     static const struct { SDL_Keycode c; uint32_t k; } MAP[] = { { SDLK_UP, K_UP }, { SDLK_DOWN, K_DOWN }, { SDLK_LEFT, K_LEFT }, { SDLK_RIGHT, K_RIGHT },
@@ -1311,6 +1347,7 @@ static void key(SDL_Keycode c, bool down)
     if (c == SDLK_SPACE) key_ry = v;
 }
 
+/* What SDL has to say */
 static void events(void)
 {
     SDL_Event e;
@@ -1340,6 +1377,7 @@ static void events(void)
     }
 }
 
+/* The window, the whole screen on a handheld */
 static bool video_open(int w, int h)
 {
     SDL_DisplayMode m;
@@ -1385,6 +1423,7 @@ static void game_ready(void)
     app.ui.view_rows = table_w > 0 ? scr_h / table_zoom() : 0;
 }
 
+/* The options, the ROMs of the folders, then a frame at a time until the end */
 int main(int argc, char **argv)
 {
     const char *data = "data", *dirs[24];

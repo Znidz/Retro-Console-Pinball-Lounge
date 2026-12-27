@@ -46,6 +46,7 @@ static bool wanted(void)
     return true;
 }
 
+/* The sprites seen, with where the camera was and which keys were held: a flipper is the one that goes with a key */
 static void note_sprites(int cam, int keys)
 {
     bool h40 = md_vdp_reg(12) & 1;
@@ -65,6 +66,7 @@ static void note_sprites(int cam, int keys)
     }
 }
 
+/* What to look at, for how long, from which saved moment */
 int main(int argc, char **argv)
 {
     if (argc < 3) { fprintf(stderr, "usage: mdprobe ROM regs|scroll|sprites|cells ... (see the top of tools/mdprobe.c)\n"); return 2; }

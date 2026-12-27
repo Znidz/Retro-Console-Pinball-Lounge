@@ -48,6 +48,7 @@ static inline bool deflicker_same(const uint32_t *a, const uint32_t *b, int n)
     return true;
 }
 
+/* The pictures kept freed */
 static inline void deflicker_free(Deflicker *d)
 {
     for (int i = 0; i < DEFLICKER_PREV; i++) free(d->prev[i]);
@@ -58,6 +59,7 @@ static inline void deflicker_free(Deflicker *d)
 /* A new frame of the game (w x h, `stride` pixels a row): returns the picture to show (w x h,
  * stride w), valid until the next call; NULL if out of memory (show px then). */
 static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, int w, int h, int stride, int y0, int y1, int top, int end);
+/* A whole picture at once */
 static inline const uint32_t *deflicker_frame(Deflicker *d, const uint32_t *px, int w, int h, int stride)
 {
     return deflicker_rows(d, px, w, h, stride, 0, h, 0, h);
@@ -80,6 +82,7 @@ static inline bool deflicker_ready(Deflicker *d, int w, int h)
     return true;
 }
 
+/* Some of the rows: several threads can each take theirs */
 static inline void deflicker_part(Deflicker *d, const uint32_t *px, int stride, int y0, int y1, int top, int end, int a, int b)
 {
     const int w = d->w;
@@ -134,6 +137,7 @@ static inline void deflicker_part(Deflicker *d, const uint32_t *px, int stride, 
     }
 }
 
+/* All the rows are done: this picture becomes the last one */
 static inline const uint32_t *deflicker_done(Deflicker *d)
 {
     uint32_t *oldest = d->prev[DEFLICKER_PREV - 1];

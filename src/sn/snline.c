@@ -19,6 +19,7 @@ static const uint8_t DEPTH[5][4] = { { 2, 2, 2, 2 }, { 4, 4, 2, 0 }, { 4, 4, 0, 
 /* eight pixels of two bit planes (a word of video memory): each pixel's two bits in a byte */
 static uint64_t PLANES[256];
 static bool ready;
+/* PLANES: the 8 bits of a byte spread over 8 bytes, to turn a tile's row into pixels at once */
 static void init(void)
 {
     for (int i = 0; i < 256; i++) {
@@ -30,6 +31,7 @@ static void init(void)
 }
 
 
+/* Whether this file can draw what the picture chip is asked for; if not, LakeSnes draws it, a pixel at a time */
 bool snl_can(const Ppu *p)
 {
     if (p->mode > 4 || p->mode == 2 || p->mode == 4 || p->pseudoHires || p->directColor) return false;
@@ -43,6 +45,7 @@ static inline V16 get(const uint8_t *p) { V16 v; memcpy(&v, p, 16); return v; }
 static inline void put(uint8_t *p, V16 v) { memcpy(p, &v, 16); }
 #define ALL(b) (0x0101010101010101ull * (uint8_t)(b))
 
+/* 8 pixels of a tile, one a byte, from the 2, 4 or 8 bit planes it is stored in */
 static inline uint64_t tile_row(const Ppu *p, unsigned adr, int depth, bool hf)
 {
     uint64_t v = 0;
@@ -93,6 +96,8 @@ void snl_bg(const Ppu *p, int bg, int x0, int y, int w, uint8_t *restrict px, ui
     }
 }
 
+/* A line of the sprites, `w` pixels from column `dx`: their colours in `ob`, their priorities in `op`. `limits`: the
+ * console's 32 sprites and 34 tiles a line */
 int snl_obj(Ppu *p, int y, int dx, int w, uint8_t *ob, uint8_t *op, bool limits)
 {
     static const uint8_t SIZES[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 16, 32 }, { 16, 32 } };
@@ -185,6 +190,7 @@ static void screen(const Ppu *p, const SnlRow *r, bool sub, int w, unsigned skip
     }
 }
 
+/* The 256 colours as 0x00RRGGBB, darkened by the screen's brightness: only when one has changed */
 static void palette(Ppu *p)
 {
     p->palDirty = false;
@@ -195,6 +201,7 @@ static void palette(Ppu *p)
     }
 }
 
+/* The layers and the sprites of a line put together as the console does: priorities, windows, half colours */
 void snl_mix(Ppu *p, const SnlRow *r, int sx, int w, unsigned skip, uint32_t *out)
 {
     uint8_t win[6][SNL_W], mc[SNL_W], ml[SNL_W], sc[SNL_W], sl[SNL_W];
@@ -228,6 +235,7 @@ void snl_mix(Ppu *p, const SnlRow *r, int sx, int w, unsigned skip, uint32_t *ou
     }
 }
 
+/* A line of the console's own screen. false: not one this file can draw */
 bool snl_screen_line(Ppu *p, int line, uint32_t *out)
 {
     if (!snl_can(p)) return false;

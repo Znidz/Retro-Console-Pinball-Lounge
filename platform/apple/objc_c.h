@@ -93,14 +93,17 @@ static inline Class make_class(const char *name, const char *super)
 {
     return objc_allocateClassPair((Class)objc_getClass(super), name, 0);
 }
+/* A C function as a method of a class; `types`: its arguments in Objective-C's letters */
 static inline void add_method(Class cls, const char *sel, void *fn, const char *types)
 {
     class_addMethod(cls, SEL_(sel), (IMP)fn, types);
 }
+/* The same for a method of the class itself */
 static inline void add_class_method(Class cls, const char *sel, void *fn, const char *types)
 {
     class_addMethod(object_getClass((id)cls), SEL_(sel), (IMP)fn, types);
 }
+/* The class says it follows a protocol, if this system has it */
 static inline void add_protocol(Class cls, const char *name)
 {
     Protocol *p = objc_getProtocol(name);

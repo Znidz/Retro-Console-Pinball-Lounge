@@ -21,6 +21,7 @@ struct Ag {
 static void quiet(struct mLogger *l, int c, enum mLogLevel v, const char *f, va_list a) { (void)l; (void)c; (void)v; (void)f; (void)a; }
 static struct mLogger logger = { .log = quiet };
 
+/* A Game Boy Advance ROM: the fixed byte $96 at $B2 and the header's own checksum. Its game code (BPPE...) in `code` */
 bool ag_is_rom(const uint8_t *rom, size_t size, char code[5])
 {
     if (!rom || size < 0x40000 || size > 0x2000000 || rom[0xB2] != 0x96) return false;
@@ -33,11 +34,14 @@ bool ag_is_rom(const uint8_t *rom, size_t size, char code[5])
 
 static struct GBA *board(const Ag *a) { return (struct GBA *)a->core->board; }
 
+/* The sound comes out at the rate the app wants (the console's own is much higher) */
 static void rates(Ag *a)
 {
     for (int i = 0; i < 2; i++) blip_set_rates(a->core->getAudioChannel(a->core, i), a->core->frequency(a->core), a->rate);
 }
 
+/* A machine with this ROM, started without the console's BIOS (mGBA has its own replacement). The ROM is not copied: it must
+ * stay in memory */
 Ag *ag_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     if (!ag_is_rom(rom, size, NULL)) return NULL;
@@ -65,6 +69,7 @@ Ag *ag_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
     return a;
 }
 
+/* The machine and all it holds freed */
 void ag_close(Ag *a)
 {
     if (!a) return;
@@ -75,6 +80,7 @@ void ag_close(Ag *a)
 
 void ag_set_pad(Ag *a, uint16_t buttons) { a->core->setKeys(a->core, buttons); }
 
+/* One frame. Without a picture mGBA skips the drawing, the slowest part; the game is the same */
 void ag_run_frame(Ag *a, bool picture, bool sound)
 {
     struct mCore *k = a->core;
@@ -85,6 +91,7 @@ void ag_run_frame(Ag *a, bool picture, bool sound)
 
 const uint16_t (*ag_effects(const Ag *a))[5] { return a->effects; }
 
+/* The reads of one byte made by one instruction are noticed: a way to see a routine run without changing anything */
 void ag_watch(Ag *a, uint32_t address, uint32_t pc)
 {
     struct GBAMemory *m = &board(a)->memory;
@@ -93,6 +100,7 @@ void ag_watch(Ag *a, uint32_t address, uint32_t pc)
     m->watched = -1;
 }
 
+/* What r1 held at the last watched read since the last call, or -1 (what it is: see memory.c) */
 int ag_watched(Ag *a)
 {
     struct GBAMemory *m = &board(a)->memory;
@@ -103,6 +111,7 @@ int ag_watched(Ag *a)
 
 void ag_mute(Ag *a) { board(a)->audio.muted = true; }
 
+/* The picture as the rest of the app has it: 0x00RRGGBB, where mGBA has red first */
 void ag_screen(const Ag *a, uint32_t *out, int stride)
 {
     for (int y = 0; y < AG_H; y++)
@@ -112,6 +121,7 @@ void ag_screen(const Ag *a, uint32_t *out, int stride)
         }
 }
 
+/* The sound made since the last call, left and right in turn */
 int ag_audio_read(Ag *a, int16_t *out, int max_frames)
 {
     struct blip_t *l = a->core->getAudioChannel(a->core, 0), *r = a->core->getAudioChannel(a->core, 1);
@@ -123,6 +133,7 @@ int ag_audio_read(Ag *a, int16_t *out, int max_frames)
     return n;
 }
 
+/* The app changes the rate a little to keep in step with the phone's sound (pacing.h) */
 void ag_set_audio_rate(Ag *a, double sample_rate)
 {
     if (sample_rate < 8000 || sample_rate > 192000) return;
@@ -137,6 +148,7 @@ const uint16_t *ag_oam(const Ag *a) { return board(a)->video.oam.raw; }
 const uint16_t *ag_palette(const Ag *a) { return board(a)->video.palette; }
 uint16_t        ag_reg(const Ag *a, int offset) { return board(a)->memory.io[offset >> 1]; }
 
+/* The cartridge's save memory, once the game has used it */
 uint8_t *ag_sram(Ag *a, size_t *size)
 {
     struct GBASavedata *s = &board(a)->memory.savedata;
@@ -146,6 +158,7 @@ uint8_t *ag_sram(Ag *a, size_t *size)
     return s->data;
 }
 
+/* A save put in the cartridge, before the game looks for it */
 void ag_load_sram(Ag *a, const uint8_t *data, size_t size)
 {
     if (!data || size > sizeof a->sram) return;

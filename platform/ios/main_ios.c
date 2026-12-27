@@ -76,6 +76,7 @@ static Pacer g_pacer;
 
 /* ------------------------------------------------------------------ log file (in Files) */
 
+/* A line in the log, which can be read in the Files app */
 static void plog(const char *fmt, ...)
 {
     if (!g_log[0]) return;
@@ -89,6 +90,7 @@ static void plog(const char *fmt, ...)
     fclose(f);
 }
 
+/* The log; started again when it has grown long */
 static void log_open(void)
 {
     snprintf(g_log, sizeof g_log, "%s/Pinball NS log.txt", g_docs);
@@ -101,6 +103,7 @@ static void log_open(void)
 
 /* ------------------------------------------------------------------ files */
 
+/* A folder and those it is in */
 static void mkdirs(const char *path)
 {
     char p[600];
@@ -110,6 +113,7 @@ static void mkdirs(const char *path)
     mkdir(p, 0755);
 }
 
+/* A file, no larger than a ROM can be */
 static uint8_t *read_file(const char *path, size_t *n)
 {
     FILE *f = fopen(path, "rb");
@@ -156,6 +160,7 @@ static void import_contexts(id set)            /* NSSet of UIOpenURLContext */
     for (NSUInteger i = 0; i < ns_count(all); i++) import_url(msg(ns_at(all, i), "URL"));
 }
 
+/* How a file's name ends, in small or capital letters */
 static bool ends_with(const char *s, const char *ext)
 {
     size_t n = strlen(s), k = strlen(ext);
@@ -177,6 +182,7 @@ static void import_from_documents(void)
     }
 }
 
+/* The system's own window to choose files */
 static void present_picker(void)
 {
     if (!g_vc || msg(g_vc, "presentedViewController")) return;      /* already shown */
@@ -199,6 +205,7 @@ static void present_picker(void)
     release(picker);
 }
 
+/* Files were chosen there */
 static void picker_picked(id self, SEL cmd, id picker, id urls)
 {
     (void)self; (void)cmd; (void)picker;
@@ -213,6 +220,7 @@ static pthread_mutex_t g_io_lock;
 static pthread_cond_t g_io_cond;
 static bool g_io_flag;
 
+/* Something to write */
 static void io_wake(void)
 {
     pthread_mutex_lock(&g_io_lock);
@@ -221,6 +229,7 @@ static void io_wake(void)
     pthread_mutex_unlock(&g_io_lock);
 }
 
+/* The writer thread: files are never written on the game's */
 static void *io_main(void *arg)
 {
     (void)arg;
@@ -234,6 +243,7 @@ static void *io_main(void *arg)
     return NULL;
 }
 
+/* The same, started */
 static void io_start(void)
 {
     pthread_mutex_init(&g_io_lock, NULL);
@@ -254,6 +264,7 @@ static _Atomic int g_unit_gen;
 static SoundPacer g_sound;
 static long g_gaps;
 
+/* The system asks for sound */
 static OSStatus render_cb(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts,
                           UInt32 bus, UInt32 frames, AudioBufferList *io)
 {
@@ -266,6 +277,7 @@ static OSStatus render_cb(void *ref, AudioUnitRenderActionFlags *flags, const Au
     return 0;
 }
 
+/* The sound stopped */
 static void audio_close(void)
 {
     if (!g_unit) return;
@@ -275,6 +287,7 @@ static void audio_close(void)
     g_unit = NULL;
 }
 
+/* The sound started, if it is on */
 static void audio_open(void)
 {
     if (g_unit || !g_app.ui.sound) return;
@@ -315,6 +328,7 @@ static void audio_open(void)
 static double g_rate_sum;
 static long g_rate_n;
 
+/* The game's sound kept in step with the phone's clock (pacing.h) */
 static int audio_pace(double t, int frames_left)
 {
     static int gen;
@@ -344,6 +358,7 @@ static struct {
     long frames;
 } g_meter;
 
+/* How fast the game and the sound really go, for ABOUT */
 static void meter(double t, bool running)
 {
     if (!running || !g_unit || t - g_meter.t0 > 12) {            /* a pause: measured afresh */
@@ -374,6 +389,7 @@ static void meter(double t, bool running)
 
 /* ------------------------------------------------------------------ haptics */
 
+/* The phone's three strengths of a touch */
 static void haptic_init(void)
 {
     static const NSInteger style[4] = { 0, IMPACT_LIGHT, IMPACT_MEDIUM, IMPACT_HEAVY };
@@ -384,6 +400,7 @@ static void haptic_init(void)
     }
 }
 
+/* One of them */
 static void haptic(int kind)
 {
     if (kind < UI_HAPTIC_TICK || kind > UI_HAPTIC_HEAVY || !g_haptic[kind]) return;
@@ -398,6 +415,7 @@ static void update_pad(void) { app_set_pad(&g_app, g_pad_buttons | g_key_buttons
 static bool pressed(id input) { return input && msg_b(input, "isPressed"); }
 static bool pressed_of(id gp, const char *name) { return responds(gp, name) && pressed(msg(gp, name)); }
 
+/* A gamepad's directional pad, as the Game Boy's */
 static void dpad(id pad, uint8_t *m)
 {
     if (!pad) return;
@@ -453,6 +471,7 @@ static uint8_t key_button(NSInteger usage)
     }
 }
 
+/* Keys of a keyboard */
 static void presses(id set, bool down)
 {
     id all = msg(set, "allObjects");
@@ -483,6 +502,7 @@ static _Atomic uint32_t g_acc_w, g_acc_r;
 
 static bool g_no_accel;                    /* no accelerometer (an iPod touch, an iPad...) */
 
+/* The phone has moved: kept for the game's thread */
 static void accel_sample(id data, id error)
 {
     (void)error;
@@ -506,6 +526,7 @@ static void (^g_accel_block)(id, id) = ^(id data, id error) { accel_sample(data,
 #define ACCEL_HANDLER ((id)(void *)accel_sample)
 #endif
 
+/* The accelerometer, if there is one; else no MOTION TILT in the menu */
 static void motion_setup(void)
 {
     if (CMErrorDomain && CLASS("CMMotionManager")) g_motion_mgr = new_of("CMMotionManager");
@@ -518,6 +539,7 @@ static void motion_setup(void)
     msg_setd(g_motion_mgr, "setAccelerometerUpdateInterval:", 1.0 / 200);
 }
 
+/* Listened to only while MOTION TILT needs it */
 static void motion_enable(bool on)
 {
     if (on == g_accel_on || g_no_accel) return;
@@ -531,6 +553,7 @@ static void motion_enable(bool on)
     }
 }
 
+/* The movements since the last frame: a nudge? What the motor itself shakes does not count */
 static void motion_poll(double now)
 {
     bool shaking = now - g_last_vibration < 0.12;          /* the Taptic Engine: its pulses, and their end */
@@ -549,6 +572,7 @@ static void motion_poll(double now)
 
 /* ------------------------------------------------------------------ screen */
 
+/* The screen our window is on */
 static id screen_of_view(void)
 {
     id win = g_view ? msg(g_view, "window") : nil;
@@ -644,6 +668,7 @@ static void tick(id self, SEL cmd, id link)
     objc_autoreleasePoolPop(pool);
 }
 
+/* The app comes back to the front */
 static void become_active(void)
 {
     import_from_documents();
@@ -652,6 +677,7 @@ static void become_active(void)
     if (g_link) msg_setb(g_link, "setPaused:", false);
 }
 
+/* It leaves it: the game is kept as it is */
 static void resign_active(void)
 {
     if (g_link) msg_setb(g_link, "setPaused:", true);
@@ -669,6 +695,7 @@ static void resign_active(void)
 
 static Class layer_class(id self, SEL cmd) { (void)self; (void)cmd; return (Class)objc_getClass("CAMetalLayer"); }
 
+/* The fingers that moved, each with a number of its own */
 static void touches(id view, id set, int action)
 {
     id all = msg(set, "allObjects");
@@ -685,6 +712,7 @@ static void touches(id view, id set, int action)
     }
 }
 
+/* Fingers down */
 static void touches_began(id self, SEL cmd, id set, id ev)
 {
     (void)cmd; (void)ev;
@@ -693,6 +721,7 @@ static void touches_began(id self, SEL cmd, id set, id ev)
 }
 static void touches_moved(id self, SEL cmd, id set, id ev) { (void)cmd; (void)ev; touches(self, set, UI_MOVE); }
 
+/* Fingers up */
 static void touches_ended(id self, SEL cmd, id set, id ev)
 {
     (void)cmd; (void)ev;
@@ -700,6 +729,7 @@ static void touches_ended(id self, SEL cmd, id set, id ev)
     if (!app_has_game(&g_app)) present_picker();      /* the screen that asks for the ROM */
 }
 
+/* The system took the touches for itself */
 static void touches_cancelled(id self, SEL cmd, id set, id ev)
 {
     (void)self; (void)cmd; (void)set; (void)ev;
@@ -709,6 +739,7 @@ static void touches_cancelled(id self, SEL cmd, id set, id ev)
 
 /* ------------------------------------------------------------------ the view controller */
 
+/* The view the game is drawn in */
 static void vc_load_view(id self, SEL cmd)
 {
     (void)cmd;
@@ -719,6 +750,7 @@ static void vc_load_view(id self, SEL cmd)
     msg_set(self, "setView:", g_view);                 /* the controller keeps it; g_view keeps its own reference */
 }
 
+/* The graphics, once the view is there */
 static void vc_did_load(id self, SEL cmd)
 {
     (void)cmd;
@@ -750,6 +782,7 @@ static NSUInteger vc_orientations(id self, SEL cmd) { (void)self; (void)cmd; ret
 
 /* ------------------------------------------------------------------ app and scene delegates */
 
+/* Where the app starts: its folders, its settings */
 static BOOL app_did_finish(id self, SEL cmd, id app, id options)
 {
     (void)self; (void)cmd; (void)options;
@@ -777,6 +810,7 @@ static BOOL app_did_finish(id self, SEL cmd, id app, id options)
 
 static void app_will_terminate(id self, SEL cmd, id app) { (void)self; (void)cmd; (void)app; app_suspend(&g_app); }
 
+/* The window */
 static void scene_connect(id self, SEL cmd, id scene, id session, id options)
 {
     (void)self; (void)cmd; (void)session;
@@ -793,6 +827,7 @@ static void scene_resign(id self, SEL cmd, id scene) { (void)self; (void)cmd; (v
 static id scene_window(id self, SEL cmd) { (void)self; (void)cmd; return g_window; }
 static void scene_set_window(id self, SEL cmd, id w) { (void)self; (void)cmd; (void)w; }
 
+/* Our Objective-C classes, made from C */
 static void register_classes(void)
 {
     Class c = make_class("PNSAppDelegate", "UIResponder");

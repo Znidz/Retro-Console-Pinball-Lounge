@@ -42,6 +42,7 @@ static long trace_from, trace_to;
 /* -writewatch ADDR F0 F1: every write to a work RAM byte, with the writer and its stack */
 static int ww_addr = -1;
 static long ww_from, ww_to;
+/* Who writes this byte of work RAM */
 static void on_ww(GBC *g, uint16_t addr, uint8_t v, void *u)
 {
     (void)u;
@@ -63,6 +64,7 @@ static long qw_n[2][2];
 /* main-program writes to the palettes (FF69 / FF6B), grouped by the instruction */
 static struct { uint16_t pc; uint8_t bank, page, reg; long n; } palw[64];
 static int npalw;
+/* What the game is running */
 static void trace(GBC *g, void *u)
 {
     (void)u;
@@ -119,6 +121,7 @@ static struct { int page, stage, mode; uint16_t w[4], lo, hi; long n, first; } o
 static int n_ot;
 static struct { uint16_t pc, ret, lo, hi; uint8_t bank; long n; } writers[64];
 static int nwriters;
+/* Who writes this place of the video memory */
 static void on_vram(GBC *g, int page, int bank, uint16_t off, uint8_t v, void *u)
 {
     (void)u;
@@ -186,6 +189,7 @@ static void on_vram(GBC *g, int page, int bank, uint16_t off, uint8_t v, void *u
     }
 }
 
+/* The picture in a file */
 static void shot(const char *what)
 {
     if (!shots || nshots >= maxshots) return;
@@ -200,6 +204,7 @@ static uint8_t rd(uint16_t a) { return gbc_read(&pb.g, a); }
 
 static long stale_events, window_field_tiles;
 static uint8_t stale_seen[2][384];
+/* The status bar shows the tiles last written for it: none of them went to the other page of video memory */
 static void check_window(void)
 {
     GBCState *s = &pb.g.s;
@@ -394,6 +399,7 @@ static uint32_t churn_prev[GBC_PAGES][18][24], churn_old[GBC_PAGES][18][24];
 static long churn_when[GBC_PAGES][18][24];
 static long churn[2], churn_frames[2];          /* [0] ball's half, [1] other half */
 static long flicker[2], redraw_cells, redraws, last_refresh_count;
+/* How much of the table changes from a frame to the next */
 static void churn_stats(void)
 {
     GBCState *s = &pb.g.s;
@@ -431,6 +437,7 @@ static void churn_stats(void)
     last_refresh_count = pb.st.stats_refresh;
 }
 
+/* A set of tiles, as ranges of their numbers (`b`: only those in both sets) */
 static void print_set(const char *name, long a[2][384], long b[2][384])
 {
     fprintf(stderr, "%s:", name);
@@ -486,6 +493,7 @@ static void hist_trace(GBC *g, void *u)
     }
 }
 
+/* Where the processor spends its time */
 static void hist_report(void)
 {
     for (int n = 0; n < 12; n++) {
@@ -497,6 +505,7 @@ static void hist_report(void)
     }
 }
 
+/* A half of the table as the game itself would load it now */
 static bool fresh_half(uint8_t stage, int page, GBCPage *out)
 {
     GBC *g = &pb.g;
@@ -541,6 +550,7 @@ static bool fresh_half(uint8_t stage, int page, GBCPage *out)
     return ok;
 }
 
+/* What is shown against that: any difference is a bug of ours */
 static void oracle(void)
 {
     static GBCState save;
@@ -651,6 +661,7 @@ static void on_merge(void *p, uint16_t addr, uint8_t before, uint8_t after, int 
     if (!gbc_read(&pb.g, W_InSpecialMode)) return;
     merges_n[addr - 0xC000][gbc_read(&pb.g, W_CurrentStage) & 1]++;
 }
+/* The bytes on which the two halves did not agree */
 static void merges_report(void)
 {
     fprintf(stderr, "merged during special modes (address: merges with the ball at the top / at the bottom):\n");
@@ -682,6 +693,7 @@ static bool force_repeat;                       /* -forcerepeat: again each time
  * 11 Meowth, 13 Diglett, 15 Seel), again each time the ball is back on a table */
 static int bonus_list[8], bonus_n, bonus_next;
 static long bonus_at, bonus_last = -100000, bonus_count, bonus_frames[16];
+/* Sends the ball to a bonus stage */
 static bool hk_bonus(GBC *g)
 {
     if (!bonus_n || g->frozen || frames < bonus_at || frames < bonus_last + 1500) return false;
@@ -697,6 +709,7 @@ static bool hk_bonus(GBC *g)
     return false;
 }
 
+/* Starts a mode by the game's own routine */
 static bool hk_force(GBC *g, void *u)
 {
     (void)u;
@@ -729,6 +742,7 @@ static bool hk_force(GBC *g, void *u)
     return true;
 }
 
+/* How that mode ended */
 static void force_report(void)
 {
     static int reported;
@@ -747,6 +761,7 @@ static void force_report(void)
  * slot openings are counted. */
 static bool evocheck;
 static long evo_frames, evo_bad, evo_collects, evo_opens;
+/* An evolution goes through its steps */
 static void evo_check(void)
 {
     static uint8_t last_n, last_open;
@@ -774,6 +789,7 @@ static void evo_check(void)
 static bool hudcheck;
 static long hud_bad;
 static struct { uint16_t pc, ret; uint8_t bank, frozen, page, stage, v; long frame; } hud_w[0xC0];
+/* Who writes the status bar's text */
 static void on_wram(GBC *g, uint16_t a, uint8_t v, void *u)
 {
     (void)u;
@@ -784,6 +800,7 @@ static void on_wram(GBC *g, uint16_t a, uint8_t v, void *u)
     hud_w[i].ret = (uint16_t)(gbc_read(g, g->s.sp) | (gbc_read(g, (uint16_t)(g->s.sp + 1)) << 8));
     hud_w[i].frame = frames;
 }
+/* The status bar shows what it should */
 static void hud_check(void)
 {
     uint8_t st = rd(W_CurrentStage);
@@ -850,6 +867,7 @@ static void hud_check(void)
 static int st_fail;
 #define ST_CHECK(c, ...) do { bool ok_ = (c); printf("%s ", ok_ ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); if (!ok_) st_fail++; } while (0)
 
+/* A sum of the machine: two runs that should be the same are */
 static uint32_t machine_hash(void)
 {
     uint32_t h = 2166136261u;
@@ -859,6 +877,7 @@ static uint32_t machine_hash(void)
     return h;
 }
 
+/* A frame */
 static void run1(uint8_t held)
 {
     pb_run_frame(&pb, held);
@@ -869,6 +888,7 @@ static void run1(uint8_t held)
 
 static uint8_t fixed_input(int i) { return (uint8_t)(((i / 7) % 3 == 0 ? GBC_LEFT : 0) | ((i / 11) % 2 ? GBC_A : 0)); }
 
+/* Saves, loads and runs that must give the same machine */
 static int selftest(void)
 {
     /* into a game: the start of the bot game (seed 11 reaches the Red field) */
@@ -925,6 +945,7 @@ static int selftest(void)
     return st_fail ? 1 : 0;
 }
 
+/* A long game played by a bot, with the checks asked for */
 int main(int argc, char **argv)
 {
     engine_from_env();

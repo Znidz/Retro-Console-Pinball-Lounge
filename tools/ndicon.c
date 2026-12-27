@@ -20,6 +20,7 @@
 
 #define BLUE 0xFF005AFFu
 
+/* The icon in a file, at a size */
 static int write_icon(const char *path, int size, int scale, bool key, uint32_t bg)
 {
     uint32_t k[ND_ICON * ND_ICON];
@@ -154,6 +155,7 @@ static int write_icns(const char *path)
     return fclose(f) ? 1 : 0;
 }
 
+/* Which icon to write */
 int main(int argc, char **argv)
 {
     if (argc == 3 && !strcmp(argv[1], "-icns")) return write_icns(argv[2]);

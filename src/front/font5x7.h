@@ -143,6 +143,7 @@ typedef struct { uint32_t cp; uint8_t rows[FONT_ROWS]; } FontGlyph;
 static FontGlyph font_glyphs[sizeof font_src / sizeof font_src[0]];
 static int font_ready;
 
+/* The letters from their drawing in text to bits */
 static void font_init(void)
 {
     if (font_ready) return;
@@ -159,6 +160,7 @@ static void font_init(void)
     font_ready = 1;
 }
 
+/* A letter; `?` for one that is not there */
 static inline const FontGlyph *font_glyph(uint32_t cp)
 {
     if (!font_ready) font_init();

@@ -107,6 +107,7 @@ struct SntWork {
     Crew crew;
 };
 
+/* What is known of this game, by the title in its header; NULL: not one of ours */
 const SntProfile *snt_profile(const uint8_t *rom, size_t size)
 {
     char title[32];
@@ -130,6 +131,7 @@ static int camera(const SntProfile *p, Sn *sn, const Ppu *u)
     return c + (int8_t)(v - p->cam_plane - c);              /* the word may be a frame ahead of the scroll */
 }
 
+/* The console shows a table: its picture chip is set as only the tables set it */
 static bool on_table(const SntProfile *p, const Ppu *u)
 {
     if (u->mode != 1 || u->forcedBlank) return false;
@@ -150,6 +152,7 @@ static int ball_x(const SntProfile *p, const uint8_t *r)
     return ((r[0x36] | r[0x37] << 8 | r[0x38] << 16) >> 10) - 7;
 }
 
+/* The ball's row on the table, from the game's memory */
 static int ball_y(const SntProfile *p, const uint8_t *r)
 {
     if (p->id == SNT_JAKI) return sn_word(r, 0x658) - 6;
@@ -277,6 +280,7 @@ static void hold(Echo *e)
     }
 }
 
+/* Called at each line an echo draws: kept with its colours as numbers, without its ball */
 static bool echo_line(void *arg, Ppu *u, int line)
 {
     Echo *e = (Echo *)arg;
@@ -341,6 +345,7 @@ static void echo_run(void *job)
         { e->state = E_OFF; e->t->k->wait = 120; }
 }
 
+/* The machines of the echoes and room for their lines */
 static bool echoes_open(SnTall *t)
 {
     SntWork *k = t->k;
@@ -364,6 +369,7 @@ static bool echoes_open(SnTall *t)
     return true;
 }
 
+/* The echoes and their lines freed */
 static void echoes_free(SnTall *t)
 {
     SntWork *k = t->k;
@@ -460,6 +466,7 @@ static const uint32_t *echo_row(const SnTall *t, int rl)
     return best;
 }
 
+/* A game's table: its picture, its record and its echoes. -1: not enough memory */
 int snt_init(SnTall *t, const SntProfile *p, Sn *sn)
 {
     memset(t, 0, sizeof *t);
@@ -492,6 +499,7 @@ int snt_init(SnTall *t, const SntProfile *p, Sn *sn)
     return 0;
 }
 
+/* All of it freed */
 void snt_free(SnTall *t)
 {
     bat_free(t->bat);
@@ -505,6 +513,7 @@ void snt_free(SnTall *t)
     memset(t, 0, sizeof *t);
 }
 
+/* A saved game loaded: the table is recognised again; what was recorded of it still holds */
 void snt_reset(SnTall *t)
 {
     if (t->bat) { bat_reset(t->bat); return; }
@@ -555,6 +564,7 @@ static void screen_rows(SnTall *t, int line, int n, int y)
     }
 }
 
+/* The score, above or under the table as in the game */
 static void displays(SnTall *t)
 {
     const SntProfile *p = t->p;
@@ -569,6 +579,7 @@ static void displays(SnTall *t)
     } else screen_rows(t, p->line1, p->hud_bottom, t->h - p->hud_bottom);
 }
 
+/* A clock, to see whether the echoes make the phone late */
 static int64_t now_us(void)
 {
     struct timespec s;
@@ -576,6 +587,7 @@ static int64_t now_us(void)
     return (int64_t)s.tv_sec * 1000000 + s.tv_nsec / 1000;
 }
 
+/* A frame of the game, the echoes beside it, and the whole table made from both */
 void snt_run_frame(SnTall *t)
 {
     if (t->bat) { bat_run_frame(t->bat); return; }
@@ -604,6 +616,7 @@ void snt_run_frame(SnTall *t)
     memcpy(t->pic, sn_screen(t->sn), 256 * 224 * sizeof(uint32_t));
 }
 
+/* The size the screen is laid out for: the table's, on every screen of the game, so that nothing jumps */
 void snt_layout_size(const SnTall *t, int *w, int *h)
 {
     const SntProfile *p = t->p;
@@ -612,6 +625,7 @@ void snt_layout_size(const SnTall *t, int *w, int *h)
     *h = p->hud_top + lines(p) + p->hud_bottom;
 }
 
+/* The rows that scroll with the ball; the score's stay */
 bool snt_edges(const SnTall *t, int *y0, int *y1, bool *left, bool *right)
 {
     if (!t->table) return false;
@@ -621,6 +635,7 @@ bool snt_edges(const SnTall *t, int *y0, int *y1, bool *left, bool *right)
     return true;
 }
 
+/* The row the view follows: the middle of what the console itself shows */
 int snt_focus_y(const SnTall *t)
 {
     if (!t->table) return -1;
@@ -643,6 +658,7 @@ static size_t rle(const uint8_t *s, size_t n, uint8_t *o)
     return k;
 }
 
+/* The table's record, packed, to be saved with the game: a table once seen is whole at once the next time. NULL: nothing new */
 uint8_t *snt_memo_save(SnTall *t, size_t *size, bool always)
 {
     const SntProfile *p = t->p;
@@ -670,6 +686,7 @@ uint8_t *snt_memo_save(SnTall *t, size_t *size, bool always)
     return NULL;
 }
 
+/* A record saved before; anything that does not fit this game is left out */
 void snt_memo_load(SnTall *t, const uint8_t *d, size_t size)
 {
     const SntProfile *p = t->p;

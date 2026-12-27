@@ -56,6 +56,7 @@
 static Desk D;
 static bool running = true;
 
+/* A clock in seconds */
 static double now_s(void)
 {
     struct timespec t;
@@ -78,6 +79,7 @@ static XShmSegmentInfo shm;
 static bool use_shm;
 static GC gc;
 
+/* The picture shared with the X server freed */
 static void image_free(void)
 {
     if (!img) return;
@@ -129,6 +131,7 @@ static bool image_make(int w, int h)
     return img != NULL;
 }
 
+/* The window drawn */
 static void present(void)
 {
     if (!win || win_w <= 0 || win_h <= 0) return;
@@ -141,6 +144,7 @@ static void present(void)
     XFlush(dpy);
 }
 
+/* The window's title */
 static void set_title(void)
 {
     const char *t = D.pb && D.pb->rom->id == PB_ROM_GENERATIONS ? APP_TITLE " - Generations" : APP_TITLE;
@@ -165,6 +169,7 @@ static void set_icon(void)
     XChangeProperty(dpy, win, a_icon, XA_CARDINAL, 32, PropModeReplace, (const unsigned char *)data, (int)k);
 }
 
+/* The window manager is asked for the whole screen, or for the window back */
 static void set_fullscreen(bool on)
 {
     if (on == fullscreen) return;
@@ -197,6 +202,7 @@ static void reshape(void)
     XResizeWindow(dpy, win, (unsigned)w, (unsigned)h);
 }
 
+/* The window, and what is said to the window manager. false: no X display */
 static bool create_window(void)
 {
     dpy = XOpenDisplay(NULL);
@@ -239,6 +245,7 @@ static bool create_window(void)
 
 /* ------------------------------------------------------------------ keys */
 
+/* A key of X as one of ours (DK_*) */
 static unsigned key_of(KeySym k)
 {
     if (k >= XK_a && k <= XK_z) return (unsigned)('A' + (k - XK_a));
@@ -304,6 +311,7 @@ static SoundPacer snd;
 static Pacer pacer;
 static bool silent;                   /* -selftest: silence (the card still paces the sound) */
 
+/* The sound card, by ALSA. None: the game goes on without */
 static void audio_open(void)
 {
     if (snd_pcm_open(&pcm, "default", SND_PCM_STREAM_PLAYBACK, SND_PCM_NONBLOCK) < 0) { pcm = NULL; return; }
@@ -321,6 +329,7 @@ static void audio_open(void)
     sound_restart(&snd, now_s());
 }
 
+/* What is left is heard, then the card is closed */
 static void audio_close(void)
 {
     if (!pcm) return;
@@ -330,6 +339,7 @@ static void audio_close(void)
     audio_ok = false;
 }
 
+/* The sound stopped for a moment, or on again */
 static void audio_hold(bool hold)
 {
     if (pcm) snd_pcm_pause(pcm, hold ? 1 : 0);
@@ -378,6 +388,7 @@ static struct {
 } st;
 static bool selftest;
 
+/* The game's sound kept in step with the card's clock (pacing.h) */
 static int audio_pace(double t, int frames_left)
 {
     if (!audio_ok) return SOUND_KEEP;
@@ -439,6 +450,7 @@ static struct {
 static int npads;
 static double pad_scan_t;
 
+/* A gamepad, if this device is one and can be read */
 static void pad_add(const char *path)
 {
     for (int i = 0; i < npads; i++) if (!strcmp(pads[i].path, path)) return;
@@ -479,6 +491,7 @@ static void pad_add(const char *path)
     }
 }
 
+/* The gamepads there are now */
 static void pads_scan(void)
 {
     DIR *dir = opendir("/dev/input");
@@ -493,12 +506,14 @@ static void pads_scan(void)
     closedir(dir);
 }
 
+/* A stick or a trigger, -1 to 1 */
 static double axis(int i, int a, int v)
 {
     int lo = pads[i].lo[a], hi = pads[i].hi[a];
     return hi > lo ? 2.0 * (v - lo) / (hi - lo) - 1.0 : 0;
 }
 
+/* Something moved on a gamepad: its inputs as desk_pad wants them */
 static void pad_event(int i, const struct input_event *ev)
 {
     long *in = &pads[i].in;
@@ -571,6 +586,7 @@ static long pads_poll(void)
     return npads ? in : -1;
 }
 
+/* The motors of the gamepads, on or off */
 static void pads_rumble(bool on)
 {
     for (int i = 0; i < npads; i++) {
@@ -586,6 +602,7 @@ static void pads_rumble(bool on)
 
 /* ------------------------------------------------------------------ the ROM */
 
+/* A ROM opened; `report`: said if it cannot be */
 static bool try_rom(const char *path, bool report)
 {
     char full[PATH_MAX], err[1024];
@@ -660,6 +677,7 @@ static void dropped(const char *uris)
 
 /* ------------------------------------------------------------------ events */
 
+/* What a key asked of the window (DESK_*) */
 static void do_action(int a)
 {
     switch (a) {
@@ -671,6 +689,7 @@ static void do_action(int a)
     }
 }
 
+/* A file dragged onto the window: what X expects as an answer */
 static void dnd_reply(Atom type, long accept)
 {
     XEvent r;
@@ -686,6 +705,7 @@ static void dnd_reply(Atom type, long accept)
     XSendEvent(dpy, dnd_source, False, NoEventMask, &r);
 }
 
+/* What X has to say: keys, the mouse, the size, files dropped */
 static void events(void)
 {
     while (XPending(dpy)) {
@@ -772,6 +792,7 @@ static void selftest_shot(void)
 
 /* ------------------------------------------------------------------ main */
 
+/* The settings, the ROM, then a frame at a time until the window is closed */
 int main(int argc, char **argv)
 {
     /* the settings: $XDG_CONFIG_HOME/pinball-ns, else ~/.config/pinball-ns */

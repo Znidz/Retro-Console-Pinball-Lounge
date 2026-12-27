@@ -87,6 +87,7 @@ void gbc_exec_prepare_time(GBC *g)
     x->limit = x->special ? 0 : x->dl24 < x->frame_end ? x->dl24 : x->frame_end;
 }
 
+/* The shortcuts of the fast interpreter: where each 4 KB of memory is, how long until something happens */
 void gbc_exec_prepare(GBC *g)
 {
     GBCState *s = &g->s;
@@ -236,6 +237,7 @@ static inline void vram_write(GBCFast *x, uint16_t a, uint8_t v)
     if (m && a >= x->vmir_a0 && a < x->vmir_a1) m[a] = v;
 }
 
+/* The most common bank change, without leaving the fast loop */
 static inline void mbc5_write(GBC *g, uint16_t a, uint8_t v)
 {
     GBCState *s = &g->s;
@@ -641,12 +643,14 @@ void gbc_asm_tick(GBC *g, int t)
     gbc_exec_prepare_time(g);
 }
 
+/* A write the assembly leaves to C */
 void gbc_asm_write(GBC *g, uint16_t addr, uint8_t v)
 {
     gbc_write(g, addr, v);
     gbc_exec_prepare(g);
 }
 
+/* An instruction the assembly leaves to C */
 void gbc_asm_op(GBC *g, int op)
 {
     GBCState *s = &g->s;
@@ -677,6 +681,7 @@ int gbc_cpu_run(GBC *g, int64_t *budget);
 
 bool gbc_exec_has_asm(void) { return true; }
 
+/* Runs until the frame's end, or an address: the interpreter written by tools/gencpu.c */
 int gbc_exec_asm(GBC *g, int mode, uint16_t stop_pc, uint16_t stop_sp, int64_t *budget, uint64_t start)
 {
     GBCFast *x = &g->fast;
@@ -717,6 +722,7 @@ int gbc_exec_asm(GBC *g, int mode, uint16_t stop_pc, uint16_t stop_sp, int64_t *
 #else
 /* no assembly version on this platform (or not built with it): the C one */
 bool gbc_exec_has_asm(void) { return false; }
+/* No assembly on this processor: the one in C */
 int gbc_exec_asm(GBC *g, int mode, uint16_t stop_pc, uint16_t stop_sp, int64_t *budget, uint64_t start)
 {
     return gbc_exec_c(g, mode, stop_pc, stop_sp, budget, start);

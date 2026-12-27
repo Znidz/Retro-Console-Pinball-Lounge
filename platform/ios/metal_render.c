@@ -140,12 +140,14 @@ static const char *MSL =
 typedef struct { float rect[4], color[4], border[4], radius, bw, pad[2]; } ShapeU;   /* 64 bytes */
 typedef struct { float frect[4], texsize[2], scale[2], fsize[2], filter, colors, keyed, pad[3]; } GameU;    /* 64 bytes */
 
+/* What went wrong, for the screen */
 static void set_error(MtlRenderer *r, const char *what, id err)
 {
     id d = err ? msg(err, "localizedDescription") : nil;
     snprintf(r->error, sizeof r->error, "%s%s%s", what, d ? ": " : "", d ? cstr(d) : "");
 }
 
+/* A program for the graphics chip, from our shaders */
 static id make_pso(MtlRenderer *r, id lib, const char *fs)
 {
     id vf = msg_id(lib, "newFunctionWithName:", nsstr("vs_main"));
@@ -174,6 +176,7 @@ static id make_pso(MtlRenderer *r, id lib, const char *fs)
     return pso;
 }
 
+/* Room for a picture */
 static id make_texture(MtlRenderer *r, NSUInteger format, NSUInteger w, NSUInteger h)
 {
     id d = MSG(id, (NSUInteger, NSUInteger, NSUInteger, BOOL), CLASS("MTLTextureDescriptor"),
@@ -183,6 +186,7 @@ static id make_texture(MtlRenderer *r, NSUInteger format, NSUInteger w, NSUInteg
     return msg_id(r->device, "newTextureWithDescriptor:", d);
 }
 
+/* A picture sent there */
 static void upload(id tex, int w, int h, const void *data, int bytes_per_row)
 {
     PnsRegion rg = { { 0, 0, 0 }, { (NSUInteger)w, (NSUInteger)h, 1 } };
@@ -190,6 +194,7 @@ static void upload(id tex, int w, int h, const void *data, int bytes_per_row)
         rg, 0, data, (NSUInteger)bytes_per_row);
 }
 
+/* The programs and the pictures. false: `error` says why */
 bool mr_init(MtlRenderer *r, id device)
 {
     memset(r, 0, sizeof *r);
@@ -234,6 +239,7 @@ bool mr_init(MtlRenderer *r, id device)
     return true;
 }
 
+/* A colour, for a shader */
 static void rgba(float out[4], uint32_t c)
 {
     out[0] = ((c >> 16) & 255) / 255.f;
@@ -252,12 +258,14 @@ static float *vspace(float *vb, int *used, int n_floats, id enc, id buf)
     return p;
 }
 
+/* The points sent before, drawn */
 static void draw(id enc, int prim, int count)
 {
     MSG(void, (NSUInteger, NSUInteger, NSUInteger), enc, "drawPrimitives:vertexStart:vertexCount:",
         (NSUInteger)prim, 0, (NSUInteger)count);
 }
 
+/* The list drawn, from the back to the front (gles_render.c and softui.h do the same) */
 void mr_frame(MtlRenderer *r, id layer, const UiList *l, int w, int h, const uint32_t *px, int stride, int fw, int fh)
 {
     if (!r->ok || w <= 0 || h <= 0) return;

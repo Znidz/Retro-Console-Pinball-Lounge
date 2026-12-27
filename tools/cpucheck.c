@@ -25,6 +25,7 @@ static uint8_t rom[8 << 20];
 static size_t rom_size;
 static uint32_t rng = 1;
 
+/* Random numbers, the same for the same seed */
 static uint32_t rnd(void)
 {
     rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
@@ -41,6 +42,7 @@ static const struct { const char *name; size_t off, size; } FIELDS[] = {
     F(frame_count), F(lcd_off_since), F(rumble_frames),
 };
 
+/* The name of what differs between two machines */
 static const char *field_of(size_t off)
 {
     for (size_t i = 0; i < sizeof FIELDS / sizeof FIELDS[0]; i++)
@@ -50,6 +52,7 @@ static const char *field_of(size_t off)
 
 static long checks, double_speed;          /* checks made in double speed (2.9) */
 
+/* The registers before an instruction */
 static void trace_print(GBC *g, void *u)
 {
     const GBCState *s = &g->s;
@@ -60,6 +63,7 @@ static void trace_print(GBC *g, void *u)
 
 /* the watched work RAM bytes (gbc_add_watch): every call, its address and value, on both */
 static uint64_t watch_sum[2];
+/* A byte written: both interpreters must write the same, in the same order */
 static void on_watch(GBC *g, uint16_t addr, uint8_t v, void *u)
 {
     int m = g == &A ? 0 : 1;
@@ -97,6 +101,7 @@ static void step_both(void)
     gbc_step(&B);
 }
 
+/* The ROM */
 static bool load(const char *path)
 {
     FILE *f = fopen(path, "rb");
@@ -107,6 +112,7 @@ static bool load(const char *path)
     return true;
 }
 
+/* The same ROM in two machines, one for each interpreter */
 static void init_both(void)
 {
     int keep = gbc_default_engine;
@@ -116,6 +122,7 @@ static void init_both(void)
     gbc_default_engine = keep;
 }
 
+/* A game played by both: the first difference stops it */
 static int check_rom(const char *path, long n)
 {
     if (!load(path)) return 2;
@@ -172,6 +179,7 @@ static bool slice_both(long k)
     return true;
 }
 
+/* The same with programs made at random */
 static int check_fuzz(uint32_t seed, long programs, long len, bool slices)
 {
     rng = seed ? seed : 1;
@@ -279,6 +287,7 @@ static int check_fuzz(uint32_t seed, long programs, long len, bool slices)
     return 0;
 }
 
+/* Which of the two */
 int main(int argc, char **argv)
 {
     engine_from_env();

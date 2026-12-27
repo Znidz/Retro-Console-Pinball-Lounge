@@ -33,6 +33,7 @@ static bool lut_ready;
  * (left pixel in the low byte), are SPREAD[lo] | SPREAD[hi] << 1; SPREAD_X for an X-flipped tile. */
 static uint64_t SPREAD[256], SPREAD_X[256];
 
+/* tables: a tile's bits as pixels, 5 bits of a colour as 8 */
 static void init_lut(void)
 {
     for (int i = 0; i < 32; i++) c5to8[i] = (uint8_t)((i * 255 + 15) / 31);
@@ -60,6 +61,7 @@ static void init_lut(void)
     lut_ready = true;
 }
 
+/* A colour of a palette as 0x00RRGGBB */
 static inline uint32_t rgb555(const uint8_t *pal, int idx)
 {
     uint16_t c = (uint16_t)(pal[idx * 2] | (pal[idx * 2 + 1] << 8));
@@ -93,6 +95,7 @@ static const uint32_t *pal_cached(GBC *g, int page, int obj)
     return rgb;
 }
 
+/* 8 pixels of a tile, one a byte */
 static inline uint64_t tile_row(uint8_t lo, uint8_t hi, bool xflip)
 {
     return xflip ? (SPREAD_X[lo] | SPREAD_X[hi] << 1) : (SPREAD[lo] | SPREAD[hi] << 1);
@@ -102,6 +105,7 @@ static inline uint64_t tile_row(uint8_t lo, uint8_t hi, bool xflip)
 #if defined(__clang__) || defined(__GNUC__)
 __attribute__((target("ssse3")))
 #endif
+/* The same in colours, 8 at once */
 static void tile_rgb_ssse3(uint32_t *o, uint64_t ci8, const uint32_t *pc)
 {
     __m128i pal = _mm_loadu_si128((const __m128i *)pc);          /* 4 colours, 16 bytes */
@@ -134,6 +138,7 @@ static inline void tile_rgb(uint32_t *o, uint64_t ci8, const uint32_t *pc)
 #endif
 }
 
+/* Whether the picture chip asks for an interrupt now */
 void gbc_ppu_stat_check(GBC *g)
 {
     GBCState *s = &g->s;
@@ -150,6 +155,7 @@ void gbc_ppu_stat_check(GBC *g)
     p->stat_line = line;
 }
 
+/* The picture from its first line */
 void gbc_ppu_reset(GBC *g)
 {
     GBCState *s = &g->s;
@@ -171,6 +177,7 @@ void gbc_ppu_reset(GBC *g)
     gbc_ppu_stat_check(g);
 }
 
+/* $FF40: the screen switched on or off, its layers */
 void gbc_ppu_lcdc_write(GBC *g, uint8_t v)
 {
     GBCState *s = &g->s;
@@ -216,6 +223,7 @@ static void draw_window_line(const GBCPage *pg, const uint32_t *rgb, uint8_t lcd
     }
 }
 
+/* How many 0 bits before the first 1 */
 static inline int ctz64(uint64_t v)
 {
 #ifdef _MSC_VER
@@ -321,6 +329,7 @@ void gbc_render_page_line(GBC *g, int page, int ly, uint32_t *out, int width, in
     gbc_render_band_line(g, page, ly, out, width, flags, 0);
 }
 
+/* A line of any page and any width: not only the 160 pixels of the console */
 void gbc_render_band_line(GBC *g, int page, int ly, uint32_t *out, int width, int flags, uint8_t wy_high)
 {
     GBCState *s = &g->s;
@@ -403,6 +412,7 @@ void gbc_render_band_line(GBC *g, int page, int ly, uint32_t *out, int width, in
     }
 }
 
+/* The colours at the start of a picture, for all of it */
 static void latch_palettes(GBC *g)
 {
     for (int p = 0; p < GBC_PAGES; p++) {
@@ -411,17 +421,20 @@ static void latch_palettes(GBC *g)
     }
 }
 
+/* The background's colours this picture is drawn with */
 const uint8_t *gbc_frame_bgpal(const GBC *g, int page)
 {
     return g->pal_latch ? g->pal_frame[page][0] : g->s.page[page].bgpal;
 }
 
+/* One set of colours for a picture, though the game changes them on its way down */
 void gbc_set_frame_palettes(GBC *g, bool on)
 {
     g->pal_latch = on;
     latch_palettes(g);
 }
 
+/* A line of the console's time: the line of each band */
 static void render_bands(GBC *g, int ly)
 {
     GBCState *s = &g->s;
@@ -441,6 +454,7 @@ static void render_bands(GBC *g, int ly)
     if (s->ppu.win_drawn_line) s->ppu.win_line++;
 }
 
+/* The picture chip catches up with the processor */
 void gbc_ppu_update(GBC *g)
 {
     GBCState *s = &g->s;

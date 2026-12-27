@@ -8,22 +8,48 @@ On the original consoles you saw a small window that scrolled after the ball. He
 
 > **You need your own ROMs.** No game is included here or in the app. Please don't add ROMs to this repository, its issues or its releases.
 
-## The games
+## What it does
 
-| Console | Game | On screen |
-|---|---|---|
-| Game Boy | Super Robot Pinball (English patch) | The whole table |
-| | Pokémon Pinball (US) | Both halves of each table together |
-| | Pokémon Pinball Generations 1.6 | Both halves of each table together. Add your Pokémon Pinball ROM and the patch, in any order; it then takes the original's place in the list |
-| | Kirby's Pinball Land, original or DX | Three floors in one table |
-| | Revenge of the 'Gator, original or Gator Gold | Four floors in one table |
-| | Little Mermaid II: Pinball Frenzy | The whole table |
-| Mega Drive | Psycho Pinball | The whole table, the score display above it |
-| | Devil Crash MD (Japan) | The whole table, the score above it |
-| Game Boy Advance | Pokémon Pinball: Ruby & Sapphire (US) | Each table whole, the score, timer, coins and balls in a bar under it |
-| Super Nintendo | Battle Pinball (Japan) | each stage's three boards stacked as one table, all alive; the enemy's board alone, at full width |
+- **The whole table at once**, and alive: lights, creatures and flippers keep going on the parts away from the ball, which the console did not even draw.
+- **Ten games from five consoles**: Game Boy, Game Boy Color, Mega Drive, Super Nintendo, Game Boy Advance.
+- **Or full width**, following the ball up and down.
+- **Vibration that tells what was hit**: walls, flippers, bumpers, holes, and how hard.
+- **Buttons in the style of each console**, in the game's colours; or none on the screen, with taps for the flippers, swipes or the phone's own movement for the nudge; or a gamepad.
+- **Screen filters**: dots and Game Boy screens, scanlines, S-Video and RF televisions.
+- **Colour patches** (IPS, BPS) applied for you, in any order.
+- **Each game goes on where you left it**, with a quick save of its own.
+- **A version for handhelds** such as the R36S, and code for Windows, macOS and Linux.
 
-Lights, creatures and flippers keep going on the parts of the table away from the ball. Bonus stages, boss floors and menus are the game's own screens, centred.
+## Compatible games and ROMs
+
+| Console | Game | Version of the ROM | On screen |
+|---|---|---|---|
+| Game Boy Color | Pokémon Pinball | USA, Australia: exactly this one | Both halves of each table together |
+| | Pokémon Pinball Generations 1.6 | The one above and the 1.6 patch: exactly this one | The same. It takes the original's place in the list |
+| | Super Robot Pinball | Japan, with the English patch | The whole table |
+| | Little Mermaid II: Pinball Frenzy | USA | The whole table |
+| Game Boy | Kirby's Pinball Land | USA, Europe; or with the DX colour patch | Three floors in one table |
+| | Revenge of the 'Gator | USA, Europe; or with the Gator Gold colour patch | Four floors in one table |
+| Mega Drive | Psycho Pinball | Europe | The whole table, the score display above it |
+| | Devil Crash MD | Japan | The whole table, the score above it |
+| Super Nintendo | Battle Pinball | Japan | Each stage's three boards stacked as one table; the enemy's board alone, at full width |
+| Game Boy Advance | Pokémon Pinball: Ruby & Sapphire | USA | Each table whole, the score, timer, coins and balls in a bar under it |
+
+**[docs/ROMS.md](docs/ROMS.md)** has the size and the checksum of each, to compare with yours, and says what happens with other versions.
+
+Bonus stages, boss floors and menus are the game's own screens, centred.
+
+## What's new
+
+- **4.7** Pokémon Ruby & Sapphire has its sound (it was silent before).
+- **4.6** Generations takes the original Pokémon Pinball's place in the list; its patch can be added before or after the ROM.
+- **4.5** Vibration in every game, different for a wall, a flipper, a bumper, a hole. FULL, LIGHT or OFF.
+- **4.4** Buttons in the style of each console; the blur beside a table in the console's own pixels; taps, swipes and motion with the controls hidden.
+- **4.3** Faster on handhelds; a game you come back to is shown at once.
+- **4.2** Pokémon Pinball: Ruby & Sapphire.
+- **4.0** Screen filters, the CONSOLE surround, and the version for handhelds.
+
+Each version's details are in the [commits](../../commits/main).
 
 ## Getting started
 
@@ -33,7 +59,7 @@ Lights, creatures and flippers keep going on the parts of the table away from th
    - **+ ADD FOLDER** adds every game in a folder. The app looks there again each time it starts.
 3. Pick a game and play.
 
-Files can be `.gb`, `.gbc`, `.md`, `.bin`, `.gen`, `.sfc`, `.smc`, `.gba` or `.zip`. Games are recognised by what is in the file, not by its name.
+Files can be `.gb`, `.gbc`, `.md`, `.bin`, `.gen`, `.sfc`, `.smc`, `.gba`, `.ips`, `.bps` or `.zip`. Games are recognised by what is in the file, not by its name.
 
 ### Colour patches
 
@@ -82,11 +108,11 @@ If something looks wrong, open an issue with the game's name and what was happen
 
 - The ten games above, made as good as they can be. Dragon's Revenge, Crüe Ball, Jaki Crush, Pinball Dreams and Pinball Fantasies were in version 3.7 and are put aside for now: their code is kept ([what is wrong with them](docs/GAMES.md#put-aside)).
 - Later, perhaps: Sonic Spinball (Mega Drive)
-- The PortMaster version: measured and tuned on a real device, then perhaps offered to PortMaster's catalogue
+- The PortMaster version: measured on a real device, then perhaps offered to PortMaster's catalogue
 
 ## PortMaster handhelds
 
-A test version for handhelds with buttons, made for 640 × 480 screens such as the R36S's; other sizes work too. It has not been tried on a real device yet: if you try it, open an issue saying how it goes, with the `log.txt` it writes.
+A test version for handhelds with buttons, made for 640 × 480 screens such as the R36S's; other sizes work too. It has run on an R36S, where Psycho Pinball was slow; it has been made much faster since (4.1, 4.3), but not measured there again. If you try it, open an issue saying how it goes, with the `log.txt` it writes.
 
 1. Download `pinball-lounge.zip` from the [Releases page](../../releases/tag/latest) and unzip it into `roms/ports` on the card with your games. PortMaster must be installed; this port is not in its catalogue.
 2. Copy your ROMs into `roms/ports/pinball-lounge/roms`.
@@ -96,7 +122,7 @@ The buttons are in [its own README](platform/portmaster/port/pinball-lounge/READ
 
 ## Computers
 
-There is code for Windows, macOS and Linux too. Those builds play the Game Boy games only, and are less tested than Android.
+There is code for Windows, macOS and Linux too. Those builds play the Game Boy and Game Boy Color games only, and are less tested than Android. There is code for the iPhone as well, not tried on one with recent versions.
 
 | Action | Keyboard | Gamepad |
 |---|---|---|
@@ -118,10 +144,11 @@ To show the parts of a table the console is not drawing, the app runs silent cop
 
 ## Forking it, or working on it with an AI assistant
 
-Start with [AGENTS.md](AGENTS.md). It leads to:
+The source is commented throughout: each file says at its top what it is for, and the functions say what they do and why. Start with [AGENTS.md](AGENTS.md): the rules, the commands, a map of the files and the mistakes already made. It leads to:
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how a frame goes from the ROM to the screen;
 - [docs/GAMES.md](docs/GAMES.md): what was found out about each game (addresses, tables, flippers);
+- [docs/ROMS.md](docs/ROMS.md): the exact version of each ROM;
 - [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md): adding a table, step by step;
 - [docs/TESTING.md](docs/TESTING.md): the simulated phone and its commands;
 - [docs/DECISIONS.md](docs/DECISIONS.md): what the app must feel like, and what was tried and dropped;

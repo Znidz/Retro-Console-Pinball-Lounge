@@ -52,6 +52,7 @@ static void push_text(UiList *l, float x, float y, float px, uint32_t c, const c
     l->text_n += (int)len + 1;
 }
 
+/* A text centred on a point */
 static void push_text_c(UiList *l, float cx, float cy, float px, uint32_t c, const char *s)
 {
     push_text(l, floorf(cx - text_w(s, px) / 2 + 0.5f), floorf(cy - FONT_H * px / 2 + 0.5f), px, c, s);
@@ -95,11 +96,13 @@ static float push_para_at(UiList *l, float cx, float y, float maxw, float px, ui
     return y - y0;
 }
 
+/* A paragraph centred, its lines cut at `maxw`. Returns where the next one starts */
 static float push_para(UiList *l, float cx, float y, float maxw, float px, uint32_t c, const char *s)
 {
     return push_para_at(l, cx, y, maxw, px, c, s, false);
 }
 
+/* A box with a border and round corners */
 static void push_box(UiList *l, UiRect r, float radius, uint32_t fill, uint32_t border, float bw)
 {
     if (l->n >= UI_MAX_ITEMS) return;
@@ -125,6 +128,7 @@ static float pxsize(float v) { return v < 1 ? 1 : floorf(v); }
 
 /* ------------------------------------------------------------------ layout */
 
+/* The interface as at the first start */
 void ui_init(Ui *ui)
 {
     memset(ui, 0, sizeof *ui);
@@ -136,6 +140,7 @@ void ui_init(Ui *ui)
     for (int i = 0; i < UI_MAX_POINTERS; i++) { ui->ptr[i].id = -1; ui->ptr[i].key = -1; }
 }
 
+/* The parts of the screen the phone keeps */
 void ui_set_insets(Ui *ui, int top, int bottom, int left, int right, int corner)
 {
     if (top == ui->inset_t && bottom == ui->inset_b && left == ui->inset_l && right == ui->inset_r && corner == ui->corner) return;
@@ -143,6 +148,7 @@ void ui_set_insets(Ui *ui, int top, int bottom, int left, int right, int corner)
     if (ui->W > 0 && ui->H > 0) ui_layout(ui, ui->W, ui->H);
 }
 
+/* The screen's size */
 void ui_layout(Ui *ui, int W, int H)
 {
     ui->W = W;
@@ -227,12 +233,14 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     }
 }
 
+/* A filter's name in the menu */
 const char *ui_filter_name(int filter)
 {
     static const char *const NAME[UI_FILTERS] = { "NONE", "DOT", "LCD", "SCANLINES", "CRT S-VIDEO", "CRT RF", "GAME BOY COLOR", "GAME BOY GREEN" };
     return NAME[filter >= 0 && filter < UI_FILTERS ? filter : 0];
 }
 
+/* The filter after this one, of those for this console. `dmg`: GAME BOY GREEN has the ROM it needs */
 int ui_filter_next(int filter, bool tv, bool dmg)
 {
     static const int GB[] = { UI_FILTER_DOT, UI_FILTER_LCD, UI_FILTER_GBC, UI_FILTER_DMG, UI_FILTER_NONE };
@@ -340,12 +348,14 @@ static float ui_px(const Ui *ui)
 /* the bottom of the part of the screen the menu may take: above an 8BitDo FlipPad (its buttons play the menu) */
 static float free_bottom(const Ui *ui) { return ui->flippad && !ui->picker ? (float)ui_pad_top(ui) : (float)(ui->H - ui->inset_b) - ui->H * 0.02f; }
 
+/* The size of the title's letters: as large as fits, twice the text's at most */
 static float title_px(float w, float px)
 {
     float t = pxsize((w - px * 40) / text_w("Retro Console Pinball Lounge", 1.0f));
     return t > px * 2 ? px * 2 : t;
 }
 
+/* The menu's rows, as large as the screen allows */
 static void menu_layout(const Ui *ui, MenuBox *m)
 {
     memset(m, 0, sizeof *m);
@@ -366,6 +376,7 @@ static void menu_layout(const Ui *ui, MenuBox *m)
     m->box = (UiRect){ floorf((ui->W - w) / 2), floorf(top + (room - h) / 2), w, h };
 }
 
+/* Where a row is; groups of rows have a gap between them */
 static UiRect menu_row_rect(const MenuBox *m, int i)
 {
     float y = m->box.y + m->head + m->px * 4 + i * m->row;
@@ -373,6 +384,7 @@ static UiRect menu_row_rect(const MenuBox *m, int i)
     return (UiRect){ m->box.x + m->px * 4, y, m->box.w - m->px * 8, m->row };
 }
 
+/* The same for the tests, which touch the menu as a finger does */
 UiRect ui_menu_item(const Ui *ui, int i)
 {
     MenuBox m;
@@ -406,6 +418,7 @@ static void push_panel(const Ui *ui, UiList *l, UiRect b, float px, float head, 
     push_box(l, (UiRect){ b.x + px * 6, b.y + head - px, b.w - px * 12, px }, 0, COL_LINE, 0, 0);
 }
 
+/* The menu */
 static void draw_menu(const Ui *ui, UiList *l)
 {
     MenuBox m;
@@ -429,6 +442,7 @@ static void draw_menu(const Ui *ui, UiList *l)
 /* ---- the pages ABOUT */
 static int about_pages(const Ui *ui) { return ui->info[0] ? UI_ABOUT_PAGES : UI_ABOUT_PAGES - 1; }
 
+/* The pages of ABOUT */
 static const char *about_page_text(const Ui *ui, int page, const char **title)
 {
     static char buf[2048];
@@ -466,6 +480,7 @@ static float about_text(UiList *l, float x, float y, float w, float px, const ch
     return y - y0;
 }
 
+/* A page of ABOUT, its letters as large as fit */
 static void draw_about(const Ui *ui, UiList *l)
 {
     int pages = about_pages(ui), page = ui->about_page < pages ? ui->about_page : pages - 1;
@@ -496,6 +511,7 @@ static void draw_about(const Ui *ui, UiList *l)
     push_text_c(l, b.x + b.w / 2, b.y + b.h - foot / 2, px, COL_DIM, page + 1 < pages ? "TAP FOR MORE" : "TAP TO GO BACK");
 }
 
+/* The next page, or back to the menu after the last */
 static void about_next(Ui *ui)
 {
     if (ui->about_page < about_pages(ui) - 1) ui->about_page++;
@@ -516,6 +532,7 @@ static void draw_toast(const Ui *ui, UiList *l)
     push_para(l, ui->W / 2.0f, b.y + px * 6, w + px * 2, px, COL_TEXT, ui->toast);
 }
 
+/* The menu opened or closed; the fingers down before no longer count */
 void ui_open_menu(Ui *ui, bool open)
 {
     ui->menu_open = open;
@@ -527,6 +544,7 @@ void ui_open_menu(Ui *ui, bool open)
     ui->touch_buttons = 0;
 }
 
+/* A short message at the bottom of the screen */
 void ui_toast(Ui *ui, const char *msg, double seconds)
 {
     snprintf(ui->toast, sizeof ui->toast, "%s", msg);
@@ -571,6 +589,7 @@ uint8_t ui_tilt_buttons(const Ui *ui, uint8_t dirs)
     return nd_key_buttons(ND_PAD, dirs, true, true);
 }
 
+/* The console's buttons for a control touched: not the same on a table and in a menu */
 static uint8_t key_buttons(const Ui *ui, int key, uint8_t dirs, bool tee)
 {
     if ((ui->srp || ui->kirby || ui->gator) && ui->field && key == ND_PAD) return ui_tilt_buttons(ui, dirs ? dirs : ND_DIR_UP);
@@ -583,6 +602,7 @@ static uint8_t key_buttons(const Ui *ui, int key, uint8_t dirs, bool tee)
 #define NUDGE_FRAMES 8
 static bool swipes(const Ui *ui, float y) { return ui->nd.corners && ui->field && ui->touch_mode == UI_TOUCH_TILT && !under_game(ui, y); }
 
+/* Controls hidden: a finger moved across the middle of the screen nudges the table that way */
 static void swipe(Ui *ui, int slot, float x, float y)
 {
     float dx = x - ui->ptr[slot].x0, dy = y - ui->ptr[slot].y0, far = ui->W * 0.055f;      /* about 4 mm */
@@ -639,12 +659,14 @@ static uint8_t control_at(Ui *ui, float x, float y, bool play, int *key)
     return key_buttons(ui, k, dirs, ui->tee);
 }
 
+/* Which control is at a point, and its buttons */
 uint8_t ui_hit_test(Ui *ui, float x, float y, int *key)
 {
     nd_update(ui, ui->nd_fw, ui->nd_fh);
     return control_at(ui, x, y, on_play(ui, x, y), key);
 }
 
+/* The buttons of all the fingers together */
 static void recompute(Ui *ui)
 {
     uint8_t m = 0;
@@ -718,6 +740,7 @@ static int pick_hit(const Ui *ui, float x, float y)
     return -1;
 }
 
+/* The list of games */
 static void draw_picker(const Ui *ui, UiList *l)
 {
     float px = ui_px(ui), cx = ui->W / 2.0f, y = (float)ui->inset_t + ui->H * 0.04f;
@@ -762,6 +785,7 @@ static void draw_picker(const Ui *ui, UiList *l)
               "Choose a game's ROM file (.gbc, .gb, .gba, .md, .sfc or a .zip). A patch (.ips, .bps) is applied to its game.");
 }
 
+/* A finger comes down, moves or goes up: the list, the menu or the controls */
 void ui_touch(Ui *ui, int action, int id, float x, float y)
 {
     if (ui->picker && action != UI_CANCEL) {
@@ -878,6 +902,7 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
     recompute(ui);
 }
 
+/* A gamepad's or a keyboard's buttons: the game's, or the menu's when it is open */
 void ui_set_external_buttons(Ui *ui, uint8_t b)
 {
     uint8_t pressed = (uint8_t)(b & ~ui->ext_buttons);
@@ -900,6 +925,7 @@ void ui_set_external_buttons(Ui *ui, uint8_t b)
     if (pressed & GBC_B) ui->pending_action = UI_ACT_RESUME;
 }
 
+/* What a row of the menu does */
 static int row_action(const Ui *ui, int row)
 {
     int entry[NMENU], n = menu_rows(ui, entry);
@@ -910,6 +936,7 @@ uint8_t ui_buttons(const Ui *ui) { return ui->menu_open ? 0 : (uint8_t)(ui->touc
 
 void ui_ran(Ui *ui) { if (ui->nudge_left > 0) ui->nudge_left--; }
 
+/* What was chosen in the menu, for app.c; none twice */
 int ui_take_action(Ui *ui)
 {
     int a = ui->pending_action;
@@ -919,6 +946,7 @@ int ui_take_action(Ui *ui)
 
 /* ------------------------------------------------------------------ what the screen shows */
 
+/* How the controls look now: which are held, in which colours */
 void ui_nd_state(const Ui *ui, NdState *st)
 {
     memset(st, 0, sizeof *st);
@@ -994,6 +1022,7 @@ static bool no_rom_fits(const Ui *ui, float px)
     return no_rom_layout(ui, NULL, px) <= ui->H - ui->inset_t - ui->inset_b - ui->H * 0.06f;
 }
 
+/* The first screen, with no game yet */
 static void draw_no_rom(const Ui *ui, UiList *l)
 {
     float px = pxsize(ui->W / (30.0f * FONT_CELL_W));
@@ -1001,6 +1030,7 @@ static void draw_no_rom(const Ui *ui, UiList *l)
     no_rom_layout(ui, l, px);
 }
 
+/* The list of what is to be drawn, from the back to the front */
 void ui_build(Ui *ui, UiList *l, int fw, int fh)
 {
     l->n = 0;

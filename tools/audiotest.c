@@ -19,6 +19,7 @@ static MobileApp app;
 static atomic_bool stop, io_stop;
 static atomic_long pulled, pulls, bad;
 
+/* Writes the app's files, as the phone's writer thread */
 static int io_thread(void *arg)
 {
     (void)arg;
@@ -29,6 +30,7 @@ static int io_thread(void *arg)
     return 0;
 }
 
+/* Takes sound as the phone does, as unevenly */
 static int audio_thread(void *arg)
 {
     (void)arg;
@@ -44,6 +46,7 @@ static int audio_thread(void *arg)
     return 0;
 }
 
+/* Starts the game again and again while the other thread listens: never more sound than the ring holds, and the last save on the disk */
 int main(int argc, char **argv)
 {
     if (argc < 2) { fprintf(stderr, "usage: audiotest ROM [restarts]\n"); return 2; }

@@ -9,6 +9,7 @@
 static uint32_t pngw_crc_table[256];
 static int pngw_crc_ready;
 
+/* A PNG's checksum */
 static uint32_t pngw_crc(const uint8_t *buf, size_t len, uint32_t c)
 {
     if (!pngw_crc_ready) {
@@ -23,6 +24,7 @@ static uint32_t pngw_crc(const uint8_t *buf, size_t len, uint32_t c)
     return c;
 }
 
+/* One of its parts */
 static void pngw_chunk(FILE *f, const char *type, const uint8_t *data, uint32_t len)
 {
     uint8_t hdr[8] = { (uint8_t)(len >> 24), (uint8_t)(len >> 16), (uint8_t)(len >> 8), (uint8_t)len,
@@ -85,11 +87,13 @@ static int png_write_px(const char *path, const uint32_t *pixels, int w, int h, 
     return 0;
 }
 
+/* A picture in a file. `scale`: each pixel so many times */
 static inline int png_write_rgb(const char *path, const uint32_t *pixels, int w, int h, int stride, int scale)
 {
     return png_write_px(path, pixels, w, h, stride, scale, 0);
 }
 
+/* The same, the top byte of a pixel being how solid it is */
 static inline int png_write_rgba(const char *path, const uint32_t *pixels, int w, int h, int stride, int scale)
 {
     return png_write_px(path, pixels, w, h, stride, scale, 1);

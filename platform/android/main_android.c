@@ -97,6 +97,7 @@ static int g_pad_vib_id = -1;
 static jobject g_pad_vibrator;
 static _Atomic bool g_pad_rumbles;
 
+/* A clock in seconds */
 static double now_s(void)
 {
     struct timespec ts;
@@ -117,6 +118,7 @@ static void vibrate(JNIEnv *env, long ms);
 static void haptic(JNIEnv *env, int kind);
 static void feel(JNIEnv *env, int kind, int strength, int frames);
 
+/* The phone's motor is asked from here: the call can take several ms, too long for the game's thread */
 static void *haptic_thread(void *arg)
 {
     (void)arg;
@@ -134,6 +136,7 @@ static void *haptic_thread(void *arg)
     return NULL;
 }
 
+/* A key touched: the strongest wins if several wait */
 static void haptic_post(int kind)
 {
     int k = atomic_load(&g_haptic_kind);
@@ -141,6 +144,7 @@ static void haptic_post(int kind)
     sem_post(&g_haptic_sem);
 }
 
+/* A hit of the ball: the strongest wins if several wait */
 static void feel_post(PbFeel f)
 {
     uint32_t v = (uint32_t)f.kind << 16 | (uint32_t)f.strength << 8 | f.frames, k = atomic_load(&g_feel_wait);
@@ -150,6 +154,7 @@ static void feel_post(PbFeel f)
 
 static void io_wake(void) { sem_post(&g_io_sem); }
 
+/* The writer thread: files are never written on the game's */
 static void *io_thread(void *arg)
 {
     (void)arg;
@@ -162,6 +167,7 @@ static void *io_thread(void *arg)
     return NULL;
 }
 
+/* Both threads, once for the life of the app */
 static void start_helpers(JavaVM *vm)
 {
     static bool started;
@@ -253,6 +259,7 @@ static struct {
     void (*post64)(AChoreographer *, VsyncCb64, void *);
 } g_vsync;
 
+/* Android tells when the screen is drawn. NULL: it cannot, the swaps do */
 static AChoreographer *vsync_init(void)
 {
 #ifdef PB_MOCK
@@ -268,6 +275,7 @@ static AChoreographer *vsync_init(void)
 #endif
 }
 
+/* The screen begins a picture */
 static void on_vsync(Activity *a, int64_t ns)
 {
     a->vsync_posted = false;
@@ -303,6 +311,7 @@ static struct {
     int64_t target;
 } g_hint;
 
+/* Recent versions of Android: told how long our frames take, so that the processor is neither too slow nor too fast */
 static void hint_init(void)
 {
 #ifndef PB_MOCK
@@ -337,6 +346,7 @@ static void hint_report(double work, double period)
     if (work > 0) g_hint.report(g_hint.s, (int64_t)(work * 1e9));
 }
 
+/* A message to the game's thread, from Android's */
 static void write_cmd(Activity *a, int8_t cmd)
 {
     if (write(a->msgwrite, &cmd, sizeof cmd) != sizeof cmd) LOGE("write_cmd failed: %s", strerror(errno));
@@ -346,6 +356,7 @@ static bool active(const Activity *a) { return a->window && a->state == CMD_RESU
 
 /* ------------------------------------------------------------------ JNI helpers */
 
+/* A Java call has failed: forgotten, and true */
 static bool jni_check(JNIEnv *env)
 {
     if ((*env)->ExceptionCheck(env)) {
@@ -355,6 +366,7 @@ static bool jni_check(JNIEnv *env)
     return false;
 }
 
+/* The motor for some ms: Android 7 and older, or a motor without effects */
 static void vibrate(JNIEnv *env, long ms)
 {
     if (!g_vibrator || !env) return;
@@ -432,6 +444,7 @@ static jobject pad_vibrator(JNIEnv *env)
 enum { PRIM_CLICK = 1, PRIM_THUD = 2, PRIM_TICK = 7 };
 typedef struct { int prim; float scale; int delay; } Prim;
 
+/* An effect made of the motor's own short ones (tick, click, thud) */
 static jobject fx_primitives(JNIEnv *env, const Prim *p, int n)
 {
     jobject c = (*env)->CallStaticObjectMethod(env, g_fx_class, g_fx_start);
@@ -472,6 +485,7 @@ static jobject fx_wave(JNIEnv *env, const int *ms, int n, int amp, bool fade)
     return fx;
 }
 
+/* What a kind of hit feels like on this motor: its own effects if it has them, else strengths, else lengths */
 static jobject fx_make(JNIEnv *env, int kind, int strength, int frames, bool pad)
 {
     const float s = (float)strength / 255;
@@ -511,6 +525,7 @@ static jobject fx_make(JNIEnv *env, int kind, int strength, int frames, bool pad
     return fx_wave(env, ms, n, amp, false);
 }
 
+/* A hit felt, on the phone and on the gamepad played with. The effects made are kept */
 static void feel(JNIEnv *env, int kind, int strength, int frames)
 {
     enum { KEPT = 64 };
@@ -572,6 +587,7 @@ static jobject vib_attributes(JNIEnv *env, int vib_usage, int audio_usage)
     return g;
 }
 
+/* What this phone's motor can do */
 static void init_effects(ANativeActivity *na, jclass vcls, jobject vib)
 {
     JNIEnv *env = na->env;
@@ -963,6 +979,7 @@ static void import_from_intent(JNIEnv *env, jobject act)
 /* MainActivity.nativeRom (Java, the system file picker): a file chosen with ADD A GAME, as its bytes. Called on a
  * thread of the Java side. */
 __attribute__((visibility("default")))
+/* A file chosen by the player (MainActivity.java) */
 void Java_com_znidz_srpns_MainActivity_nativeRom(JNIEnv *env, jclass cls, jbyteArray arr, jstring jname)
 {
     (void)cls;
@@ -985,6 +1002,7 @@ void Java_com_znidz_srpns_MainActivity_nativeRom(JNIEnv *env, jclass cls, jbyteA
 
 /* MainActivity.nativeBatch: a batch of files (a folder, several files chosen) begins or ends (app_batch_begin/end) */
 __attribute__((visibility("default")))
+/* A folder's files begin or end */
 void Java_com_znidz_srpns_MainActivity_nativeBatch(JNIEnv *env, jclass cls, jboolean begin, jboolean auto_scan)
 {
     (void)env;
@@ -997,6 +1015,7 @@ void Java_com_znidz_srpns_MainActivity_nativeBatch(JNIEnv *env, jclass cls, jboo
 
 /* MainActivity.nativeReady: the app can take files (its game thread has started it) */
 __attribute__((visibility("default")))
+/* The app can take files */
 jboolean Java_com_znidz_srpns_MainActivity_nativeReady(JNIEnv *env, jclass cls)
 {
     (void)env;
@@ -1068,6 +1087,7 @@ static void import_from_external_dir(const char *dir)
  * and the activity callbacks must never wait for it. */
 typedef struct { JavaVM *vm; jobject act; char ext_dir[600]; } Importer;
 
+/* A file another app opened with ours, read away from the game's thread */
 static void *importer_thread(void *arg)
 {
     Importer *im = (Importer *)arg;
@@ -1084,6 +1104,7 @@ static void *importer_thread(void *arg)
     return NULL;
 }
 
+/* The same, started */
 static void start_importer(Activity *a)
 {
     Importer *im = (Importer *)calloc(1, sizeof *im);
@@ -1110,6 +1131,7 @@ static double g_pull_since;
 static long g_pull_base;
 #endif
 
+/* Android asks for sound */
 static aaudio_data_callback_result_t audio_cb(AAudioStream *s, void *user, void *data, int32_t frames)
 {
     (void)s; (void)user;
@@ -1122,6 +1144,7 @@ static aaudio_data_callback_result_t audio_cb(AAudioStream *s, void *user, void 
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
+/* The sound has moved (a headset): opened again by the game's thread */
 static void audio_err_cb(AAudioStream *s, void *user, aaudio_result_t err)
 {
     (void)s; (void)user;
@@ -1131,6 +1154,7 @@ static void audio_err_cb(AAudioStream *s, void *user, aaudio_result_t err)
 
 static pthread_mutex_t g_audio_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+/* The sound stopped */
 static void audio_close(void)
 {
     pthread_mutex_lock(&g_audio_mutex);
@@ -1144,6 +1168,7 @@ static void audio_close(void)
 
 static void audio_open_locked(void);
 
+/* The sound started, if it is on */
 static void audio_open(void)
 {
     pthread_mutex_lock(&g_audio_mutex);
@@ -1151,6 +1176,7 @@ static void audio_open(void)
     pthread_mutex_unlock(&g_audio_mutex);
 }
 
+/* The shortest delay the phone has */
 static void audio_open_locked(void)
 {
     if (g_stream || !g_app.ui.sound) return;
@@ -1217,6 +1243,7 @@ static void audio_tune(double t)
 
 /* ------------------------------------------------------------------ EGL */
 
+/* The graphics freed: the app has no window now */
 static void egl_term(Activity *a)
 {
     if (a->dpy != EGL_NO_DISPLAY) {
@@ -1255,6 +1282,7 @@ static void request_game_rate(ANativeWindow *w)
     LOGI("frame rate %.2f requested: %d", (double)rate, (int)r);
 }
 
+/* The graphics started in this window */
 static bool egl_init(Activity *a)
 {
     a->dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -1287,6 +1315,7 @@ static bool egl_init(Activity *a)
 
 /* ------------------------------------------------------------------ input */
 
+/* A gamepad's or a keyboard's key as one of the Game Boy's */
 static uint8_t key_button(int32_t code)
 {
     switch (code) {
@@ -1313,6 +1342,7 @@ static uint8_t key_button(int32_t code)
     }
 }
 
+/* All the keys held, the sticks and the phone's tilt together */
 static void update_pad(Activity *a)
 {
     uint8_t m = a->axis_buttons | a->tilt_buttons;
@@ -1320,6 +1350,7 @@ static void update_pad(Activity *a)
     app_set_pad(&g_app, m);
 }
 
+/* A touch or a key. 1: ours, 0: for Android (volume...) */
 static int handle_input(Activity *a, AInputEvent *ev)
 {
     int32_t type = AInputEvent_getType(ev);
@@ -1412,6 +1443,7 @@ static void sensors_init(Activity *a)
     LOGI("accelerometer: %s", a->sensors ? "yes" : "none");
 }
 
+/* The accelerometer, only while MOTION TILT needs it */
 static void sensors_enable(Activity *a, bool on)
 {
     if (!a->sensors || on == a->accel_on) return;
@@ -1426,6 +1458,7 @@ static void sensors_enable(Activity *a, bool on)
     }
 }
 
+/* The phone moved: a nudge. What the motor itself shakes does not count */
 static void process_sensors(Activity *a)
 {
     ASensorEvent ev[32];
@@ -1446,6 +1479,7 @@ static void process_sensors(Activity *a)
         }
 }
 
+/* Everything touched since the last frame */
 static void process_input(Activity *a)
 {
     AInputEvent *ev = NULL;
@@ -1458,6 +1492,7 @@ static void process_input(Activity *a)
 
 /* ------------------------------------------------------------------ commands */
 
+/* This activity is the one that plays (Android can have two for a moment) */
 static void become_front(Activity *a)
 {
     pthread_mutex_lock(&g_game);
@@ -1467,6 +1502,7 @@ static void become_front(Activity *a)
     audio_open();
 }
 
+/* It no longer is: the game is kept as it is */
 static void leave_front(Activity *a)
 {
     pthread_mutex_lock(&g_game);
@@ -1480,6 +1516,7 @@ static void leave_front(Activity *a)
     if (was_front) audio_close();
 }
 
+/* A message of Android's thread */
 static void process_cmd(Activity *a)
 {
     int8_t cmd;
@@ -1556,6 +1593,7 @@ static struct {
     bool ok;
 } g_meter;
 
+/* How fast the game and the sound really go, for ABOUT */
 static void meter(Activity *a, double t, bool running)
 {
     if (!running || !g_stream || t - g_meter.t0 > 12) {            /* a pause: measured afresh */
@@ -1588,6 +1626,7 @@ static void meter(Activity *a, double t, bool running)
     g_meter.rate_n = 0;
 }
 
+/* The game's sound kept in step with the phone's clock (pacing.h) */
 static int audio_pace(Activity *a, double t, int frames_left)
 {
     static int gen;
@@ -1816,6 +1855,7 @@ static void register_natives(Activity *a)
     (*env)->DeleteLocalRef(env, cls);
 }
 
+/* Everything but Android's own calls: a frame, its picture, the wait for the screen */
 static void *game_thread(void *arg)
 {
     Activity *a = (Activity *)arg;
@@ -1894,6 +1934,7 @@ static void *game_thread(void *arg)
 
 /* ------------------------------------------------------------------ activity callbacks (UI thread) */
 
+/* Android's thread waits until the game's has done it */
 static void wait_state(Activity *a, int8_t cmd)
 {
     pthread_mutex_lock(&a->mutex);
@@ -1909,6 +1950,7 @@ static void on_stop(ANativeActivity *na) { wait_state((Activity *)na->instance, 
 
 static void *on_save_state(ANativeActivity *na, size_t *len) { (void)na; *len = 0; return NULL; }
 
+/* Android ends the activity */
 static void on_destroy(ANativeActivity *na)
 {
     Activity *a = (Activity *)na->instance;
@@ -1925,12 +1967,14 @@ static void on_destroy(ANativeActivity *na)
     na->instance = NULL;
 }
 
+/* The app is in front, or a panel is over it */
 static void on_focus(ANativeActivity *na, int focused)
 {
     if (focused) set_immersive(na);
     write_cmd((Activity *)na->instance, focused ? CMD_GAINED_FOCUS : CMD_LOST_FOCUS);
 }
 
+/* A window given or taken: not before the game's thread has let the old one go */
 static void set_window(Activity *a, ANativeWindow *w)
 {
     pthread_mutex_lock(&a->mutex);
@@ -1944,6 +1988,7 @@ static void set_window(Activity *a, ANativeWindow *w)
 static void on_window_created(ANativeActivity *na, ANativeWindow *w) { set_window((Activity *)na->instance, w); }
 static void on_window_destroyed(ANativeActivity *na, ANativeWindow *w) { (void)w; set_window((Activity *)na->instance, NULL); }
 
+/* The same for the touches */
 static void set_input(Activity *a, AInputQueue *q)
 {
     pthread_mutex_lock(&a->mutex);
@@ -1959,6 +2004,7 @@ static void on_config(ANativeActivity *na) { write_cmd((Activity *)na->instance,
 static void on_low_memory(ANativeActivity *na) { (void)na; }
 
 __attribute__((visibility("default")))
+/* Where Android starts the program */
 void ANativeActivity_onCreate(ANativeActivity *na, void *saved, size_t saved_size)
 {
     (void)saved; (void)saved_size;

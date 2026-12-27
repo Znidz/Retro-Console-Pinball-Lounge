@@ -40,6 +40,7 @@ bool sn_is_rom(const uint8_t *rom, size_t size, char *title)
     return false;
 }
 
+/* A machine with this ROM, just switched on */
 Sn *sn_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     if (!sn_is_rom(rom, size, NULL)) return NULL;
@@ -52,6 +53,7 @@ Sn *sn_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
     return s;
 }
 
+/* The machine freed */
 void sn_close(Sn *s)
 {
     if (!s) return;
@@ -94,6 +96,7 @@ int sn_audio_read(Sn *s, int16_t *out, int max)
 
 size_t sn_state_size(Sn *s) { return s->state; }
 void sn_state_save(Sn *s, uint8_t *dst) { snes_saveState(s->m, dst); }
+/* A machine put back as it was saved; its colours are made again */
 bool sn_state_load(Sn *s, const uint8_t *src, size_t size)
 {
     bool ok = snes_loadState(s->m, (uint8_t *)src, (int)size);
@@ -102,6 +105,7 @@ bool sn_state_load(Sn *s, const uint8_t *src, size_t size)
     return ok;
 }
 
+/* A machine made the same as another, faster than saving and loading: the pointers between the parts of each are kept */
 void sn_copy(Sn *to, const Sn *from)
 {
     Snes *a = to->m;

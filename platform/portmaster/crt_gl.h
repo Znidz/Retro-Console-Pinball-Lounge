@@ -47,6 +47,7 @@ static struct { int state; bool desktop; unsigned prog[2]; int u[2][9]; struct {
 /* the graphics context was made again: what was in it is gone */
 static void crt_gl_lost(void) { cg.state = 0; cg.tex[0].id = cg.tex[1].id = 0; cg.tex[0].w = cg.tex[1].w = 0; }
 
+/* A shader compiled; 0: it does not, and the masks are used instead */
 static unsigned crt_gl_shader(unsigned type, const char *src)
 {
     unsigned s = g_CreateShader(type);
@@ -61,6 +62,7 @@ static unsigned crt_gl_shader(unsigned type, const char *src)
     return 0;
 }
 
+/* The shaders of the looks in SDL's own OpenGL. false: none here, once and for all */
 static bool crt_gl_init(SDL_Renderer *ren)
 {
     static const char *const VS =

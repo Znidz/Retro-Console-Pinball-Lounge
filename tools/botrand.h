@@ -12,6 +12,7 @@
 
 static uint32_t bot_rand_state = 1;
 static inline void bot_srand(unsigned seed) { bot_rand_state = seed; }
+/* The next number: the same on every system, so that a game played by a bot can be played again */
 static inline int bot_rand(void)
 {
     bot_rand_state = bot_rand_state * 214013u + 2531011u;

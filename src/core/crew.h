@@ -21,8 +21,11 @@ typedef struct { void (*fn)(void *job); void *job[CREW_JOBS]; int n; bool open; 
 static inline void crew_open(Crew *c, void (*fn)(void *)) { c->fn = fn; c->open = true; }
 static inline void crew_open3(Crew *c, void (*fn)(void *)) { crew_open(c, fn); }
 static inline void crew_job(Crew *c, void *job) { if (c->n < CREW_JOBS) c->job[c->n++] = job; }
+/* The jobs given with crew_job begin; the caller goes on with its own work */
 static inline void crew_start(Crew *c) { (void)c; }
+/* Helps with the jobs left, then waits for the last one. false: there was none */
 static inline bool crew_finish(Crew *c) { int n = c->n; for (int i = 0; i < n; i++) c->fn(c->job[i]); c->n = 0; return n > 0; }
+/* The threads end */
 static inline void crew_close(Crew *c) { c->open = false; }
 #else
 #include <pthread.h>
@@ -39,6 +42,7 @@ typedef struct {
     bool quit, open;
 } Crew;
 
+/* Takes jobs one after the other until there are none; the threads then wait for more, the caller goes back */
 static inline void crew_work(Crew *c, bool wait)
 {
     pthread_mutex_lock(&c->m);
@@ -56,6 +60,7 @@ static inline void crew_work(Crew *c, bool wait)
 
 static void *crew_thread(void *arg) { crew_work((Crew *)arg, true); return NULL; }
 
+/* `most` threads that will run `fn` on each job */
 static inline void crew_open_n(Crew *c, void (*fn)(void *), int most)
 {
     c->fn = fn;

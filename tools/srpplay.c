@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* A picture in a file */
 static void save_ppm(const char *path, const uint32_t *px, int w, int h, int stride)
 {
     FILE *f = fopen(path, "wb");
@@ -19,6 +20,7 @@ static void save_ppm(const char *path, const uint32_t *px, int w, int h, int str
     fclose(f);
 }
 
+/* Super Robot Pinball played by a script, pictures at the frames asked for */
 int main(int argc, char **argv)
 {
     if (argc < 5) { fprintf(stderr, "usage: srpplay rom script frames outdir\n"); return 2; }

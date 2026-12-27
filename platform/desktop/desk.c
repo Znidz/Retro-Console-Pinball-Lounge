@@ -62,6 +62,7 @@ static void key_name(unsigned vk, char *out, size_t n)
 
 /* ------------------------------------------------------------------ files */
 
+/* A file by a name in UTF-8, on Windows too */
 FILE *desk_fopen(const char *path, const char *mode)
 {
 #ifdef _WIN32
@@ -74,6 +75,7 @@ FILE *desk_fopen(const char *path, const char *mode)
 #endif
 }
 
+/* A whole file (malloc). false: not there, or larger than `max` */
 bool desk_read(const char *path, uint8_t **data, size_t *size, size_t max)
 {
     FILE *f = desk_fopen(path, "rb");
@@ -114,6 +116,7 @@ bool desk_write(const char *path, const void *data, size_t size)
 #endif
 }
 
+/* A file beside another: the same name with another ending (.sav, .state) */
 static void replace_ext(char *dst, size_t n, const char *src, const char *ext)
 {
     snprintf(dst, n, "%s", src);
@@ -150,6 +153,7 @@ static struct {
 #define IO_UNLOCK() pthread_mutex_unlock(&io.lock)
 #endif
 
+/* The writer thread: the save is written while the game goes on */
 static void io_work(void)
 {
     for (;;) {
@@ -175,6 +179,7 @@ static DWORD WINAPI io_main(LPVOID arg) { (void)arg; io_work(); return 0; }
 static void *io_main(void *arg) { (void)arg; io_work(); return NULL; }
 #endif
 
+/* The same, started with the first save */
 static void io_start(void)
 {
     if (io.started) return;
@@ -194,6 +199,7 @@ static void io_start(void)
     io.started = true;
 }
 
+/* Whether a save is still being written */
 static int io_busy(void)
 {
     if (!io.started) return 0;
@@ -217,17 +223,20 @@ static void io_wait(void)
 
 /* ------------------------------------------------------------------ settings */
 
+/* The usual keys and gamepad buttons */
 void desk_map_defaults(Desk *d)
 {
     memcpy(d->keymap, def_keys, sizeof d->keymap);
     memcpy(d->padmap, def_pad, sizeof d->padmap);
 }
 
+/* A key the program uses itself: it cannot be given to a flipper */
 bool desk_key_reserved(unsigned vk)
 {
     return (vk >= DK_F(1) && vk <= DK_F(11)) || vk == 'P' || vk == DK_PAUSE || vk == DK_ESCAPE;
 }
 
+/* A number in the settings file; out of its limits or missing: `def` */
 static int cfg_int(const char *buf, const char *key, int lo, int hi, int def)
 {
     const char *q = strstr(buf, key);
@@ -236,6 +245,7 @@ static int cfg_int(const char *buf, const char *key, int lo, int hi, int def)
     return v < lo || v > hi ? def : v;
 }
 
+/* A text in the settings file; missing: left as it is */
 static void cfg_str(const char *buf, const char *key, char *out, size_t n)
 {
     const char *q = strstr(buf, key);
@@ -289,6 +299,7 @@ static void cfg_load(Desk *d)
     free(data);
 }
 
+/* The settings, the keys and the last ROMs written */
 void desk_cfg_save(Desk *d)
 {
     char buf[8192];
@@ -318,6 +329,7 @@ static const char *const HANDHELD_HINT =
     "KEYS AND GAMEPADS|F2 changes them. F3: the table alone.\n"
     "GAME|Switches to the other game once its ROM has been opened here (drag it onto the window).";
 
+/* What the three desktop versions share, at the start; `cfg_path`: the settings file */
 void desk_init(Desk *d, const char *cfg_path)
 {
     memset(d, 0, sizeof *d);
@@ -337,6 +349,7 @@ void desk_init(Desk *d, const char *cfg_path)
     font_init();
 }
 
+/* The save written, the rest freed */
 void desk_free(Desk *d)
 {
     if (d->pb) { desk_sram_flush(d, false, false); pb_free(d->pb); free(d->pb); d->pb = NULL; }
@@ -349,6 +362,7 @@ void desk_free(Desk *d)
     d->text_buf = NULL;
 }
 
+/* A short message over the game */
 void desk_osd(Desk *d, const char *msg)
 {
     if (d->handheld) { ui_toast(&d->ui, msg, 2.5); return; }
@@ -356,6 +370,7 @@ void desk_osd(Desk *d, const char *msg)
     d->osd_until = d->now + 2.0;
 }
 
+/* The cartridge's save, beside the ROM */
 static void sram_load(Desk *d)
 {
     uint8_t *data;
@@ -368,6 +383,7 @@ static void sram_load(Desk *d)
     memcpy(d->sav_last, s, d->sav_last_size);
 }
 
+/* The save written if it has changed. `force`: at once; `later`: by the writer thread */
 void desk_sram_flush(Desk *d, bool force, bool later)
 {
     if (!d->pb) return;
@@ -404,6 +420,7 @@ void desk_sram_flush(Desk *d, bool force, bool later)
     d->sav_last_size = n;
 }
 
+/* F5: the whole console in a file beside the ROM */
 void desk_state_save(Desk *d)
 {
     if (!d->pb) return;
@@ -415,6 +432,7 @@ void desk_state_save(Desk *d)
     free(buf);
 }
 
+/* And back */
 void desk_state_load(Desk *d)
 {
     if (!d->pb) return;
@@ -425,6 +443,7 @@ void desk_state_load(Desk *d)
     free(data);
 }
 
+/* A ROM opened. false: `err` says why, and the game played before goes on */
 bool desk_open_rom(Desk *d, const char *path, char *err, size_t errn)
 {
     uint8_t *data;
@@ -470,6 +489,7 @@ bool desk_open_rom(Desk *d, const char *path, char *err, size_t errn)
 
 /* ------------------------------------------------------------------ input */
 
+/* The console's buttons, from the keyboard, the gamepad and the touches together */
 uint8_t desk_buttons(Desk *d)
 {
     uint8_t m = 0;
@@ -492,6 +512,7 @@ uint8_t desk_buttons(Desk *d)
     return (uint8_t)(d->kb_buttons | d->pad_buttons);
 }
 
+/* The window is no longer in front: no key is held */
 void desk_keys_released(Desk *d)
 {
     memset(d->key_down, 0, sizeof d->key_down);
@@ -525,6 +546,7 @@ static void ctl_bind(Desk *d, int a, int col, unsigned v)
     d->ctl_msg[0] = 0;
 }
 
+/* The page of the controls: a key moves in it, or is given to a button */
 static int controls_key(Desk *d, unsigned vk)
 {
     if (d->ctl_wait) {
@@ -568,6 +590,7 @@ static int controls_key(Desk *d, unsigned vk)
     return DESK_REDRAW;
 }
 
+/* A key pressed or released: the game's, a page's, or one of the program's own. Returns what the window has to do (DESK_*) */
 int desk_key(Desk *d, unsigned vk, bool down, bool repeat)
 {
     if (vk < 256) d->key_down[vk] = down;
@@ -638,6 +661,7 @@ int desk_key(Desk *d, unsigned vk, bool down, bool repeat)
     }
 }
 
+/* What is held on the gamepad, a bit an input; -1: there is none */
 void desk_pad(Desk *d, long inputs)
 {
     d->pad_in = inputs;
@@ -649,6 +673,7 @@ void desk_pad(Desk *d, long inputs)
     }
 }
 
+/* A touch or the mouse, in the handheld mode */
 void desk_pointer(Desk *d, int action, int id, float x, float y)
 {
     if (d->page) {
@@ -660,6 +685,7 @@ void desk_pointer(Desk *d, int action, int id, float x, float y)
 
 /* ------------------------------------------------------------------ frames */
 
+/* A frame of the game, unless it waits */
 void desk_frame(Desk *d)
 {
     if (!d->pb) return;
@@ -677,6 +703,7 @@ void desk_frame(Desk *d)
 
 bool desk_rumble(const Desk *d) { return d->pb && d->vibration && pb_rumble(d->pb); }
 
+/* From Pokemon Pinball to Generations and back, if both ROMs are known */
 static void switch_game(Desk *d)
 {
     bool gen = d->pb && d->pb->rom->id == PB_ROM_GENERATIONS;
@@ -691,6 +718,7 @@ static void switch_game(Desk *d)
     if (!desk_open_rom(d, path, err, sizeof err)) desk_osd(d, "The other game's ROM cannot be opened");
 }
 
+/* Once a picture: messages, saves. true: the window has to be drawn again */
 bool desk_tick(Desk *d, double now)
 {
     bool redraw = false;
@@ -741,6 +769,7 @@ bool desk_tick(Desk *d, double now)
 
 /* ------------------------------------------------------------------ text in the picture */
 
+/* The game darkened behind a page */
 static void dim(uint32_t *p, int w, int h, int stride)
 {
     for (int y = 0; y < h; y++)
@@ -750,12 +779,14 @@ static void dim(uint32_t *p, int w, int h, int stride)
         }
 }
 
+/* A rectangle */
 static void box(uint32_t *p, int w, int h, int stride, int x0, int y0, int bw, int bh, uint32_t col)
 {
     for (int y = y0 < 0 ? 0 : y0; y < y0 + bh && y < h; y++)
         for (int x = x0 < 0 ? 0 : x0; x < x0 + bw && x < w; x++) p[(size_t)y * stride + x] = col;
 }
 
+/* A line of text, its pixels `s` wide */
 static void text(uint32_t *p, int w, int h, int stride, int x, int y, int s, const char *str, uint32_t col)
 {
     while (*str) {
@@ -804,6 +835,7 @@ static const char *const ABOUT_TEXT =
     "F7 colours  F8 table width  F10 sharp / smooth  F11 full screen  P pause  Esc menu (handheld)\n\n"
     "Any key: back to the game.";
 
+/* The page ABOUT */
 static void page_about(uint32_t *p, int w, int h, int stride, int s)
 {
     int cols = (w - 8 * s) / (FONT_CELL_W * s);
@@ -812,6 +844,7 @@ static void page_about(uint32_t *p, int w, int h, int stride, int s)
     para(p, w, h, stride, 4 * s, y < 2 ? 2 : y, s, cols, ABOUT_TEXT, 0xFFFFFF, true);
 }
 
+/* The keys, or the gamepad's inputs, of a button in words */
 static void cell_text(const Desk *d, int a, int col, char *out, size_t n)
 {
     out[0] = 0;
@@ -825,6 +858,7 @@ static void cell_text(const Desk *d, int a, int col, char *out, size_t n)
     if (!out[0]) snprintf(out, n, "-");
 }
 
+/* The page where the keys are chosen */
 static void page_controls(const Desk *d, uint32_t *p, int w, int h, int stride, int s)
 {
     int lh = FONT_CELL_H * s, x = 4 * s, y = 4 * s, cols = (w - 8 * s) / (FONT_CELL_W * s);
@@ -893,6 +927,7 @@ static void with_text(Desk *d, DeskPicture *p)
 
 /* ------------------------------------------------------------------ the picture */
 
+/* A good first size for the window on this screen */
 void desk_window_size(const Desk *d, int screen_w, int screen_h, int *w, int *h)
 {
     if (d->handheld) {                                         /* a phone's shape, 9 x 20 */
@@ -907,6 +942,7 @@ void desk_window_size(const Desk *d, int screen_w, int screen_h, int *w, int *h)
     *h = fh * zoom;
 }
 
+/* The picture for the window: the game or the page, its place and its size */
 void desk_picture(Desk *d, int win_w, int win_h, DeskPicture *p)
 {
     memset(p, 0, sizeof *p);
@@ -979,6 +1015,7 @@ void desk_picture(Desk *d, int win_w, int win_h, DeskPicture *p)
     if (!d->own_pages) with_text(d, p);
 }
 
+/* The same drawn plainly, for a system that does not enlarge pictures itself */
 void desk_blit(const DeskPicture *p, uint32_t *dst, int win_w, int win_h, int dst_stride)
 {
     for (int y = 0; y < win_h; y++) {

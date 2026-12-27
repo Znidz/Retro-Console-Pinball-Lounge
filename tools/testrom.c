@@ -9,12 +9,14 @@
 static char serial_buf[8192];
 static int serial_len;
 
+/* What a test ROM says through the link cable */
 static void on_serial(uint8_t b, void *u)
 {
     (void)u;
     if (serial_len < (int)sizeof(serial_buf) - 1) serial_buf[serial_len++] = (char)b;
 }
 
+/* A test ROM run without a screen; what it said is printed */
 int main(int argc, char **argv)
 {
     engine_from_env();

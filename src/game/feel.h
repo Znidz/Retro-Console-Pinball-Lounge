@@ -97,6 +97,7 @@ static uint8_t feel_level(float a, float from, float to, int lo, int hi)        
 
 #define FEEL_LEAST 1.5f             /* a change of speed that is felt, pixels a frame: less is a ball that rolls */
 
+/* A hit read from the ball: a sudden change of its speed from a frame to the next. `how`: how much, in pixels a frame */
 static PbFeel feel_hit(Pinball *pb, Feel *f, uint8_t buttons, float *how)
 {
     const PbFeel none = { 0, 0, 0 };
@@ -149,6 +150,7 @@ static void feel_look(Feel *f, const uint8_t *r, size_t n)
             (r[i + 2] & 0xF0) == 0xD0) f->off = (uint16_t)(r[i + 1] | r[i + 2] << 8);
 }
 
+/* Pokemon Pinball: what its own motor is asked for, its patterns told apart (on the cartridge they all feel alike) */
 static PbFeel feel_cartridge(Pinball *pb, Feel *f, float how)
 {
     const PbFeel none = { 0, 0, 0 };
@@ -193,6 +195,7 @@ static PbFeel feel_motor(Pinball *pb, Feel *f)
     return (PbFeel){ 0, 0, 0 };
 }
 
+/* After each frame: what the game says is hit goes first, the ball's own hits fill in */
 static void feel_run(Pinball *pb, Feel *f, uint8_t buttons)
 {
     float how;

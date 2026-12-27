@@ -11,6 +11,7 @@
 #ifndef PB_REFRESH_WIN_H
 #define PB_REFRESH_WIN_H
 
+/* A clock in seconds */
 static double qpc_now(void)
 {
     static LARGE_INTEGER freq;
@@ -37,6 +38,7 @@ static HMONITOR kmt_monitor;
 static KmtWaitVblank kmt_vb;
 static bool kmt_ok;
 
+/* What this Windows can tell about the screen's pictures */
 static void refresh_init(void)
 {
     HMODULE d = LoadLibraryW(L"dwmapi.dll");
@@ -82,6 +84,7 @@ static bool kmt_select(HWND hwnd)
  * wait: it returned less than 2 ms after the previous time, 8 times in a row; tried again 5 s later) */
 static int dwm_quick;
 static double dwm_last, dwm_retry;
+/* Waits for the next picture of the desktop; 0: it cannot be known this way */
 static double refresh_dwm(void)
 {
     BOOL on = FALSE;

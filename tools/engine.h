@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* PB_ENGINE=c, ref or auto: which interpreter a tool uses */
 static inline void engine_from_env(void)
 {
     const char *e = getenv("PB_ENGINE");

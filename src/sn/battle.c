@@ -120,6 +120,8 @@ static uint64_t mixed(uint64_t h, const void *d, size_t n)
     return (h ^ w) * 1099511628211u;
 }
 
+/* A line of a board without its sprites, or with them. `was`: what this line was made of the last time; if nothing changed
+ * it is not drawn again (4.3) */
 static bool draw_line(Ppu *u, SnlRow *r, int line, bool tall, bool third, uint32_t *out, uint64_t *was)
 {
     if (!snl_obj(u, line - 1, 0, 256, r->ob, r->op, false)) {
@@ -213,6 +215,7 @@ static void ball_take(Bat *b, Ppu *u)
     b->mine = true;
 }
 
+/* The ball over the whole tower, so that it is seen between two boards too, as dark as the screen is */
 static void ball_draw(const Bat *b, int light)
 {
     int y0 = ball_row(b);
@@ -226,6 +229,7 @@ static void ball_draw(const Bat *b, int light)
 
 /* ---- the first machine */
 
+/* Called at each line the console draws for the player: the board he is on goes in the tower */
 static bool on_line(void *arg, Ppu *u, int line)
 {
     Bat *b = (Bat *)arg;
@@ -273,6 +277,7 @@ static void put_ball(uint8_t *r, int x, int y, int vy)
     word(r, 0x412, vy);
 }
 
+/* The same for an echo: its board goes in the tower, without its ball */
 static bool echo_line(void *arg, Ppu *u, int line)
 {
     Echo *e = (Echo *)arg;
@@ -397,6 +402,7 @@ static void echoes_end(Bat *b)
 
 /* ---- a frame */
 
+/* A clock, to see whether the echoes make the phone late */
 static int64_t now_us(void)
 {
     struct timespec s;
@@ -404,6 +410,7 @@ static int64_t now_us(void)
     return (int64_t)s.tv_sec * 1000000 + s.tv_nsec / 1000;
 }
 
+/* Rows copied into the picture, darkened when the console's screen is */
 static void rows_out(uint32_t *o, const uint32_t *s, int rows, int light)
 {
     if (light >= 15) { memcpy(o, s, (size_t)rows * 256 * sizeof *o); return; }
@@ -424,6 +431,7 @@ static void rows_made(Bat *b, int y0, int y1)
     if (b->ball_ok && (b->mine || (b->seen < 0 && in_tower(b->ball_board)))) ball_draw(b, b->shown);
 }
 
+/* 4.3: more rows of this frame, when the view jumps to a part that was not made */
 void bat_more_rows(Bat *b, int y0, int y1)
 {
     if (!b->stack) return;
@@ -435,6 +443,7 @@ void bat_more_rows(Bat *b, int y0, int y1)
     b->t->drawn1 = y1;
 }
 
+/* A frame of the game, of its echoes beside it, and the tower made from both */
 void bat_run_frame(Bat *b)
 {
     SnTall *t = b->t;
@@ -500,6 +509,7 @@ void bat_run_frame(Bat *b)
 int bat_rows(const Bat *b) { return b->stack ? stage_rows(b->stage) : SCR; }
 int bat_height(const Bat *b) { return stage_rows(b->stage) + HUD; }
 
+/* The row the view follows: the ball's board, and the next one before the ball gets there */
 int bat_focus_y(const Bat *b)
 {
     if (!b->stack) return SCR / 2;
@@ -513,6 +523,7 @@ int bat_focus_y(const Bat *b)
     return f;
 }
 
+/* The state of the echoes in words, for the tools. Returns how many are alive */
 int bat_info(const Bat *b, char *out, size_t n)
 {
     int alive = 0;
@@ -524,6 +535,7 @@ int bat_info(const Bat *b, char *out, size_t n)
     return alive;
 }
 
+/* A saved game loaded: nothing recorded holds any more */
 void bat_reset(Bat *b)
 {
     for (int i = 0; i < PLACES; i++) b->e[i].state = E_OFF;
@@ -533,6 +545,7 @@ void bat_reset(Bat *b)
     b->quiet = 99;
 }
 
+/* The pictures of every board, the machines of the echoes and those of the copies kept a few frames */
 Bat *bat_init(SnTall *t)
 {
     Bat *b = (Bat *)calloc(1, sizeof *b);
@@ -558,6 +571,7 @@ Bat *bat_init(SnTall *t)
     return b;
 }
 
+/* All of it freed (made only in part: what there is) */
 void bat_free(Bat *b)
 {
     if (!b) return;

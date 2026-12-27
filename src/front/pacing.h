@@ -58,6 +58,7 @@ typedef struct {
     long dropped;         /* frames not run: too far behind to catch up (statistics) */
 } Pacer;
 
+/* Nothing known of the screen yet */
 static inline void pacer_reset(Pacer *p)
 {
     memset(p, 0, sizeof *p);
@@ -94,6 +95,7 @@ static inline int pacer_ratio(double period, int *num)
     return 0;
 }
 
+/* The screen has another rate: counted again from now */
 static inline void pacer_new_period(Pacer *p, double period, double now)
 {
     p->period = period;
@@ -265,6 +267,7 @@ typedef struct {
 /* what to do before a frame of the game (sound_pace) */
 enum { SOUND_KEEP, SOUND_PAD, SOUND_FLUSH, SOUND_EXTRA, SOUND_TRIM };
 
+/* Nothing known of the sound card yet: `nominal` samples a second, `target` of them waiting */
 static inline void sound_reset(SoundPacer *s, double nominal, double target)
 {
     memset(s, 0, sizeof *s);

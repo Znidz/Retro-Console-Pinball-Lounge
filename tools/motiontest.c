@@ -130,6 +130,7 @@ static void gravity(const Case *c, double t, double g[3])
 static const char *trace_name;
 static int trace_draw = -1;
 
+/* One kind of movement: is it taken for a nudge, or not, as it should be? */
 static int run(const Case *c, uint32_t seed, bool quiet)
 {
     bool trace = trace_name && strstr(c->name, trace_name) && (int)seed == trace_draw;
@@ -169,6 +170,7 @@ static int run(const Case *c, uint32_t seed, bool quiet)
     return ok;
 }
 
+/* All of them */
 int main(int argc, char **argv)
 {
     int seeds = argc > 2 && !strcmp(argv[1], "-seeds") ? atoi(argv[2]) : 1;

@@ -172,6 +172,7 @@ static const PbRom ROMS[2] = {
 
 const PbRom *pb_rom_known(int i) { return i >= 0 && i < 2 ? &ROMS[i] : NULL; }
 
+/* The addresses of a Pokemon Pinball ROM, by its SHA-1: they are not the same in Generations */
 const PbRom *pb_rom_profile(const char sha1_hex[41])
 {
     for (int i = 0; i < 2; i++) if (!strcmp(sha1_hex, ROMS[i].sha1)) return &ROMS[i];
@@ -185,6 +186,7 @@ static bool wclass_ready[2];
 /* 16 bytes equal: one comparison of 16 bytes (SSE2 on x86-64, NEON on ARM64) */
 #if defined(_M_X64) || defined(__x86_64__) || defined(__SSE2__)
 #include <emmintrin.h>
+/* 16 bytes compared at once */
 static inline bool same16(const uint8_t *a, const uint8_t *b)
 {
     __m128i x = _mm_loadu_si128((const __m128i *)a), y = _mm_loadu_si128((const __m128i *)b);
@@ -192,6 +194,7 @@ static inline bool same16(const uint8_t *a, const uint8_t *b)
 }
 #elif defined(__aarch64__)
 #include <arm_neon.h>
+/* 16 bytes compared at once (ARM) */
 static inline bool same16(const uint8_t *a, const uint8_t *b)
 {
     return vmaxvq_u8(veorq_u8(vld1q_u8(a), vld1q_u8(b))) == 0;
@@ -277,6 +280,7 @@ static void state_copy(GBCState *dst, const GBCState *src) { state_copy_ex(dst, 
 /* the work RAM classes of the ROM played (its ranges, what the ball touched, the evolution trinkets) */
 #undef PBR
 #define PBR rom
+/* What each byte of work RAM belongs to: shared by the two halves of the table, one half's own, or the ball's */
 static const uint8_t *wclass_init(const PbRom *rom)
 {
     uint8_t *wc = wclass_of[rom->id];
@@ -303,11 +307,13 @@ static inline bool red_top(const Pinball *pb, uint8_t s) { return is_top(pb, s) 
 
 /* ------------------------------------------------------------------ video pages */
 
+/* The page of video memory a stage's half is kept in */
 static int page_of_stage(Pinball *pb, uint8_t stage)
 {
     return (pb->st.unified && is_top(pb, stage)) ? PB_PAGE_TOP : PB_PAGE_MAIN;
 }
 
+/* The page the game's own code sees from now on */
 static void update_page(Pinball *pb)
 {
     GBC *g = &pb->g;
@@ -325,6 +331,7 @@ static void update_page(Pinball *pb)
     g->tile_mirror_hi = PB_WIN_TILES_HI;
 }
 
+/* For the time of a routine, the video memory is another half's */
 static void push_page(Pinball *pb, int page)
 {
     if (pb->st.nforced >= 16) pb->st.nforced = 0;     /* never expected: resynchronise */
@@ -332,6 +339,7 @@ static void push_page(Pinball *pb, int page)
     update_page(pb);
 }
 
+/* And back to the one before */
 static void pop_page(Pinball *pb)
 {
     if (pb->st.nforced > 0) pb->st.nforced--;
@@ -348,6 +356,7 @@ static bool bonus_stage(Pinball *pb)
     return W(W_CurrentScreen) == SCREEN_PINBALL_GAME && st >= PBR->first_bonus && st <= PBR->last_bonus;
 }
 
+/* How the picture is put together: the top half, the bottom half, the status bar under them */
 static void set_bands(Pinball *pb)
 {
     if (pb->st.unified) {
@@ -375,6 +384,7 @@ static void set_bands(Pinball *pb)
     }
 }
 
+/* The two halves as one table, or the game's own screen as it is (bonus stages, menus) */
 static void set_unified(Pinball *pb, bool on)
 {
     if (pb->st.unified == on) return;
@@ -403,6 +413,7 @@ static void call_failed(Pinball *pb, const GBCState *before, const char *what)
     update_page(pb);
 }
 
+/* A routine of the game called with no time passing: neither the sound nor the clocks move */
 static bool farcall_frozen(Pinball *pb, uint8_t bank, uint16_t addr)
 {
     GBC *g = &pb->g;
@@ -461,6 +472,7 @@ static bool queue_run_new(Pinball *pb, uint8_t s0)
     return ok;
 }
 
+/* The other half of the table loaded in its page by the game's own routines, as if the ball had gone there */
 static bool load_half(Pinball *pb)
 {
     GBC *g = &pb->g;
@@ -504,6 +516,7 @@ static void ball_to_half(Pinball *pb, uint8_t from, uint8_t to)
     W(W_BallYPos + 1) = (uint8_t)yt;
 }
 
+/* The values that decide what a half looks like, as they are now */
 static void watch_snapshot(Pinball *pb, int page)
 {
     const uint16_t *list = page == PB_PAGE_TOP ? PBR->watch_top : PBR->watch_bottom;
@@ -511,6 +524,7 @@ static void watch_snapshot(Pinball *pb, int page)
     for (int i = 0; i < n; i++) pb->st.watch_last[page][i] = W(list[i]);
 }
 
+/* One of them is not what it was: that half has to be drawn again */
 static bool watch_changed(Pinball *pb, int page)
 {
     const uint16_t *list = page == PB_PAGE_TOP ? PBR->watch_top : PBR->watch_bottom;
@@ -707,6 +721,7 @@ static void enter_half(Pinball *pb, uint8_t target, int dy)
     pb->st.stats_swaps++;
 }
 
+/* Where the picture is taken from. The two halves are both shown: it moves only sideways, at the original width */
 static void camera(Pinball *pb)
 {
     if (pb->narrow) {
@@ -752,6 +767,7 @@ static bool hk_resolve(GBC *g, void *u)
     return false;
 }
 
+/* hook: the ball's collisions of this frame are settled: the same work for the other half */
 static bool hk_resolve_done(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -771,6 +787,8 @@ static bool hk_resolve_done(GBC *g, void *u)
     return false;
 }
 
+/* Hook: the game draws the ball's half: the sprites of the other one are drawn too, in a list of their own, and its
+ * background if it has changed */
 static bool hk_draw(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -806,6 +824,7 @@ static bool hk_draw(GBC *g, void *u)
     return true;
 }
 
+/* hook: the ball goes from a half to the other. The game would load it: here both are there, only the stage changes */
 static bool hk_transition(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -833,6 +852,7 @@ static bool hk_transition(GBC *g, void *u)
     return true;
 }
 
+/* hook: the game's own scrolling is replaced by `camera` */
 static bool hk_scroll(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -842,6 +862,7 @@ static bool hk_scroll(GBC *g, void *u)
     return true;
 }
 
+/* hook: a stage is loaded: if it is a table, its two halves */
 static bool hk_load_stage(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -887,6 +908,7 @@ static bool hk_load_stage(GBC *g, void *u)
     return false;
 }
 
+/* hook: the timer of a mode is drawn by both halves: once is enough */
 static bool hk_timer(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -922,6 +944,7 @@ static bool hk_capture_anim(GBC *g, void *u)
  * 0472, until the VBlank interrupt sets it): where its program is when it has done the work of a frame */
 #define LATE_BUDGET      40000                  /* instructions: two frames' worth at most */
 
+/* hook: the game has done its frame and waits for the next one: how the end of its work is known */
 static bool hk_wait(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -952,6 +975,7 @@ static bool hk_sfx(GBC *g, void *u)
     return false;
 }
 
+/* The sounds asked for by the half where the ball is not, unless the ball's half has just played the same */
 static void sfx_other_play(Pinball *pb)
 {
     GBC *g = &pb->g;
@@ -991,6 +1015,7 @@ static void sfx_other_play(Pinball *pb)
 #define TMA_SINGLE       0xBC            /* 4096 Hz / 68: 60 Hz */
 #define TMA_DOUBLE       0x78            /* 8192 Hz / 136: 60 Hz (Generations' value) */
 
+/* The console's processor at its single or double speed, with the sound's timer kept right */
 static void set_speed(Pinball *pb, bool dbl)
 {
     GBC *g = &pb->g;
@@ -1008,6 +1033,7 @@ static void speed_policy(Pinball *pb)
     set_speed(pb, pb->double_speed && W(W_CurrentScreen) == SCREEN_PINBALL_GAME && !pb->st.pcm_normal);
 }
 
+/* hook: the sound's timer set by the game for the single speed */
 static bool hk_timer_reload(GBC *g, void *u)
 {
     (void)u;
@@ -1015,6 +1041,7 @@ static bool hk_timer_reload(GBC *g, void *u)
     return false;
 }
 
+/* hook: a wait counted in loops of the processor, twice as many at the double speed */
 static bool hk_roulette(GBC *g, void *u)
 {
     (void)u;
@@ -1025,6 +1052,7 @@ static bool hk_roulette(GBC *g, void *u)
     return true;
 }
 
+/* hook: a recorded voice is played by counting cycles: only right at the single speed */
 static bool hk_pcm(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -1032,6 +1060,7 @@ static bool hk_pcm(GBC *g, void *u)
     return false;
 }
 
+/* hook: it is over */
 static bool hk_pcm_done(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -1086,6 +1115,7 @@ static bool hk_queue(GBC *g, void *u)
     return false;
 }
 
+/* hook: each update of the video memory waiting in the game's queue goes to the page of the half that asked for it */
 static bool hk_queue_entry(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -1093,6 +1123,7 @@ static bool hk_queue_entry(GBC *g, void *u)
     return false;
 }
 
+/* hook: and then back */
 static bool hk_queue_after(GBC *g, void *u)
 {
     (void)g;
@@ -1107,11 +1138,13 @@ static void other_page_pal_to_buf(Pinball *pb, int p, int off)
     memcpy(&pb->st.palbuf[p][off + 64], pb->g.s.page[p].obpal, 64);
 }
 
+/* The page of the half where the ball is not */
 static int other_page(Pinball *pb)
 {
     return page_of_stage(pb, W(W_CurrentStage)) == PB_PAGE_TOP ? PB_PAGE_MAIN : PB_PAGE_TOP;
 }
 
+/* hook: the screen goes white: the other half's colours too */
 static bool hk_all_white(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -1125,6 +1158,7 @@ static bool hk_all_white(GBC *g, void *u)
     return false;
 }
 
+/* hook: a fade begins: the other half's colours too */
 static bool hk_fade_out(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -1134,6 +1168,7 @@ static bool hk_fade_out(GBC *g, void *u)
     return false;
 }
 
+/* A step of the game's fade, made once more for the other half's colours */
 static void fade_step(Pinball *pb, uint16_t routine)
 {
     GBC *g = &pb->g;
@@ -1157,6 +1192,7 @@ static void fade_step(Pinball *pb, uint16_t routine)
     else { pb->st.stats_aborts++; update_page(pb); }
 }
 
+/* hook: a step of a fade from white, for both halves */
 static bool hk_fade_in_step(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -1166,6 +1202,7 @@ static bool hk_fade_in_step(GBC *g, void *u)
     return true;
 }
 
+/* hook: a step of a fade to white, for both halves */
 static bool hk_fade_out_step(GBC *g, void *u)
 {
     Pinball *pb = (Pinball *)u;
@@ -1193,12 +1230,14 @@ static void on_irq(GBC *g, int n, void *u)
     push_page(pb, n == 0 ? PB_PAGE_MAIN : g->s.cpu_page);
 }
 
+/* The game is back from an interrupt: the page it had before */
 static void on_reti(GBC *g, void *u)
 {
     (void)g;
     pop_page((Pinball *)u);
 }
 
+/* The game changes its stage: the page follows */
 static void on_stage_written(GBC *g, uint16_t a, uint8_t v, void *u)
 {
     (void)g; (void)a; (void)v;
@@ -1222,12 +1261,14 @@ static void on_stage_written(GBC *g, uint16_t a, uint8_t v, void *u)
 #define PB_GLOW_AXIS 7
 #define PB_GLOW_W    48              /* width of the halo canvas (pixels) */
 
+/* One of the sprites of the light around the slot */
 static bool is_slot_glow(const uint8_t *o)
 {
     uint8_t t = o[2] & 0xFE;
     return o[0] && (o[3] == 0x17 || o[3] == 0x37) && ((t >= 0x1A && t <= 0x2E) || t == 0x38);
 }
 
+/* The light around the slot goes on over the edge of the two halves */
 static void slot_glow_mirror(Pinball *pb)
 {
     GBC *g = &pb->g;
@@ -1451,6 +1492,7 @@ static uint16_t ag_buttons(const Pinball *pb, uint8_t b)
     return m;
 }
 
+/* A Game Boy Advance game */
 static int ag_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     if (!agt_id(rom, size)) {
@@ -1468,6 +1510,7 @@ static int ag_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sampl
     return 0;
 }
 
+/* A Super Nintendo game */
 static int sn_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     const SntProfile *p = snt_profile(rom, size);
@@ -1527,6 +1570,7 @@ static uint16_t md_buttons(const Pinball *pb, uint8_t b)
     return m;
 }
 
+/* A Mega Drive game */
 static int md_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     const MdtProfile *p = mdt_profile(rom, size);
@@ -1552,6 +1596,7 @@ bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->sr
 
 const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ? mdw_picture(pb->wall, w, h) : bd_picture(pb->back, w, h); }
 
+/* The console's background around a screen shown smaller than the whole width. false: it has none that can */
 bool pb_backdrop_beside(Pinball *pb, uint32_t *out, int w, int h, int gx, int gy)
 {
     return pb->md ? mdw_beside(pb->wall, out, w, h, gx, gy) : pb->sn || pb->ag ? false : bd_beside(pb->back, &pb->g, out, w, h, gx, gy);
@@ -1569,6 +1614,7 @@ static void back_now(Pinball *pb)
     else bd_none(pb->back);
 }
 
+/* The row of the picture the view follows: the ball, or the middle of what the console itself shows */
 int pb_focus_y(Pinball *pb)
 {
     if (pb->md) return mdt_focus_y(pb->md);
@@ -1599,6 +1645,7 @@ void pb_set_full_width(Pinball *pb, bool on) { pb->wide_field = on; if (pb->md) 
 uint8_t *pb_table_memo(Pinball *pb, size_t *size, bool always) { return pb->md ? mdt_memo_save(pb->md, size, always) : pb->sn ? snt_memo_save(pb->sn, size, always) : NULL; }
 void pb_load_table_memo(Pinball *pb, const uint8_t *d, size_t size) { if (pb->md) mdt_memo_load(pb->md, d, size); if (pb->sn) snt_memo_load(pb->sn, d, size); }
 
+/* The rows that scroll with the ball: what is above y0 and from y1 on stays (score, status bar). false: not a table */
 bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right)
 {
     *y0 = *y1 = 0;
@@ -1633,6 +1680,7 @@ bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right
     return *y1 > 0;
 }
 
+/* The size the screen is laid out for: the same on every screen of a game, so that the buttons never move */
 void pb_layout_size(const Pinball *pb, int *w, int *h)
 {
     *w = *h = 0;
@@ -1648,6 +1696,7 @@ void pb_layout_size(const Pinball *pb, int *w, int *h)
     else if (!pb->srp->plain) { *w = SRP_PIC_W; *h = SRP_PIC_H; }
 }
 
+/* A Game Boy game other than Pokemon Pinball */
 static int srp_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate, bool plain)
 {
     pb->srp = (Srp *)calloc(1, sizeof(Srp));
@@ -1668,6 +1717,7 @@ static int srp_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t samp
     return 0;
 }
 
+/* The ROM is recognised by what is in it, and its console switched on. -1: not one of ours, `error` says why */
 int pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     memset(pb, 0, sizeof(*pb));
@@ -1744,6 +1794,7 @@ int pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
 
 static void flip_keep_free(Pinball *pb);
 
+/* The console and everything around it freed */
 void pb_free(Pinball *pb)
 {
     flip_keep_free(pb);
@@ -1778,6 +1829,7 @@ void pb_free(Pinball *pb)
     pb->srp_pic = NULL;
 }
 
+/* The cartridge's save, from a file */
 void pb_load_sram(Pinball *pb, const uint8_t *data, size_t size)
 {
     if (pb->md) { md_load_sram(data, size); return; }
@@ -1786,6 +1838,7 @@ void pb_load_sram(Pinball *pb, const uint8_t *data, size_t size)
     gbc_load_sram(&pb->g, data, size);
 }
 
+/* The cartridge's save, for a file; its size is 0 if the game has none */
 const uint8_t *pb_sram(Pinball *pb, size_t *size)
 {
     if (pb->md) return md_sram(size);
@@ -1846,6 +1899,8 @@ static bool game_waits(Pinball *pb)
  * in real time, as in the original), or LATE_BUDGET instructions. Only on the pinball screen,
  * the LCD on (loadings with the LCD off do not wait for frames). */
 #define LATE_SLICE 512
+/* The console could not end its work in this frame (a slowdown of the original): it is given the time, so that nothing is
+ * seen */
 static void finish_late_frame(Pinball *pb)
 {
     GBC *g = &pb->g;
@@ -1883,6 +1938,7 @@ static void finish_late_frame(Pinball *pb)
     update_page(pb);
 }
 
+/* What the front-ends ask about the game goes with the picture they show, not with the frame being made */
 static void view_now(Pinball *pb)
 {
     PbView *v = &pb->view;
@@ -1940,6 +1996,7 @@ static void hold_picture(Pinball *pb)
     pb->held_seq++;
 }
 
+/* Pictures held back a moment, so that a flash of one frame can be left out before it is seen */
 void pb_set_hold(Pinball *pb, bool on)
 {
     pb->hold = on && pb->held;
@@ -1948,6 +2005,7 @@ void pb_set_hold(Pinball *pb, bool on)
     pb->flash = 0;
 }
 
+/* 4.1: only these rows of a table will be shown: the rest need not be drawn. 0, 0: all */
 void pb_set_rows(Pinball *pb, int y0, int y1)
 {
     if (pb->ag) { pb->ag->row0 = y0; pb->ag->row1 = y1; }
@@ -1957,6 +2015,7 @@ void pb_set_rows(Pinball *pb, int y0, int y1)
     pb->md->row1 = y1;
 }
 
+/* The rows of the picture that are drawn now. false: all */
 bool pb_rows(Pinball *pb, int *y0, int *y1)
 {
     if (pb->ag && pb->ag->table && pb->ag->row1 != 0) { *y0 = pb->ag->drawn0; *y1 = pb->ag->drawn1; return true; }
@@ -2014,6 +2073,7 @@ struct FlipKeep {
     int held[2], free_[2];       /* frames each key has been held, let go */
 };
 
+/* A flipper's box in the picture, with some room around it */
 static void fk_rect(const FkDef *d, int w, int h, int *x0, int *y0, int *x1, int *y1)
 {
     *x0 = d->x0 - FK_PAD < 0 ? 0 : d->x0 - FK_PAD;
@@ -2030,6 +2090,8 @@ static long fk_light(const uint32_t *p, int stride, int bw, int bh)
     return s;
 }
 
+/* A flipper's box as it is now, one of several looks: each pixel keeps its most frequent colour, so that a ball passing in
+ * front does not stay */
 static void fk_sample(FkBox *b, int st, const uint32_t *pic, int stride, int x0, int y0, int bw, int bh)
 {
     size_t n = (size_t)bw * bh;
@@ -2055,6 +2117,7 @@ static void fk_sample(FkBox *b, int st, const uint32_t *pic, int stride, int x0,
     }
 }
 
+/* The flippers out of the console's view: their look for a key held or let go, recorded while in view, drawn when out of it */
 static void flip_keep(Pinball *pb, uint8_t buttons)
 {
     int game = 0, lx0, ly0, lx1, ly1, table = 0;
@@ -2114,6 +2177,7 @@ static void flip_keep(Pinball *pb, uint8_t buttons)
     }
 }
 
+/* The looks recorded freed */
 static void flip_keep_free(Pinball *pb)
 {
     if (!pb->fk) return;
@@ -2125,6 +2189,7 @@ static void flip_keep_free(Pinball *pb)
 
 static void view_now(Pinball *pb);
 
+/* How the ball is launched here, for the gestures of the front-ends */
 int pb_plunger(const Pinball *pb)
 {
     if (!pb_playing(pb)) return PB_PLUNGER_NONE;
@@ -2137,6 +2202,7 @@ int pb_plunger(const Pinball *pb)
 
 void pb_set_plunger(Pinball *pb, bool held) { pb->plunger = held; }
 
+/* A frame of whichever console it is, and its picture */
 static void run_frame(Pinball *pb, uint8_t buttons)
 {
     if (pb->plunger && !pb->md && !pb->sn && !pb->ag && pb_plunger(pb) != PB_PLUNGER_NONE) buttons |= GBC_A;   /* (theirs: md_buttons, sn_buttons) */
@@ -2198,6 +2264,7 @@ static void run_frame(Pinball *pb, uint8_t buttons)
 
 #include "feel.h"
 
+/* A frame of the game, with the Game Boy's buttons whatever the console; then what was hit (pb_feel) */
 void pb_run_frame(Pinball *pb, uint8_t buttons)
 {
     run_frame(pb, buttons);
@@ -2207,6 +2274,7 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
 
 PbFeel pb_feel(const Pinball *pb) { return pb->feel; }
 
+/* The picture of the frame just run: the whole table, or the console's own screen */
 const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride)
 {
     if (pb->md) {
@@ -2245,12 +2313,14 @@ const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride)
     return &pb->g.fb[0][0];
 }
 
+/* The sound made since the last call, left and right in turn */
 int pb_audio(Pinball *pb, int16_t *out, int max_frames)
 {
     return pb->md ? md_audio_read(out, max_frames) : pb->sn ? sn_audio_read(pb->sn->sn, out, max_frames) :
            pb->ag ? ag_audio_read(pb->ag->view[0].ag, out, max_frames) : gbc_audio_read(&pb->g, out, max_frames);
 }
 
+/* The app changes the rate a little to keep in step with the device's sound (pacing.h) */
 void pb_set_audio_rate(Pinball *pb, double sample_rate)
 {
     if (pb->md) md_set_audio_rate(sample_rate); else if (pb->sn) sn_set_audio_rate(pb->sn->sn, sample_rate);
@@ -2262,6 +2332,7 @@ bool pb_rumble(Pinball *pb) { return !pb->md && !pb->sn && !pb->ag && pb->g.s.ru
 
 bool pb_unified(const Pinball *pb) { return pb->st.unified; }
 
+/* Pokemon Pinball at the original width, the launch lane out of the screen until the ball is in it */
 void pb_set_narrow(Pinball *pb, bool on)
 {
     if (pb->srp || pb->md || pb->sn || pb->ag || pb->narrow == on) return;
@@ -2271,6 +2342,7 @@ void pb_set_narrow(Pinball *pb, bool on)
 
 bool pb_narrow(const Pinball *pb) { return pb->narrow; }
 
+/* The screen the game is on. For the games that are not Pokemon Pinball: a table, or not */
 int pb_screen(const Pinball *pb)
 {
     if (pb->md) return pb->md->table || pb->md->stage ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
@@ -2284,6 +2356,7 @@ bool pb_in_game(const Pinball *pb) { return pb_screen(pb) == SCREEN_PINBALL_GAME
 
 bool pb_on_tv(const Pinball *pb) { return pb->md || pb->sn; }
 
+/* The colours of the buttons on the screen: the console's kind, and the table's colours */
 PbTheme pb_theme(const Pinball *pb, int table)
 {
     if (pb->md) {                                       /* dark buttons, a coloured ring around them */
@@ -2314,6 +2387,7 @@ PbTheme pb_theme(const Pinball *pb, int table)
     }
 }
 
+/* The size of the console's own screen: the blur beside the table is as coarse */
 void pb_console_size(const Pinball *pb, int *w, int *h)
 {
     *w = pb->md ? 320 : pb->sn ? 256 : pb->ag ? 240 : 160;
@@ -2322,6 +2396,7 @@ void pb_console_size(const Pinball *pb, int *w, int *h)
 
 float pb_pixel_aspect(const Pinball *pb) { return pb->md ? md_pixel_aspect() : pb->sn ? 8.0f / 7 : 1; }
 
+/* A ball can be played now: the flippers' controls, not those of a menu */
 bool pb_playing(const Pinball *pb)
 {
     if (pb->md) return pb->md->table || pb->md->stage;
@@ -2332,6 +2407,7 @@ bool pb_playing(const Pinball *pb)
     return pb_in_game(pb) && pb->g.s.wram[W_DrawBottomMessageBox - 0xC000] && pb->g.s.hram[H_WY - 0xFF80] >= 0x80;
 }
 
+/* Pokemon Pinball's table (PB_TABLE_*); -1: none, or another game */
 int pb_table(const Pinball *pb)
 {
     if (pb->srp || pb->md || pb->sn || pb->ag) return -1;
@@ -2340,6 +2416,7 @@ int pb_table(const Pinball *pb)
     return st < 32 ? PBR->table[st] : -1;
 }
 
+/* Pokemon Pinball's stage as the game numbers it; -1: none, or another game */
 int pb_stage(const Pinball *pb)
 {
     if (pb->srp || pb->md || pb->sn || pb->ag) return -1;
@@ -2350,6 +2427,7 @@ int pb_stage_table(const Pinball *pb, int stage) { return !pb->srp && !pb->md &&
 
 int pb_stage_bonus(const Pinball *pb, int stage) { return !pb->srp && !pb->md && !pb->sn && !pb->ag && stage >= 0 && stage < 32 ? PBR->bonus[stage] : PB_BONUS_NONE; }
 
+/* Pokemon Pinball lets its keys be changed: ours expect the usual ones, put back if they were not */
 int pb_fix_key_config(Pinball *pb)
 {
     /* DefaultKeyConfigs: ball start A, flippers LEFT and A, tilts DOWN, B and SELECT, menu START */
@@ -2381,6 +2459,7 @@ typedef struct {
     uint32_t magic, version, layout, check;
 } SnapHeader;
 
+/* A short checksum, enough for a damaged file */
 static uint32_t fnv1a(uint32_t h, const void *data, size_t n)
 {
     const uint8_t *p = (const uint8_t *)data;
@@ -2388,6 +2467,7 @@ static uint32_t fnv1a(uint32_t h, const void *data, size_t n)
     return h;
 }
 
+/* A number that changes when the structures saved change: a save of another version is refused, not misread */
 static uint32_t snap_layout(void)
 {
     const size_t v[] = {
@@ -2402,6 +2482,7 @@ static uint32_t snap_layout(void)
     return h;
 }
 
+/* Which game a saved moment is of */
 static uint32_t rom_key(const Pinball *pb)
 {
     if (pb->md) return (0x60u + (uint32_t)pb_md_game(pb)) * 0x9E3779B9u;
@@ -2410,6 +2491,7 @@ static uint32_t rom_key(const Pinball *pb)
     return (pb->srp ? (pb->srp->plain ? 0x50u : 0x53u) : (uint32_t)pb->rom->id) * 0x9E3779B9u;
 }
 
+/* How much a saved moment takes: always the same for a game */
 size_t pb_snapshot_size(const Pinball *pb)
 {
     if (pb && pb->md) return sizeof(SnapHeader) + md_state_size();
@@ -2418,6 +2500,7 @@ size_t pb_snapshot_size(const Pinball *pb)
     return sizeof(SnapHeader) + sizeof(GBCState) + sizeof(PinballState);
 }
 
+/* The whole console at this moment */
 void pb_snapshot_save(const Pinball *pb, void *dst)
 {
     uint8_t *d = (uint8_t *)dst;
@@ -2462,6 +2545,7 @@ static bool snap_sane(const Pinball *pb, const GBCState *s, const PinballState *
     return true;
 }
 
+/* And back. -1: a file of another game or version, or damaged: nothing is changed */
 int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
 {
     if (size != pb_snapshot_size(pb)) return -1;
@@ -2543,6 +2627,7 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
 
 static uint32_t rol(uint32_t v, int n) { return (v << n) | (v >> (32 - n)); }
 
+/* The SHA-1 of a ROM in letters, as ROM lists give it */
 void pb_sha1_hex(const uint8_t *data, size_t len, char out[41])
 {
     uint32_t h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;

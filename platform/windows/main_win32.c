@@ -92,6 +92,7 @@ static bool selftest;
 static void to_utf8(const wchar_t *w, char *out, int n) { WideCharToMultiByte(CP_UTF8, 0, w, -1, out, n, NULL, NULL); }
 static void to_wide(const char *s, wchar_t *out, int n) { MultiByteToWideChar(CP_UTF8, 0, s, -1, out, n); }
 
+/* The window's title */
 static void set_title(void)
 {
     if (hwnd) SetWindowTextW(hwnd, D.pb && D.pb->rom->id == PB_ROM_GENERATIONS ? APP_TITLE L" - Generations" : APP_TITLE);
@@ -116,6 +117,7 @@ static bool try_rom(const wchar_t *path, bool report)
     return true;
 }
 
+/* Windows' own window to choose the ROM. false: none was chosen */
 static bool ask_rom(void)
 {
     wchar_t file[MAX_PATH] = L"";
@@ -170,6 +172,7 @@ static bool find_rom_near_exe(const wchar_t *dir)
 
 /* ------------------------------------------------------------------ audio */
 
+/* The sound. None: the game goes on without */
 static void audio_open(void)
 {
     WAVEFORMATEX wf;
@@ -202,6 +205,7 @@ static void audio_open(void)
     sound_restart(&snd, qpc_now());
 }
 
+/* The sound stopped */
 static void audio_close(void)
 {
     if (!wout) return;
@@ -212,6 +216,7 @@ static void audio_close(void)
     audio_ok = false;
 }
 
+/* The sound stopped for a moment, or on again */
 static void audio_hold(bool hold)
 {
     if (!wout) return;
@@ -322,6 +327,7 @@ static int pad_index = -1;
 static bool pad_rumbling;
 static DWORD pad_scan_tick;
 
+/* Xbox gamepads, by whichever DLL this Windows has */
 static void xinput_load(void)
 {
     const wchar_t *dlls[] = { L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll" };
@@ -393,6 +399,7 @@ static struct {
 } hid[MAX_HID];
 static int nhid;
 
+/* The other gamepads */
 static void hid_load(void)
 {
     HMODULE m = LoadLibraryW(L"hid.dll");
@@ -453,6 +460,7 @@ static double hid_axis(int i, const HidValueCaps *c, uint8_t *rep, ULONG len)
     return (2.0 * ((LONG)v - lo) / (double)(hi - lo)) - 1.0;
 }
 
+/* Something moved on one of them: its inputs as desk_pad wants them */
 static void hid_report(HANDLE dev, uint8_t *rep, ULONG len)
 {
     if (!hid_caps) return;
@@ -497,6 +505,7 @@ static void hid_report(HANDLE dev, uint8_t *rep, ULONG len)
     hid[i].in = in;
 }
 
+/* One was unplugged */
 static void hid_removed(HANDLE dev)
 {
     for (int i = 0; i < nhid; i++)
@@ -515,6 +524,7 @@ static long pad_inputs(void)
     return in;
 }
 
+/* The gamepad's motors, on or off */
 static void pad_rumble(bool on)
 {
     if (!xset || pad_index < 0 || on == pad_rumbling) return;
@@ -581,6 +591,7 @@ static int U(int v) { return v * ctl_u / 100; }
 static int ctl_row_y(int r) { return U(92) + r * U(32); }
 static int ctl_col_x(int c) { return c == 0 ? U(16) : c == 1 ? U(268) : U(508); }
 
+/* The keys, or the gamepad's inputs, of a button in words */
 static void cell_text(int a, int col, wchar_t *out, int n)
 {
     out[0] = 0;
@@ -594,6 +605,7 @@ static void cell_text(int a, int col, wchar_t *out, int n)
     if (!out[0]) wcsncpy(out, L"-", (size_t)n);
 }
 
+/* An input given to a button */
 static void ctl_bind(int a, int col, unsigned v)
 {
     /* one button per input: taken off the others */
@@ -620,12 +632,14 @@ static void ctl_bind(int a, int col, unsigned v)
     ctl_msg[0] = 0;
 }
 
+/* A button left without any */
 static void ctl_clear(int a, int col)
 {
     if (col == 0) memset(D.keymap[a], 0, sizeof D.keymap[a]); else memset(D.padmap[a], 0, sizeof D.padmap[a]);
     desk_cfg_save(&D);
 }
 
+/* The window of the controls waits for the key or the input to give */
 static void ctl_wait(int row, int col)
 {
     ctl_row = row;
@@ -641,6 +655,7 @@ static void ctl_wait(int row, int col)
     InvalidateRect(ctl_wnd, NULL, FALSE);
 }
 
+/* That window drawn */
 static void ctl_paint(HWND w)
 {
     PAINTSTRUCT ps;
@@ -703,6 +718,7 @@ static void ctl_paint(HWND w)
     EndPaint(w, &ps);
 }
 
+/* That window closed */
 static void ctl_close(void)
 {
     if (!ctl_wnd) return;
@@ -794,6 +810,7 @@ static LRESULT CALLBACK ctl_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(w, msg, wp, lp);
 }
 
+/* That window opened */
 static void ctl_open(void)
 {
     if (ctl_wnd) { SetForegroundWindow(ctl_wnd); return; }
@@ -850,6 +867,7 @@ static void ctl_open(void)
 
 /* ------------------------------------------------------------------ about */
 
+/* The page ABOUT, as a message box */
 static void about(void)
 {
     MSGBOXPARAMSW mb;
@@ -883,6 +901,7 @@ static void about(void)
 
 /* ------------------------------------------------------------------ video */
 
+/* The whole screen, or the window back where it was */
 static void set_fullscreen(bool on)
 {
     DWORD style = (DWORD)GetWindowLongW(hwnd, GWL_STYLE);
@@ -925,6 +944,7 @@ static DWORD WINAPI fx_worker(LPVOID arg)
     }
 }
 
+/* The filter of the picture, on as many threads as the processor has to spare */
 static void fx_make(ScreenFx *sfx)
 {
     if (fx_nthreads < 0) {
@@ -954,6 +974,7 @@ static void fx_make(ScreenFx *sfx)
     WaitForMultipleObjects((DWORD)fx_nthreads, fx_done, TRUE, INFINITE);
 }
 
+/* The window drawn */
 static void paint(HDC dc)
 {
     RECT rc;
@@ -1004,6 +1025,7 @@ static void paint(HDC dc)
     }
 }
 
+/* The same, at once */
 static void present(void)
 {
     HDC dc = GetDC(hwnd);
@@ -1037,6 +1059,7 @@ static void reshape(void)
     InvalidateRect(hwnd, NULL, FALSE);
 }
 
+/* What a key asked of the window (DESK_*) */
 static void do_action(int a)
 {
     switch (a) {
@@ -1061,6 +1084,7 @@ static void do_action(int a)
 typedef BOOL (WINAPI *GetPointerTypeFn)(UINT32, DWORD *);
 static GetPointerTypeFn get_pointer_type;
 
+/* A touch screen. false: not one of its messages */
 static bool touch_message(UINT msg, WPARAM wp, LPARAM lp)
 {
     if (!get_pointer_type) return false;
@@ -1160,6 +1184,7 @@ static LRESULT CALLBACK wndproc(HWND h, UINT msg, WPARAM wp, LPARAM lp)
     return DefWindowProcW(h, msg, wp, lp);
 }
 
+/* The window */
 static void create_window(HINSTANCE inst)
 {
     WNDCLASSEXW wc;
@@ -1195,6 +1220,7 @@ static void create_window(HINSTANCE inst)
 
 /* ------------------------------------------------------------------ main */
 
+/* A frame of the game, its sound, the motor */
 static void run_one_frame(void)
 {
     desk_frame(&D);

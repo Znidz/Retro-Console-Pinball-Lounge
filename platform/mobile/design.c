@@ -31,33 +31,6 @@
 #define C_DARK    0x292929u          /* the dark grey of the high scores */
 #define C_HINT    0x635273u
 
-/* the three sets of controls */
-typedef struct {
-    uint32_t ring, well;             /* flipper keys: the rim and the inside */
-    uint32_t pad, pad_dark, pad_lit; /* the pad: its face, edges and arrows, a pressed arm */
-    bool letters;                    /* B and A on white keys (menus), else the flippers */
-} KeySet;
-
-/* the guides of each table, measured on their palettes (Gold: FFC500 / AD5200, Silver: 7B84CE / 211963) */
-static const KeySet SETS[ND_NSETS] = {
-    { C_LBLUE, C_BLUE, C_LBLUE, C_BLUE, C_BLUE, false },
-    { C_GREEN, C_DGREEN, C_GREEN, C_DGREEN, C_DGREEN, false },
-    { C_LAV, C_WHITE, C_LAV, C_DARK, 0x4A4A7Bu, true },
-    { 0xFFC500u, 0xAD5200u, 0xFFC500u, 0xAD5200u, 0xAD5200u, false },
-    { 0x7B84CEu, 0x211963u, 0x7B84CEu, 0x211963u, 0x211963u, false },
-};
-
-int nd_set_of_table(int table)
-{
-    switch (table) {
-    case PB_TABLE_RED: case PB_TABLE_RUBY: return ND_SET_RED;
-    case PB_TABLE_BLUE: case PB_TABLE_SAPPHIRE: return ND_SET_BLUE;
-    case PB_TABLE_GOLD: return ND_SET_GOLD;
-    case PB_TABLE_SILVER: return ND_SET_SILVER;
-    default: return ND_SET_GREY;
-    }
-}
-
 /* the frame of the tables built like the Red one (its colour, its lines, its rivets) and the
  * background of those built like the Blue one (its blue, the light blue of its launch lane),
  * measured on the tables of Generations: Gold 733A00 / C58400, Silver 525263 / 9494AD */
@@ -451,7 +424,7 @@ void nd_game_rect(const NdLayout *L, float *x, float *y, float *w, float *h)
 }
 
 /* The shapes of the controls as they are drawn (draw_pill, draw_key, draw_pad), shadows included,
- * at a pixel of the canvas: a pill (rounded box), a flipper key (octagon), the pad (the cross: the arm,
+ * at a pixel of the canvas: a pill (rounded box), a flipper key (key_out), the pad (the cross: the arm,
  * ND_DIR_*; 0 its centre; -1 outside). */
 static bool in_pill(const NdRect *r0, int px, int py)
 {
@@ -466,12 +439,11 @@ static bool in_pill(const NdRect *r0, int px, int py)
     return false;
 }
 
-static bool in_key(const NdRect *r, int px, int py)
+static float key_out(int sys, float half, float x, float y, bool mirror);
+static bool in_key(const NdRect *r, int px, int py, int sys, bool mirror)
 {
-    int n = r->w, x = px - r->x, y = py - r->y;
-    if (x < 0 || y < 0 || x >= n || y >= n) return false;
-    int dx = x < n - 1 - x ? x : n - 1 - x, dy = y < n - 1 - y ? y : n - 1 - y;
-    return dx + dy >= n / 4;
+    float half = r->w / 2.0f;
+    return key_out(sys, half, px - r->x + 0.5f - half, py - r->y + 0.5f - half, mirror) < 0;
 }
 
 static int pad_part(int n, int x, int y, bool tee)               /* x, y from the centre */
@@ -486,16 +458,29 @@ static int pad_part(int n, int x, int y, bool tee)               /* x, y from th
     return 0;
 }
 
-static int in_pad(const NdRect *r, int px, int py, bool tee)
+/* the disc under the cross of a Mega Drive's or a Super Nintendo's pad (4.4), from the centre: none under the bar of the T */
+static bool on_disc(int sys, int half, int x, int y, bool tee, int ha)
+{
+    float fx = x + 0.5f, fy = y + 0.5f;
+    return (sys == PB_SYS_MD || sys == PB_SYS_SNES) && fx * fx + fy * fy < (float)half * half && !(tee && y > ha);
+}
+
+static int in_pad(const NdRect *r, int px, int py, bool tee, int sys)
 {
     int x = px - (r->x + r->w / 2), y = py - (r->y + r->w / 2);
     int d = pad_part(r->w, x, y, tee);
-    return d >= 0 ? d : pad_part(r->w, x, y - 1, tee);            /* its shadow, a row lower (2.9: all of it) */
+    if (d < 0) d = pad_part(r->w, x, y - 1, tee);                 /* its shadow, a row lower (2.9: all of it) */
+    int n = r->w, ha = (n / 3 + ((n / 3) % 2 == 0 ? 1 : 0)) / 2;
+    if (d < 0 && on_disc(sys, n / 2, x, y, tee, ha)) {            /* between two arms: the nearer one */
+        int X = x < 0 ? -x - 1 : x, Y = y < 0 ? -y - 1 : y;
+        d = X >= Y || (tee && y > 0) ? (x < 0 ? ND_DIR_LEFT : ND_DIR_RIGHT) : y < 0 ? ND_DIR_UP : ND_DIR_DOWN;
+    }
+    return d;
 }
 
 /*
  * The control under a point of the screen, below the game only: on the pixels of their pictures
- * only (2.9, as in 2.7): the octagon of a flipper key, the cross or the T of the pad (its arm, one
+ * only (2.9, as in 2.7): the shape of a flipper key, the cross or the T of the pad (its arm, one
  * direction: a tilt never comes with another one), the rounded box of a pill, their shadows
  * included. Up to 2.6 margins around the controls, in 2.8 the whole quarter of the screen beside
  * the pad for the flipper keys. With the controls hidden, MENU and START only.
@@ -513,7 +498,7 @@ static int flip_zone(const NdLayout *L, int px, int py)
         /* its half of the bottom of the screen (3.0: every game, the Mega Drive's wider canvas too): from the side
          * of the screen to the pad (MENU and START, checked first, keep theirs) */
         int lo = i == 0 ? 0 : L->dw / 2, hi = i == 0 ? L->dw / 2 : L->dw;
-        if (p->w > 0) {
+        if (p->w > 0 && !L->hidden) {
             if (i == 0) hi = p->x - 2;
             else lo = p->x + p->w + 2;
         }
@@ -529,20 +514,20 @@ int nd_hit_zones(const NdLayout *L, float sx, float sy, uint8_t *dirs, bool zone
     int px = (int)floorf(sx / L->cs), py = (int)floorf(sy / L->cs);      /* in the controls' pixels */
     if (in_pill(&L->btn[ND_MENU], px, py)) return ND_MENU;
     if (in_pill(&L->btn[ND_START], px, py)) return ND_START;
-    if (L->hidden) return -1;
+    if (L->hidden) return zones && L->corners ? flip_zone(L, px, py) : -1;     /* (up to 4.3 none: a table as tall as the screen had no flippers) */
     const NdRect *p = &L->btn[ND_PAD];
     if (sy >= play && p->w > 0) {
-        int d0 = in_pad(p, px, py, L->tee);
+        int d0 = in_pad(p, px, py, L->tee, L->sys);
         if (d0 >= 0) { *dirs = (uint8_t)d0; return ND_PAD; }
     }
     int z = zones ? flip_zone(L, px, py) : -1;
     if (z >= 0) return z;
     if (sy < play) return -1;
     if (p->w <= 0) return -1;
-    int d = in_pad(p, px, py, L->tee);
+    int d = in_pad(p, px, py, L->tee, L->sys);
     if (d >= 0) { *dirs = (uint8_t)d; return ND_PAD; }
-    if (in_key(&L->btn[ND_LFLIP], px, py)) return ND_LFLIP;
-    if (in_key(&L->btn[ND_RFLIP], px, py)) return ND_RFLIP;
+    if (in_key(&L->btn[ND_LFLIP], px, py, L->sys, false)) return ND_LFLIP;
+    if (in_key(&L->btn[ND_RFLIP], px, py, L->sys, true)) return ND_RFLIP;
     return -1;
 }
 
@@ -1089,24 +1074,127 @@ static uint32_t gradient_on(const uint32_t *rows, int gh, bool top, int d)
 
 /* ------------------------------------------------------------------ the controls */
 
-static void draw_pill(Canvas *c, const NdRect *r, float press, const char *label)
+/* The buttons (4.4, the user's design): those of the console played (PbTheme: pb_theme), of shapes and colours of our own, no copy of a pad that
+ * exists. Each is the same box in every game, so that nothing moves under the thumbs. In play the flipper buttons are plain; in the game's
+ * menus they say B and A. The light comes from the top left. */
+static uint32_t lit(uint32_t c, float k)                                /* k: -1 black, 0 as it is, 1 white */
 {
-    int sink = press > 0.5f ? 1 : 0;
-    int x = r->x, y = r->y, w = r->w, h = r->h;
-    round_box(c, x, y + 1, w, h, 3, C_BLACK);                        /* the hole / shadow */
-    round_box(c, x, y + sink, w, h, 3, C_BLACK);                     /* outline */
-    round_box(c, x + 1, y + 1 + sink, w - 2, h - 2, 2, sink ? C_SHADE : C_WHITE);
-    if (!sink) fill(c, x + 3, y + h - 2, w - 6, 1, C_SHADE);           /* lower edge */
-    if (h >= 15 && w >= 2 * small_w(label) + 4)                        /* a big pill: big letters */
-        small_text2(c, x + w / 2 - small_w(label), y + (h - 11) / 2 + sink, label, C_INK);
-    else small_text(c, x + w / 2 - small_w(label) / 2, y + (h - 6) / 2 + sink, label, C_INK);   /* in the middle of the face */
+    if (k > 1) k = 1;
+    if (k < -1) k = -1;
+    return k < 0 ? mix(c, C_BLACK, (int)(-k * 256), 256) : mix(c, C_WHITE, (int)(k * 256), 256);
+}
+static int luma(uint32_t c) { return (int)((2 * ((c >> 16) & 255) + 5 * ((c >> 8) & 255) + (c & 255)) / 8); }
+
+/* how far a point is outside a button's shape (under 0: in it), x and y from the middle of its box, half: half the box. A Game Boy Advance's is
+ * a shoulder button: its outer top corner is the round one */
+static float key_out(int sys, float half, float x, float y, bool mirror)
+{
+    if (sys != PB_SYS_GBA) return sqrtf(x * x + y * y) - half;
+    if (mirror) x = -x;
+    float r = x < 0 && y < 0 ? half * 0.86f : half * 0.36f, hy = half * 0.86f;
+    float dx = fabsf(x) - half + r, dy = fabsf(y) - hy + r, ox = dx > 0 ? dx : 0, oy = dy > 0 ? dy : 0, in = dx > dy ? dx : dy;
+    return sqrtf(ox * ox + oy * oy) + (in < 0 ? in : 0) - r;
 }
 
-/* the pad: the lane guides of the table (or the lavender of the menus), lit from the top left */
-static void draw_pad(Canvas *c, const NdRect *r, const KeySet *k, uint8_t dirs, bool tilt, bool centre, bool tee)
+static void draw_key(Canvas *c, const NdRect *r, const PbTheme *t, bool mirror, float press, const char *const *letter)
+{
+    const int n = r->w;
+    const float half = n / 2.0f;
+    const bool down = press > 0.5f;
+    const uint32_t col = mirror ? t->right : t->left;
+    const float sink = down ? 1.0f : 0.0f;
+    uint32_t ink = C_WHITE, edge = C_BLACK;
+    for (int py = 0; py < n; py++)
+        for (int px = 0; px < n; px++) {
+            float x = px + 0.5f - half, y = py + 0.5f - half, d = key_out(t->sys, half, x, y, mirror);
+            if (d >= 0) continue;
+            float e = -d, u = (x + y) / (1.4142f * half);               /* from the edge inwards; -1 the lit side .. 1 the shaded one */
+            uint32_t o;
+            if (e < 1.2f) o = C_BLACK;
+            else if (t->sys == PB_SYS_GB) {
+                /* a hollow, and a round button in four tones, as that console's pictures */
+                float by = y - sink, q = sqrtf(x * x + by * by), R = half - 5;
+                if (q >= R + 1) o = down ? t->trim : e < 2.4f ? lit(t->pad, 0.25f) : lit(t->pad, -0.45f);
+                else if (q >= R) o = C_BLACK;
+                else {
+                    float hx = x + 2.4f, hy = by + 2.4f, sx = x - 1.6f, sy = by - 1.6f;     /* two crescents: the light, the shade */
+                    o = down ? lit(col, -0.28f) : col;
+                    if (sqrtf(sx * sx + sy * sy) < R - 2.2f && !down) o = col;
+                    if (sqrtf((x + 1.8f) * (x + 1.8f) + (by + 1.8f) * (by + 1.8f)) > R - 1.4f) o = lit(col, -0.42f);
+                    if (!down && q < R - 2.5f && q > R - 5.0f && x + by < -R * 0.75f) o = lit(col, 0.62f);
+                    (void)hx; (void)hy;
+                }
+            } else if (t->sys == PB_SYS_MD) {
+                /* a coloured ring, and a dark button, hollow: its light is at the bottom */
+                float by = y - sink, q = sqrtf(x * x + by * by), R = half - 6.5f;
+                uint32_t face = mix(0x24242Au, t->pad, 5, 16);
+                if (e < 4.4f) o = down ? lit(col, 0.45f) : lit(col, -u * 0.38f);
+                else if (q >= R) o = 0x08080Au;
+                else if (q >= R - 1.6f) o = lit(face, u < -0.1f ? 0.34f : -0.1f);
+                else {
+                    o = lit(face, (down ? 0.10f : 0.0f) + u * 0.30f);
+                    if (q > R * 0.60f && q < R * 0.72f && x - by * 0.4f > -R * 0.25f && by > R * 0.28f) o = lit(face, 0.42f);       /* a glint in the hollow */
+                }
+                ink = down ? lit(col, 0.5f) : col;
+            } else if (t->sys == PB_SYS_SNES) {
+                /* a pale rim, and a glossy dome */
+                float by = y - sink, q = sqrtf(x * x + by * by), R = half - 6;
+                if (e < 4.6f) o = down ? C_WHITE : lit(t->trim, -0.10f - u * 0.24f);
+                else if (q >= R) o = lit(t->trim, -0.78f);
+                else {
+                    float k = q / R, shade = -0.42f * k * k * k + (-u) * 0.30f;
+                    float gx = (x + R * 0.30f) / (R * 0.42f), gy = (by + R * 0.44f) / (R * 0.26f), g = gx * gx + gy * gy;
+                    if (g < 1 && !down) shade += 0.62f * (1 - g);
+                    o = lit(col, down ? shade - 0.18f : shade);
+                }
+            } else {
+                /* a shoulder button: clear plastic, lit along its top */
+                float v = (y - sink) / half;
+                o = lit(col, down ? -0.22f : 0.16f - 0.42f * (v + 0.86f) / 1.72f);
+                if (e < 2.8f) o = down ? t->trim : lit(col, v < -0.1f ? 0.50f : -0.50f);
+                else if (!down && e > 4.5f && e < 9.5f && v < -0.25f) o = lit(col, 0.46f - 0.05f * e);
+                else if (e > 4.5f && e < 5.8f && v > 0.35f) o = lit(col, -0.12f);
+            }
+            put(c, r->x + px, r->y + py, o);
+        }
+    if (letter) bitmap(c, r->x + (n - 7) / 2, r->y + (n - 10) / 2 + (down ? 1 : 0), letter, 10, ink, edge, true);
+}
+
+/* MENU and START: rubber lozenges, leaning on the Super Nintendo's; hard and square on the Mega Drive's */
+static void draw_pill(Canvas *c, const NdRect *r, const PbTheme *t, float press, const char *label)
+{
+    const bool down = press > 0.5f;
+    const int sink = down ? 1 : 0, w = r->w, h = r->h, round = t->sys == PB_SYS_MD ? 2 : h / 2;
+    const int lean = t->sys == PB_SYS_SNES ? 2 : t->sys == PB_SYS_GB ? 1 : 0;       /* pixels, from its middle row to the top one */
+    uint32_t face = t->sys == PB_SYS_MD ? mix(0x30303Au, t->pad, 5, 16) : t->sys == PB_SYS_GB ? mix(0xB8B4C0u, t->pad, 5, 16) :
+                    t->sys == PB_SYS_SNES ? lit(t->trim, -0.12f) : mix(0xD0D0DCu, t->pad, 5, 16);
+    if (down) face = t->sys == PB_SYS_MD ? t->left : lit(face, 0.4f);
+    const uint32_t ink = luma(face) > 110 ? 0x14141Cu : C_WHITE;
+    for (int pass = 0; pass < 2; pass++)
+        for (int j = 0; j < h; j++) {
+            int cut = corner_cut(round, j < h - 1 - j ? j : h - 1 - j), at = lean ? (h - 1 - 2 * j) * lean / (h - 1) : 0;
+            int x0 = r->x + lean + at + cut, x1 = r->x + w - lean + at - cut, y = r->y + j + (pass ? sink : 1);
+            for (int x = x0; x < x1; x++) {
+                bool edge = j == 0 || j == h - 1 || x == x0 || x == x1 - 1 || (j == 1 && cut && (x < x0 + 2 || x >= x1 - 2));
+                put(c, x, y, !pass || edge ? C_BLACK : j == 1 && !down ? lit(face, 0.45f) : j == h - 2 && !down ? lit(face, -0.35f) : face);
+            }
+        }
+    small_text(c, r->x + w / 2 - small_w(label) / 2, r->y + (h - 6) / 2 + sink, label, ink);
+}
+
+/* the pad: a cross, on a disc on the Mega Drive's and the Super Nintendo's */
+static void draw_pad(Canvas *c, const NdRect *r, const PbTheme *t, uint8_t dirs, bool tilt, bool centre, bool tee)
 {
     int n = r->w, a = n / 3 + ((n / 3) % 2 == 0 ? 1 : 0);      /* arm width, odd: centred */
     int cx = r->x + n / 2, cy = r->y + n / 2, half = n / 2, ha = a / 2;
+    const uint32_t face = t->sys == PB_SYS_MD ? mix(0x34343Cu, t->pad, 9, 16) : t->pad, dark = lit(face, -0.55f), light = lit(face, 0.5f), on = t->left;
+    for (int y = -half; y < half; y++)
+        for (int x = -half; x < half; x++) {
+            if (!on_disc(t->sys, half, x, y, tee, ha)) continue;
+            float q = half - sqrtf((x + 0.5f) * (x + 0.5f) + (y + 0.5f) * (y + 0.5f)), u = (x + y) / (1.4142f * half);
+            uint32_t base = t->sys == PB_SYS_MD ? mix(0x1C1C22u, t->pad, 4, 16) : lit(t->trim, -0.30f);
+            put(c, cx + x, cy + y, q < 1.2f || (tee && y == ha) ? C_BLACK : q < 2.6f ? lit(base, 0.25f - u * 0.4f) : lit(base, -0.12f + u * 0.12f));
+        }
     /* the cross: shadow, outline, face, then the pressed arms */
     for (int pass = 0; pass < 3; pass++)
         for (int y = -half; y < half; y++)
@@ -1114,29 +1202,36 @@ static void draw_pad(Canvas *c, const NdRect *r, const KeySet *k, uint8_t dirs, 
                 int X = x < 0 ? -x - 1 : x, Y = y < 0 ? -y - 1 : y;          /* symmetric about the centre */
                 bool in = (X <= ha && Y < half) || (Y <= ha && X < half);
                 if (!in || (tee && y > ha)) continue;                    /* the T: no down arm */
-                bool edge = X == half - 1 || Y == half - 1 || (X == ha && Y > ha) || (Y == ha && X > ha) || (tee && y == ha);
+                int far = X > Y ? X : Y, side = X > Y ? Y : X;             /* its arms' ends are round (4.4) */
+                if (far == half - 1 && side >= ha - 1) continue;
+                bool edge = X == half - 1 || Y == half - 1 || (X == ha && Y > ha) || (Y == ha && X > ha) || (tee && y == ha) || (far == half - 2 && side >= ha - 1);
                 if (pass == 0) { put(c, cx + x, cy + y + 1, C_BLACK); continue; }
                 if (pass == 1) { put(c, cx + x, cy + y, C_BLACK); continue; }
                 if (edge) continue;
                 int dir = 0;
                 if (Y <= ha && X > ha) dir = x < 0 ? ND_DIR_LEFT : ND_DIR_RIGHT;
                 if (X <= ha && Y > ha) dir = y < 0 ? ND_DIR_UP : ND_DIR_DOWN;
-                bool lit = dir ? (dirs & dir) != 0 : (centre && dirs == 0xFF);
-                uint32_t col = lit ? k->pad_lit : k->pad;
+                bool pressed = dir ? (dirs & dir) != 0 : (centre && dirs == 0xFF);
+                uint32_t col = pressed ? on : face;
                 bool top = (Y == half - 2 && y < 0 && X < ha) || (Y == ha - 1 && y < 0 && X > ha && X < half - 1);
                 bool left = (X == half - 2 && x < 0 && Y < ha) || (X == ha - 1 && x < 0 && Y > ha && Y < half - 1);
                 bool bot = (Y == half - 2 && y >= 0 && X < ha) || (Y == ha - 1 && y >= 0 && X > ha && X < half - 1) ||
                            (tee && y == ha - 1 && X < half - 1);
                 bool right = (X == half - 2 && x >= 0 && Y < ha) || (X == ha - 1 && x >= 0 && Y > ha && Y < half - 1);
-                if (!lit && (top || left)) col = C_WHITE;
-                else if (!lit && (bot || right)) col = k->pad_dark;
+                if (!pressed && (top || left)) col = light;
+                else if (!pressed && (bot || right)) col = dark;
+                else if (!pressed && !tilt && dir == 0) {                  /* a hollow in the middle, for the thumb */
+                    float q = sqrtf((x + 0.5f) * (x + 0.5f) + (y + 0.5f) * (y + 0.5f));
+                    if (q < ha - 1.5f) col = q > ha - 3 ? (x + y < 0 ? dark : light) : lit(face, -0.2f);
+                }
                 put(c, cx + x, cy + y, col);
             }
     /* arrows near the ends of the arms */
     int al = ha - 1 > 1 ? ha - 1 : 1, off = half - 3 - al;
+    if (al > 4) { off += al - 4; al = 4; }
     for (int d = 0; d < (tee ? 3 : 4); d++) {
         int bit = d == 0 ? ND_DIR_LEFT : d == 1 ? ND_DIR_RIGHT : d == 2 ? ND_DIR_UP : ND_DIR_DOWN;
-        uint32_t col = (dirs & bit) ? C_WHITE : k->pad_dark;
+        uint32_t col = (dirs & bit) ? C_WHITE : tilt ? t->trim : dark;
         for (int q = 0; q <= al; q++)
             for (int j = -q; j < q; j++) {
                 int px = 0, py = 0;
@@ -1150,23 +1245,20 @@ static void draw_pad(Canvas *c, const NdRect *r, const KeySet *k, uint8_t dirs, 
             }
     }
     if (tilt) {
-        /* TILT in the big letters, outlined in the dark of the guides */
+        /* TILT in the big letters, outlined in the dark of the pad */
         int tw = 6 * 4 + 2 * 3;
         if (a >= 13 && tw + 4 <= n) {
             int tx = cx - tw / 2, ty = cy - 5;
-            bitmap(c, tx, ty, BIG_T, 9, C_WHITE, k->pad_dark, true);
-            bitmap(c, tx + 8, ty, BIG_I, 9, C_WHITE, k->pad_dark, true);
-            bitmap(c, tx + 16, ty, BIG_L, 9, C_WHITE, k->pad_dark, true);
-            bitmap(c, tx + 24, ty, BIG_T, 9, C_WHITE, k->pad_dark, true);
+            const char *const *of[4] = { BIG_T, BIG_I, BIG_L, BIG_T };
+            for (int i = 0; i < 4; i++) bitmap(c, tx + 8 * i, ty, of[i], 9, C_WHITE, lit(face, -0.75f), true);
         } else if (text_w("TILT") + 2 <= n) {
-            text_outlined(c, cx - text_w("TILT") / 2, cy - FONT_H / 2 - 1, "TILT", C_WHITE, k->pad_dark);
+            text_outlined(c, cx - text_w("TILT") / 2, cy - FONT_H / 2 - 1, "TILT", C_WHITE, dark);
         }
     }
 }
 
-/* a flipper key: an octagon (black, the rim, black, the inside); the game's flipper in it, or
- * the letter of the button on the white keys of the menus. mirror: the right one */
-static void draw_key(Canvas *c, const NdRect *r, const KeySet *k, bool mirror, float up, const char *const *letter)
+/* the app's icon: an octagon (black, the rim, black, the inside) with a flipper in it (up to 4.3, the flipper keys were like it) */
+static void draw_icon_key(Canvas *c, const NdRect *r, bool mirror, float up)
 {
     int n = r->w, cut = n / 4;
     int sink = up > 0.5f ? 1 : 0;
@@ -1179,17 +1271,11 @@ static void draw_key(Canvas *c, const NdRect *r, const KeySet *k, bool mirror, f
             int rim = e < d ? e : d;
             uint32_t col;
             if (rim == 0) col = C_BLACK;
-            else if (rim <= 2) col = k->ring;
-            else if (rim == 3) col = (up > 0.5f && !k->letters) ? C_WHITE : C_BLACK;
-            else col = (k->letters && sink) ? (k->well == C_WHITE ? C_SHADE : k->ring) : k->well;
+            else if (rim <= 2) col = C_GREEN;
+            else if (rim == 3) col = C_BLACK;
+            else col = C_DGREEN;
             put(c, r->x + x, r->y + y, col);
         }
-    if (k->letters) {
-        /* black on the white keys of the menus, white outlined on the keys of a table */
-        bool white = k->well == C_WHITE;
-        if (letter) bitmap(c, r->x + (n - 7) / 2, r->y + (n - 10) / 2 + sink, letter, 10, white ? C_BLACK : C_WHITE, C_BLACK, !white);
-        return;
-    }
     if (flip_w && flip_w + 6 <= n && flip_h + 6 <= n) {
         /* the game's flipper: rest, half way, up, as the key goes down */
         int f = up < 0.34f ? 0 : up < 0.67f ? 1 : 2;
@@ -1378,8 +1464,10 @@ static bool wall_bricks(Canvas *c, const NdLayout *L, const uint32_t *game, int 
 }
 
 /* SIDES: BLUR (3.0). Beside a picture narrower than the screen, the picture again, enlarged to cover the screen's width
- * (its middle on the picture's), blurred and dimmed: its averages over 4 x 4 pixels, smoothed twice over 5 of them each
- * way, sampled between them. Only the picture's own rows. */
+ * (its middle on the picture's), blurred and dimmed: its averages over 4 x 4 pixels, smoothed twice over 3 of them each
+ * way, sampled between them. Only the picture's own rows. 4.4 (the user's wish): in pixels as large as the console's (L->block), and in as few
+ * colours as it had, the ones between made of two in a pattern (nd_coarse): it was as smooth as the phone's screen. Its box is
+ * smaller too: with neighbours all alike no pixel is seen. */
 #define BLUR_B 4
 #define BLUR_GW (ND_MAX_W / BLUR_B + 2)
 #define BLUR_GH (1200 / BLUR_B + 2)
@@ -1401,22 +1489,31 @@ static void blur_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int s
                 }
             for (int k = 0; k < 3; k++) g[k][by][bx] = n ? s[k] / n : 0;
         }
-    for (int pass = 0; pass < 2; pass++) {                 /* a box of 5 across, then down */
+    for (int pass = 0; pass < 2; pass++) {                 /* a box of 3 across, then down (of 5 up to 4.3) */
         for (int k = 0; k < 3; k++)
             for (int y = 0; y < gh; y++)
                 for (int x = 0; x < gw; x++) {
                     float s = 0; int n = 0;
-                    for (int d = -2; d <= 2; d++) { int xx = x + d; if (xx >= 0 && xx < gw) { s += g[k][y][xx]; n++; } }
+                    for (int d = -1; d <= 1; d++) { int xx = x + d; if (xx >= 0 && xx < gw) { s += g[k][y][xx]; n++; } }
                     tmp[k][y][x] = s / n;
                 }
         for (int k = 0; k < 3; k++)
             for (int y = 0; y < gh; y++)
                 for (int x = 0; x < gw; x++) {
                     float s = 0; int n = 0;
-                    for (int d = -2; d <= 2; d++) { int yy = y + d; if (yy >= 0 && yy < gh) { s += tmp[k][yy][x]; n++; } }
+                    for (int d = -1; d <= 1; d++) { int yy = y + d; if (yy >= 0 && yy < gh) { s += tmp[k][yy][x]; n++; } }
                     g[k][y][x] = s / n;
                 }
     }
+    /* 4.4: it follows the table gently: what flashes there does not flash here, and the pattern of its shades keeps still as the ball goes by */
+    static float kept[3][BLUR_GH][BLUR_GW];
+    static int kw, kh;
+    const float follow = kw == gw && kh == gh ? 0.12f : 1;
+    kw = gw;
+    kh = gh;
+    for (int k = 0; k < 3; k++)
+        for (int y = 0; y < gh; y++)
+            for (int x = 0; x < gw; x++) g[k][y][x] = kept[k][y][x] += (g[k][y][x] - kept[k][y][x]) * follow;
     float k = (float)c->w / L->gw;                         /* covers the width */
     float mx = c->w / 2.0f, my = L->gy + L->gh / 2.0f;
     const float dim = 0.42f;
@@ -1429,28 +1526,47 @@ static void blur_sides(Canvas *c, const NdLayout *L, const uint32_t *game, int s
         y0 = 0;
         y1 = c->h;
     }
+    const int B = L->block > 1 ? L->block : 1, ax = ((L->gx % B) + B) % B, ay = ((L->gy % B) + B) % B;     /* its pixels in line with the picture's */
+    const uint32_t *above = NULL;
+    int above_b = -1;
     for (int y = y0; y < y1; y++) {
-        float fy = (y + 0.5f - my) / k + L->gh / 2.0f;
+        const int by = (y + B - ay) / B;
+        const float yc = (by - 1) * B + ay + B * 0.5f;
+        float fy = (yc - my) / k + L->gh / 2.0f;
         float gyf = fy / BLUR_B - 0.5f;
         int iy = (int)floorf(gyf);
         float ty = gyf - iy;
         int iy0 = iy < 0 ? 0 : iy >= gh ? gh - 1 : iy, iy1 = iy + 1 < 0 ? 0 : iy + 1 >= gh ? gh - 1 : iy + 1;
         uint32_t *row = c->p + (size_t)y * c->w;
+        if (by == above_b && above && ((y >= L->gy && y < L->gy + L->gh) == (y - 1 >= L->gy && y - 1 < L->gy + L->gh))) {      /* the same as the row above */
+            bool in = y >= L->gy && y < L->gy + L->gh;
+            int l = in ? L->gx > 0 ? L->gx : 0 : c->w, r = in ? L->gx + L->gw : c->w;
+            memcpy(row, above, (size_t)l * sizeof *row);
+            if (r < c->w) memcpy(row + r, above + r, (size_t)(c->w - r) * sizeof *row);
+            continue;
+        }
+        above = row;
+        above_b = by;
+        int was = -1;
+        uint32_t last = 0;
         for (int x = 0; x < c->w; x++) {
             if (x == L->gx && y >= L->gy && y < L->gy + L->gh) { x = L->gx + L->gw - 1; continue; }   /* the picture itself */
-            float fx = (x + 0.5f - mx) / k + L->gw / 2.0f;
+            const int bx = (x + B - ax) / B;
+            if (bx == was) { row[x] = last; continue; }
+            was = bx;
+            float fx = ((bx - 1) * B + ax + B * 0.5f - mx) / k + L->gw / 2.0f;
             float gxf = fx / BLUR_B - 0.5f;
             int ix = (int)floorf(gxf);
             float tx = gxf - ix;
             int ix0 = ix < 0 ? 0 : ix >= gw ? gw - 1 : ix, ix1 = ix + 1 < 0 ? 0 : ix + 1 >= gw ? gw - 1 : ix + 1;
-            uint32_t out = 0;
+            float v[3];
             for (int ch = 0; ch < 3; ch++) {
                 float a = g[ch][iy0][ix0] + (g[ch][iy0][ix1] - g[ch][iy0][ix0]) * tx;
                 float b = g[ch][iy1][ix0] + (g[ch][iy1][ix1] - g[ch][iy1][ix0]) * tx;
-                int v = (int)((a + (b - a) * ty) * dim + 0.5f);
-                out |= (uint32_t)(v > 255 ? 255 : v) << (16 - 8 * ch);
+                v[ch] = (a + (b - a) * ty) * dim;
             }
-            row[x] = out;
+            uint32_t out = nd_coarse(v, bx, by);
+            row[x] = last = out;
         }
     }
 }
@@ -1759,11 +1875,8 @@ void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg
     uint32_t *strip = out + cw * (L->ch + 1);
     memset(strip, 0, cw * (ND_STRIP_H - 1) * sizeof *out);
 
-    int set = st->set >= 0 && st->set < ND_NSETS ? st->set : ND_SET_GREY;
-    KeySet keys = SETS[set];
-    if (st->letters) keys.letters = true;              /* the colours stay those of the table */
-    const KeySet *k = &keys;
-    bool field = !k->letters;
+    const PbTheme *t = &st->theme;
+    bool field = !st->letters;
     uint8_t dirs = st->pad_dirs;
     if (!field && !dirs && st->press[ND_PAD] > 0.5f) dirs = 0xFF;     /* SELECT: the centre */
 
@@ -1775,10 +1888,10 @@ void nd_render_controls(const NdLayout *L, const NdState *st, const uint32_t *bg
         for (int q = 0; q < r.w * r.h; q++) tmp[q] = KEY;
         Canvas c = { tmp, r.w, r.h, 0, 0 };            /* never faded: always in sight (the user's choice) */
         switch (i) {
-        case ND_LFLIP: draw_key(&c, &b, k, false, st->press[i], BIG_B); break;
-        case ND_RFLIP: draw_key(&c, &b, k, true, st->press[i], BIG_A); break;
-        case ND_PAD: draw_pad(&c, &b, k, dirs == 0xFF ? 0 : dirs, field, dirs == 0xFF, L->tee); break;
-        default: draw_pill(&c, &b, st->press[i], i == ND_MENU ? "MENU" : "START"); break;
+        case ND_LFLIP: draw_key(&c, &b, t, false, st->press[i], field ? NULL : BIG_B); break;
+        case ND_RFLIP: draw_key(&c, &b, t, true, st->press[i], field ? NULL : BIG_A); break;
+        case ND_PAD: draw_pad(&c, &b, t, dirs == 0xFF ? 0 : dirs, field, dirs == 0xFF, L->tee); break;
+        default: draw_pill(&c, &b, t, st->press[i], i == ND_MENU ? "MENU" : "START"); break;
         }
         for (int y = 0; y < r.h; y++)
             for (int x = 0; x < r.w; x++) {
@@ -1797,7 +1910,7 @@ void nd_icon(uint32_t *out, int n)
     for (int i = 0; i < n * n; i++) out[i] = none;
     Canvas c = { out, n, n, 0, 0 };
     NdRect r = { 0, 0, n, n };
-    draw_key(&c, &r, &SETS[ND_SET_BLUE], true, 0, NULL);
+    draw_icon_key(&c, &r, true, 0);
     for (int i = 0; i < n * n; i++) out[i] = out[i] == none ? 0 : (out[i] | 0xFF000000u);
 }
 

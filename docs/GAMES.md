@@ -182,3 +182,9 @@ A table is 256 x 436 pixels; the console shows 240 x 160 of it. Addresses in the
 - **Buttons**: LEFT and A the flippers, A the plunger, L and R the tilt (both: up). The app's DOWN is L, its B is R, its SELECT both.
 - **Seen**: both tables, catching, hatching, evolving, travelling, the slot, the end of a ball, Kecleon's stage. Not seen: the other bonus stages.
 - **Not done**: the cartridge's vibration; other countries' versions.
+
+## Vibration: what was found (assessed for 4.4, not built)
+
+- **Pokémon Pinball** (the only game with it today, `pb_rumble`): the cartridge's motor, on or off for each frame. `$D803` is a pattern turned by one bit a frame, `$D804` the frames left. A ball that hits a wall hard: `FF`, 1 frame (`ApplyCollisionForces`); bumpers, Voltorb, Shellder, Meowth: `FF`, 3 frames; Diglett, Psyduck, Poliwag: `55`, 4; the slot, force fields, Mewtwo: `05`, 8; Gengar, Seel, the Diglett stage: `33`, `11`, `01`, 8; the Pikachu saver: `FF`, 96. No strengths. Android's front end makes each of them pulses of 60 ms of one strength, so most feel alike.
+- **Ruby & Sapphire**: `PlayRumble` (94 places, patterns 6 to 13) for the Game Boy Player. It is only sent to the motor when one is found, but the game asks for it all the same, if its own option is on.
+- **The others have none**. Their hits can be read from the ball's own movement: a sudden change of its speed, larger than gravity. Checked against Pokémon's motor over 326 s: 87% of its pulses are within 2 frames of a hit read that way. Hits a minute, by a bot: Pokémon 138, Battle Pinball 100, Psycho Pinball 66, Kirby 44.

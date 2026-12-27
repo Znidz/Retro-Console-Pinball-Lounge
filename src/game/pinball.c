@@ -2271,6 +2271,42 @@ bool pb_in_game(const Pinball *pb) { return pb_screen(pb) == SCREEN_PINBALL_GAME
 
 bool pb_on_tv(const Pinball *pb) { return pb->md || pb->sn; }
 
+PbTheme pb_theme(const Pinball *pb, int table)
+{
+    if (pb->md) {                                       /* dark buttons, a coloured ring around them */
+        switch (mdt_id(pb->md->p)) {
+        case MDT_PSYCHO: return (PbTheme){ PB_SYS_MD, 0xF07028u, 0xF07028u, 0x5A2A90u, 0x38B4D8u };     /* the big top: orange, violet, neon blue */
+        case MDT_DEVIL:  return (PbTheme){ PB_SYS_MD, 0xC81C10u, 0xC81C10u, 0x7A4A26u, 0xD8B078u };     /* blood, stone, bone */
+        default:         return (PbTheme){ PB_SYS_MD, 0xD03030u, 0xD03030u, 0x505868u, 0xC0C8D8u };
+        }
+    }
+    if (pb->sn) {                                       /* two colours, as on that console's pad */
+        if (snt_id(pb->sn->p) == SNT_BATTLE) return (PbTheme){ PB_SYS_SNES, 0xE03828u, 0x3CA848u, 0x6C6CA8u, 0xC8C8E0u };       /* flippers, pitch, road */
+        return (PbTheme){ PB_SYS_SNES, 0x8878D0u, 0xB060C0u, 0x606880u, 0xC8C8D8u };
+    }
+    if (pb->ag && pb->ag->field) return (PbTheme){ PB_SYS_GBA, 0x3C78E0u, 0x3C78E0u, 0x30A078u, 0xF0C840u };
+    if (pb->ag) return (PbTheme){ PB_SYS_GBA, 0xD23C5Au, 0xD23C5Au, 0x2C86C8u, 0xF0A020u };              /* its red board, its blue and orange lanes */
+    if (pb_is_kirby(pb) || pb_is_gator(pb)) {
+        if (pb->g.dmg) return (PbTheme){ PB_SYS_GB, 0xA8A8A8u, 0xA8A8A8u, 0x686868u, 0xD8D8D8u };        /* no colour patch: the greys of its picture */
+        if (pb_is_kirby(pb)) return (PbTheme){ PB_SYS_GB, 0xF070A8u, 0xF070A8u, 0x4848D0u, 0xF8C840u };
+        return (PbTheme){ PB_SYS_GB, 0x48A060u, 0x48A060u, 0x9048A0u, 0xE8D050u };
+    }
+    if (pb->srp && pb->srp->mer) return (PbTheme){ PB_SYS_GB, 0x38B8C0u, 0x38B8C0u, 0x8038B8u, 0xE07038u };
+    if (pb_is_srp(pb) && !pb->srp->plain) return (PbTheme){ PB_SYS_GB, 0xD82020u, 0xD82020u, 0x2840A0u, 0xF0C020u };
+    switch (table) {                                    /* Pokemon Pinball, Generations: the lane guides of each table */
+    case PB_TABLE_BLUE: case PB_TABLE_SAPPHIRE: return (PbTheme){ PB_SYS_GB, 0x21BD6Bu, 0x21BD6Bu, 0x18884Eu, 0x5ACEFFu };
+    case PB_TABLE_GOLD:   return (PbTheme){ PB_SYS_GB, 0xFFC500u, 0xFFC500u, 0xC07010u, 0xFFE890u };
+    case PB_TABLE_SILVER: return (PbTheme){ PB_SYS_GB, 0x7B84CEu, 0x7B84CEu, 0x4850A0u, 0xC8CCE8u };
+    default:              return (PbTheme){ PB_SYS_GB, 0x2878F0u, 0x2878F0u, 0x38A0E8u, 0xF8E020u };
+    }
+}
+
+void pb_console_size(const Pinball *pb, int *w, int *h)
+{
+    *w = pb->md ? 320 : pb->sn ? 256 : pb->ag ? 240 : 160;
+    *h = pb->md || pb->sn ? 224 : pb->ag ? 160 : 144;
+}
+
 float pb_pixel_aspect(const Pinball *pb) { return pb->md ? md_pixel_aspect() : pb->sn ? 8.0f / 7 : 1; }
 
 bool pb_playing(const Pinball *pb)

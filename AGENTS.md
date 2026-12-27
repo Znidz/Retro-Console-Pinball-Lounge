@@ -56,7 +56,7 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 | `src/game/srp.c`, `kirby.c`, `mermaid.c` | Super Robot Pinball; Kirby and Revenge of the 'Gator; Little Mermaid II |
 | `platform/mobile/app.c` | the app: ROMs, patches, saves, settings, menu actions |
 | `platform/mobile/screen.c` | the picture of the whole screen; FULL WIDTH scrolling |
-| `platform/mobile/design.c` | layout and drawing of the game, its surroundings and the controls |
+| `platform/mobile/design.c` | layout and drawing of the game, its surroundings and the controls (the console's buttons: `pb_theme`) |
 | `platform/mobile/crt_look.h`, `lcd_look.h` | the looks of a television and of the Game Boys' screens: one GLSL shader each, and the same in C |
 | `platform/mobile/shell.h` | the console drawn around a Game Boy game (SIDES: CONSOLE), a design of its own |
 | `platform/mobile/ui.c` | touches, menu, game picker; makes the display list |

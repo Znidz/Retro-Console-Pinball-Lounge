@@ -66,6 +66,9 @@ void screen_context(NdScreen *s, const Pinball *pb, Ui *ui)
     }
     int t = pb_table(pb);
     if (t >= 0 && t != ui->table) ui->table = t;     /* kept for its bonus stages */
+    ui->theme = pb_theme(pb, ui->table);
+    int ch;
+    pb_console_size(pb, &ui->con_w, &ch);
 }
 
 /* FULL WIDTH: of a tall table, the part shown at the screen's width: its fixed rows (the score above, the status bar under)
@@ -145,7 +148,7 @@ static bool same_layout(const NdLayout *x, const NdLayout *y)
 {
     return x->sw == y->sw && x->sh == y->sh && x->cw == y->cw && x->ch == y->ch && x->gx == y->gx && x->gy == y->gy &&
            x->gw == y->gw && x->gh == y->gh && x->scene == y->scene && x->corner == y->corner && x->bottom == y->bottom &&
-           x->tee == y->tee && x->hidden == y->hidden && x->sides == y->sides && x->old == y->old;
+           x->sys == y->sys && x->block == y->block && x->tee == y->tee && x->hidden == y->hidden && x->sides == y->sides && x->old == y->old;
 }
 
 /* what comes with the picture: its layout, what continues it, the colours of its controls */
@@ -280,7 +283,7 @@ const uint32_t *screen_frame(NdScreen *s, Pinball *pb, Ui *ui, int *w, int *h, i
     NdState st;
     ui_nd_state(ui, &st);
     /* the controls of the picture shown (a loading behind it: those of the next screen later) */
-    st.set = !s->disp_in_game ? ND_SET_GREY : nd_set_of_table(s->disp_table);
+    if (ui->filter != UI_FILTER_DMG) st.theme = pb_theme(pb, s->disp_table);
     st.letters = !s->disp_field;
     nd_render_controls(&ui->nd, &st, s->bg, s->canvas);
     *w = ui->nd.cw;

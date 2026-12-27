@@ -34,7 +34,7 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.3"
+#define VERSION      "4.4"
 
 static MobileApp app;
 static SDL_Window *win;
@@ -519,14 +519,21 @@ static bool continued(const uint32_t *px, int w, int h, int stride, float zx, in
     return true;
 }
 
-/* the screen's sides beside a picture narrower than it: its own light, soft and dim (a few points of it, spread by the graphics
- * chip), following it slowly: what flashes on the table does not flash there */
+/* the screen's sides beside a picture narrower than it: its own light, soft and dim (a few points of it, the ones between worked out), following
+ * it slowly: what flashes on the table does not flash there. 4.4 (the user's wish): in pixels as large as the picture's,
+ * in a console's few colours (nd_coarse): spread by the graphics chip it was as fine as the screen. An eighth of its
+ * rows are made in a frame, where the picture is not, and it is shown once they all are */
 #define GLOW_W 16
 #define GLOW_H 12
-static void light(const uint32_t *px, int w, int h, int stride)
+#define GLOW_PARTS 8
+static void put_wide(SDL_Texture *t, int w, int h, int zoom, bool between, const SDL_Rect *at);
+static uint32_t *glow_px;               /* its picture, its size and its place on the screen */
+static int glow_w, glow_h;
+static SDL_Rect glow_at;
+static bool glow_new;
+static void light(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at)
 {
     static float was[GLOW_H][GLOW_W][3];
-    uint32_t out[GLOW_H][GLOW_W];
     for (int y = 0; y < GLOW_H; y++)
         for (int x = 0; x < GLOW_W; x++) {
             uint32_t s[3] = { 0 };
@@ -535,18 +542,61 @@ static void light(const uint32_t *px, int w, int h, int stride)
                     uint32_t c = px[(size_t)((y * 6 + j) * h / (GLOW_H * 6)) * stride + (x * 6 + i) * w / (GLOW_W * 6)];
                     s[0] += c >> 16 & 255; s[1] += c >> 8 & 255; s[2] += c & 255;
                 }
-            uint32_t v = 0;
             for (int k = 0; k < 3; k++) {
                 float *o = &was[y][x][k];
                 *o += ((float)s[k] / 36.0f * 0.42f - *o) * 0.06f;
-                v = v << 8 | (uint32_t)*o;
             }
-            out[y][x] = 0xFF000000u | v;
         }
-    if (!glow) glow = texture(GLOW_W, GLOW_H, SDL_TEXTUREACCESS_STREAMING, true);
-    if (!glow) return;
-    SDL_UpdateTexture(glow, NULL, out, GLOW_W * 4);
-    SDL_RenderCopy(ren, glow, NULL, NULL);
+    /* its pixels: the picture's own, in line with them, so that a look of an old screen goes over both alike; where those are of one pixel of the
+     * screen (WIDE VIEW), as large as the console's own screen would have them here */
+    int cw, ch, z = zoom;
+    if (zoom < 2) {
+        pb_console_size(app.pb, &cw, &ch);
+        z = scr_w / cw < scr_h / ch ? scr_w / cw : scr_h / ch;
+        if (z < 1) z = 1;
+        zx = (float)z;
+    }
+    static int gz, part;
+    static SDL_Rect gat;
+    const int left = (int)ceilf((float)at->x / zx - 0.01f), up = at->y > 0 ? (at->y + z - 1) / z : 0;
+    const int nw = left + (int)ceilf((float)(scr_w - at->x) / zx - 0.01f), nh = up + (scr_h - at->y + z - 1) / z;
+    bool all = false;
+    if (!glow || !glow_px || nw != glow_w || nh != glow_h || z != gz || memcmp(&gat, at, sizeof gat)) {
+        if (nw != glow_w || nh != glow_h) drop(&glow);
+        uint32_t *n = realloc(glow_px, (size_t)nw * nh * 4);
+        if (!n) return;
+        glow_px = n;
+        glow_w = nw; glow_h = nh; gz = z; gat = *at;
+        glow_at = (SDL_Rect){ at->x - (int)lroundf((float)left * zx), at->y - up * z, (int)lroundf((float)nw * zx), nh * z };
+        part = 0;
+        all = true;
+        if (!glow) glow = texture(glow_w, glow_h, SDL_TEXTUREACCESS_STREAMING, false);
+        if (!glow) return;
+        SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_NONE);
+    }
+    const int in0 = left, in1 = left + (int)((float)at->w / zx), top = up, end = up + at->h / z;
+    for (int y = all ? 0 : glow_h * part / GLOW_PARTS; y < (all ? glow_h : glow_h * (part + 1) / GLOW_PARTS); y++) {
+        float gy = ((float)y + 0.5f) * GLOW_H / (float)glow_h - 0.5f, line[GLOW_W][3];
+        int y0 = gy < 0 ? 0 : (int)gy, y1 = y0 + 1 < GLOW_H ? y0 + 1 : GLOW_H - 1;
+        float ty = gy < 0 ? 0 : gy - (float)y0;
+        for (int x = 0; x < GLOW_W; x++) for (int k = 0; k < 3; k++) line[x][k] = was[y0][x][k] + (was[y1][x][k] - was[y0][x][k]) * ty;
+        uint32_t *o = glow_px + (size_t)y * glow_w;
+        for (int x = 0; x < glow_w; x++) {
+            if (x == in0 && y >= top && y < end) {      /* the picture is over it */
+                for (; x < in1 && x < glow_w; x++) o[x] = 0xFF000000u;
+                if (x >= glow_w) break;
+            }
+            float gx = ((float)x + 0.5f) * GLOW_W / (float)glow_w - 0.5f, c[3];
+            int x0 = gx < 0 ? 0 : (int)gx, x1 = x0 + 1 < GLOW_W ? x0 + 1 : GLOW_W - 1;
+            float tx = gx < 0 ? 0 : gx - (float)x0;
+            for (int k = 0; k < 3; k++) c[k] = line[x0][k] + (line[x1][k] - line[x0][k]) * tx;
+            o[x] = 0xFF000000u | nd_coarse(c, x, y);
+        }
+    }
+    if (!all) part = (part + 1) % GLOW_PARTS;
+    glow_new = !part || all;
+    if (glow_new) SDL_UpdateTexture(glow, NULL, glow_px, glow_w * 4);
+    put_wide(glow, glow_w, glow_h, z, fabsf(zx - (float)z) > 0.001f, &glow_at);
 }
 
 /* a picture of w x h of the game's pixels in its place. Not a whole number of times as wide: made larger in whole pixels first, then brought to its
@@ -704,7 +754,7 @@ static bool look_made(int zoom, float zx, const SDL_Rect *at)
 }
 
 /* over the picture just drawn, px; wall (or none) and its place: what is around it, that has the same look */
-static void look(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at, SDL_Texture *wall, const SDL_Rect *walls_at, bool alone)
+static void look(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at, SDL_Texture *wall, const SDL_Rect *walls_at, bool lights, bool alone)
 {
     static int sw, sh;
     if (!look_ok(zoom) || !look_made(zoom, zx, at)) return;
@@ -718,6 +768,7 @@ static void look(const uint32_t *px, int w, int h, int stride, int zoom, float z
     if (SDL_SetRenderTarget(ren, lit) != 0) return;
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
+    if (lights && glow) SDL_RenderCopy(ren, glow, NULL, &glow_at);        /* 4.4: the blur too */
     if (wall) SDL_RenderCopy(ren, wall, NULL, walls_at);
     SDL_RenderCopy(ren, soft, NULL, at);
     SDL_RenderCopy(ren, mask[1], NULL, NULL);
@@ -743,7 +794,9 @@ static void draw_game(void)
     at.y = (scr_h - at.h) / 2;
     SDL_Texture *beside = NULL;
     SDL_Rect wall_at = { 0, 0, 0, 0 };
-    bool walled = false;
+    bool walled = false, lit_up = false;
+    /* 4.4 (the user's wish): the blur has the look of an old screen as the picture does; the shaders make its colours then */
+    bool shaded = (ui_filter_crt(app.ui.filter) || ui_filter_lcd(app.ui.filter)) && zoom >= 2 && crt_gl_init(ren);
     bool console = set.sides == 2 && !app.ui.tv && at.w < scr_w - 1;
     if (console) {
         static SDL_Texture *shell;
@@ -761,16 +814,22 @@ static void draw_game(void)
         }
         if (shell) SDL_RenderCopy(ren, shell, NULL, NULL);
     } else if (set.sides && (at.w < scr_w - 1 || at.h < scr_h - 1)) {
-        const uint32_t *tinted = ui_filter_lcd(app.ui.filter) ? screen_colours(px, w, h, stride, 0) : NULL;
-        light(tinted ? tinted : px, w, h, tinted ? w : stride);
+        const uint32_t *tinted = ui_filter_lcd(app.ui.filter) && !shaded ? screen_colours(px, w, h, stride, 0) : NULL;
+        light(tinted ? tinted : px, w, h, tinted ? w : stride, zoom, zx, &at);
+        lit_up = glow != NULL;
         walled = continued(px, w, h, stride, zx, zoom, table);
         wall_at = (SDL_Rect){ at.x - (int)lroundf((float)around_x * zx), at.y - around_y * zoom, (int)lroundf((float)around_w * zx), around_h * zoom };
     }
     if (ui_filter_crt(app.ui.filter) || ui_filter_lcd(app.ui.filter)) {
         static unsigned frame;
-        CrtPart part[2] = { { around, around_w, around_h, around_w, false, true, (float)wall_at.x, (float)wall_at.y, zx, (float)zoom },
+        CrtPart part[3], *first = part;
+        int n = 0;
+        if (lit_up && shaded) part[n++] = (CrtPart){ glow_px, glow_w, glow_h, glow_w, !glow_new, false, (float)glow_at.x, (float)glow_at.y, zx, (float)zoom };
+        CrtPart over[2] = { { around, around_w, around_h, around_w, false, true, (float)wall_at.x, (float)wall_at.y, zx, (float)zoom },
                             { px, w, h, stride, false, false, (float)at.x, (float)at.y, zx, (float)zoom } };
-        if (crt_gl_draw(ren, walled ? part : part + 1, walled ? 2 : 1, scr_w, scr_h, set.turn != 0, app.ui.filter, app.ui.colors, ++frame)) return;
+        if (walled) part[n++] = over[0];
+        part[n++] = over[1];
+        if (crt_gl_draw(ren, first, n, scr_w, scr_h, set.turn != 0, app.ui.filter, app.ui.colors, ++frame)) return;
     }
     if (ui_filter_lcd(app.ui.filter)) {     /* no OpenGL: see screen_colours */
         const uint32_t *t = screen_colours(px, w, h, stride, 0);
@@ -805,7 +864,7 @@ static void draw_game(void)
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);           /* (the game's pixels have no alpha) */
     SDL_UpdateTexture(tex, NULL, px, stride * 4);
     put_wide(tex, w, h, zoom, more != 1, &at);
-    look(px, w, h, stride, zoom, zx, &at, beside, &wall_at, console);
+    look(px, w, h, stride, zoom, zx, &at, beside, &wall_at, lit_up, console);
 }
 
 /* ------------------------------------------------------------------ the buttons */

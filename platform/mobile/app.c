@@ -8,7 +8,7 @@
  *   suspend.state  the whole machine when the app went to the background
  *   quick.state    the quick save of the menu
  *   table.map      a streamed Mega Drive table as last seen (3.0: Psycho Pinball, Dragon's Revenge)
- *   settings.txt   vibration / sound / motion tilt / game touch / screen filter / colours / the
+ *   settings.txt   vibration / sound / motion tilt / game touch / screen filter / the
  *                  game played / the last table played (keys of its bonus stages) / controls / PAD EDGE /
  *                  SIDES / VIEW by game (wide, wideset: a bit a game)
  */
@@ -147,8 +147,6 @@ static void settings_load(MobileApp *a)
     if (f && (f[9] == '0' || (f[9] >= '0' + UI_FILTER_SCAN && f[9] <= '0' + UI_FILTER_RF))) a->filter[1] = f[9] - '0';
     f = strstr(buf, "\ndmg=");
     a->dmg = f ? (uint32_t)strtoul(f + 5, NULL, 10) : 0;
-    f = strstr(buf, "colors=");
-    if (f && f[7] >= '0' && f[7] < '0' + UI_COLORSETS) a->ui.colors = f[7] - '0';
     t = strstr(buf, "table=");
     if (t && t[6] >= '0' && t[6] < '0' + PB_TABLES) a->ui.table = t[6] - '0';
     t = strstr(buf, "wideset=");
@@ -156,7 +154,8 @@ static void settings_load(MobileApp *a)
     t = strstr(buf, "\nwide=");
     uint32_t wide = t ? (uint32_t)strtoul(t + 6, NULL, 10) : 0;
     /* 3.0: Psycho Pinball starts in FULL WIDTH, once also where VIEW was set for it before (the player asked for it) */
-    bool d4 = strstr(buf, "defaults=4") != NULL, d3 = d4 || strstr(buf, "defaults=3") != NULL;
+    bool d5 = strstr(buf, "defaults=5") != NULL, d4 = d5 || strstr(buf, "defaults=4") != NULL, d3 = d4 || strstr(buf, "defaults=3") != NULL;
+    if (!d5 && a->ui.hide_controls) a->ui.motion = true;         /* 4.4: the phone moved is a nudge where there is no pad to press */
     if (!d3) set &= ~(1u << APP_GAME_PSYCHO);
     if (!d4) set &= ~(1u << APP_GAME_DEVIL);           /* 3.0: Devil Crash back in FULL WIDTH (its panel in a row there) */
     a->wide_set = set;
@@ -167,9 +166,9 @@ static void settings_save(MobileApp *a)
 {
     char p[600], buf[384];
     path_of(a, "settings.txt", p, sizeof p);
-    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfiltergb=%d\nfiltertv=%d\ndmg=%u\ncolors=%d\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=4\nsides=%d\npadedge=%d\n",
+    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfiltergb=%d\nfiltertv=%d\ndmg=%u\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=5\nsides=%d\npadedge=%d\n",
                      a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
-                     a->filter[0], a->filter[1], (unsigned)a->dmg, a->ui.colors, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
+                     a->filter[0], a->filter[1], (unsigned)a->dmg, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
                      (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides, a->ui.pad_adj);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
@@ -1184,6 +1183,7 @@ void app_run_frame(MobileApp *a)
 #endif
     screen_rows(&a->scr, a->pb, &a->ui);
     PROF(0, pb_run_frame(a->pb, ui_buttons(&a->ui)));
+    ui_ran(&a->ui);
     a->frame_seq++;
     PROF(1, screen_new_picture(&a->scr, a->pb, &a->ui));
     int16_t tmp[4096];
@@ -1312,6 +1312,7 @@ void app_update(MobileApp *a, double now)
         break;
     case UI_ACT_TOGGLE_MOTION:
         a->ui.motion = !a->ui.motion;
+        a->motion_lent = false;
         settings_save(a);
         break;
     case UI_ACT_NEXT_FILTER:
@@ -1346,8 +1347,14 @@ void app_update(MobileApp *a, double now)
         break;
     case UI_ACT_TOGGLE_CONTROLS:                       /* SHOWN, HIDDEN, FLIPPAD */
         if (a->ui.flippad) a->ui.flippad = a->ui.hide_controls = false;
-        else if (a->ui.hide_controls) a->ui.flippad = true;
-        else a->ui.hide_controls = true;
+        else if (a->ui.hide_controls) {
+            a->ui.flippad = true;
+            if (a->motion_lent) a->ui.motion = a->motion_lent = false;
+        } else {                                       /* 4.4: with no pad to press, the phone moved nudges the table (MOTION TILT, that the menu still sets) */
+            a->ui.hide_controls = true;
+            a->motion_lent = !a->ui.motion;
+            a->ui.motion = true;
+        }
         a->ui.wcam = -1;
         if (a->pb) pb_set_full_width(a->pb, a->ui.full_width || a->ui.flippad);
         settings_save(a);
@@ -1359,10 +1366,6 @@ void app_update(MobileApp *a, double now)
         break;
     case UI_ACT_NEXT_GAME:
         open_picker(a);
-        break;
-    case UI_ACT_NEXT_COLORS:
-        a->ui.colors = (a->ui.colors + 1) % UI_COLORSETS;
-        settings_save(a);
         break;
     case UI_ACT_ABOUT:
         a->ui.about_open = true;

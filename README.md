@@ -56,7 +56,7 @@ Revenge of the 'Gator has no tilt, so the TILT pad does nothing there.
 
 - **VIEW:** WHOLE TABLE shows everything at once. FULL WIDTH fills the width of the screen and scrolls up and down with the ball. Each game remembers its own.
 - **SIDES:** what is beside a table narrower than the screen: BLUR, FRAME, WALLS, CONSOLE or BLANK. WALLS is for Kirby and 'Gator, FRAME for the others. CONSOLE, for the Game Boy games, puts the table in the screen of a made-up handheld.
-- **CONTROLS:** SHOWN, HIDDEN or FLIPPAD.
+- **CONTROLS:** SHOWN, HIDDEN or FLIPPAD. The buttons look like those of the console played, in the game's colours. HIDDEN leaves MENU and START: tap the bottom left and right of the screen for the flippers, swipe above them to nudge the table that way, or move the phone (MOTION TILT, which comes on with it).
 - **QUICK SAVE** and **LOAD QUICK SAVE**, sound, vibration and motion tilt.
 - **SCREEN FILTER:** the look of an old screen. The Game Boy games and the television ones each remember their own.
   - Game Boy games: DOT (at first), LCD, GAME BOY COLOR, and for Kirby and 'Gator GAME BOY GREEN, which plays the game **without its colour patch**, on a pea green screen. It needs the original ROM as well as the patched one; each has its own saves.

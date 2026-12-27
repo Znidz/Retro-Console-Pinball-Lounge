@@ -42,7 +42,7 @@ enum { G_TRIANGLE_STRIP = 5, G_SRC_ALPHA = 0x302, G_ONE_MINUS_SRC_ALPHA = 0x303,
        G_AT_ON = 0x8622, G_AT_SIZE = 0x8623, G_AT_STRIDE = 0x8624, G_AT_TYPE = 0x8625, G_AT_PTR = 0x8645, G_AT_NORM = 0x886A, G_AT_BUF = 0x889F, G_ARRAY = 0x8892,
        G_ARRAY_BOUND = 0x8894, G_FRAG = 0x8B30, G_VERT = 0x8B31, G_COMPILED = 0x8B81, G_LINKED = 0x8B82, G_PROGRAM = 0x8B8D };
 
-static struct { int state; bool desktop; unsigned prog[2]; int u[2][9]; struct { unsigned id; int w, h; } tex[2]; uint32_t *row; size_t cap; } cg;      /* state: 0 not tried, 1 ready, -1 none; [0] the television, [1] the Game Boys */
+static struct { int state; bool desktop; unsigned prog[2]; int u[2][9]; struct { unsigned id; int w, h; } tex[3]; uint32_t *row; size_t cap; } cg;      /* state: 0 not tried, 1 ready, -1 none; [0] the television, [1] the Game Boys */
 
 /* the graphics context was made again: what was in it is gone */
 static void crt_gl_lost(void) { cg.state = 0; cg.tex[0].id = cg.tex[1].id = 0; cg.tex[0].w = cg.tex[1].w = 0; }
@@ -98,7 +98,7 @@ static bool crt_gl_init(SDL_Renderer *ren)
 
 typedef struct { const uint32_t *px; int w, h, stride; bool same, keyed; float x, y, zx, zy; } CrtPart;      /* a picture, its place on the screen; same: as in the frame before */
 
-/* the parts, at most 2, one over the other, on what SDL draws to now, W x H: a picture of its own (turned) or the screen */
+/* the parts, at most 3, one over the other, on what SDL draws to now, W x H: a picture of its own (turned) or the screen */
 static bool crt_gl_draw(SDL_Renderer *ren, const CrtPart *part, int n, int W, int H, bool to_picture, int filter, int colors, unsigned frame)
 {
     if (!crt_gl_init(ren) || dyn_flush(ren) != 0) return false;

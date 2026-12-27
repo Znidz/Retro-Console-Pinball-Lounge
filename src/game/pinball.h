@@ -237,6 +237,12 @@ bool pb_in_game(const Pinball *pb);                                  /* on the p
 bool pb_playing(const Pinball *pb);
 /* 4.0: how wide a pixel of this console was on a television of its time, for its height; 1 for the Game Boy, whose own are square */
 float pb_pixel_aspect(const Pinball *pb);
+/* 4.4: how the app's own buttons look for this game: like those of its console (PB_SYS_*), in the game's colours: the left and the right flipper
+ * button, the pad, what is around them. table: the one played last (PB_TABLE_*), for the games whose tables have colours of their own */
+enum { PB_SYS_GB = 0, PB_SYS_MD, PB_SYS_SNES, PB_SYS_GBA };
+typedef struct { int sys; uint32_t left, right, pad, trim; } PbTheme;
+PbTheme pb_theme(const Pinball *pb, int table);
+void pb_console_size(const Pinball *pb, int *w, int *h);         /* 4.4: the console's own screen, in its pixels */
 bool pb_on_tv(const Pinball *pb);              /* 4.0: a console of the television (its screen filters are those of a CRT); false: a Game Boy */
 /* the table being played: PB_TABLE_* (Red, Blue; Gold, Silver, Ruby, Sapphire in Generations), -1 none
  * (title, menus, bonus stages) */

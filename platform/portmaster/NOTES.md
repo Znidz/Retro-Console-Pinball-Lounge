@@ -2,7 +2,7 @@
 
 For Linux handhelds with buttons and a wide screen; the first one aimed at is the R36S (RK3326, 640 x 480). `main_sdl.c` is the whole front-end, on the phone's `app.c` (ROMs, saves, settings) and with its `ui.c`, `design.c` and `screen.c` for what they know of the games. SDL2 is the device's own, looked for as the program starts (`sdl_dyn.h`).
 
-**Not yet run on a real device** (version 4.3, December 2026). Tested on a PC, and the ARM program in emulation (qemu).
+**Not yet run on a real device** (version 4.4, December 2026). Tested on a PC, and the ARM program in emulation (qemu).
 
 ## Building
 
@@ -75,6 +75,8 @@ Pokémon Ruby & Sapphire (4.2) is the heaviest: in CLOSE-UP three Game Boy Advan
 - **All**: the flicker filter leaves out rows that have not changed for a while, and shares a tall table between three threads (`filtered` in `screen.c`); four walls beside the table are kept, and one is not made again for a light that blinks (`WALLS_WAIT`).
 
 **Translating the ROMs to C or ARM beforehand (a recompilation, a decompilation) was looked at and not done**: running the games' own code is the small part of a frame, about 3 million ARM instructions for a whole Game Boy Advance. The rest is drawing, sound, waiting and copies, which would all stay.
+
+**The light beside the picture** (4.4, the user's wish) is in the picture's own pixels and in few colours (`light`, `nd_coarse`), and the filters go over it as over the picture: one part more for the shaders, and in the light added by SDL's own drawing. At 1x, where no filter is drawn, its pixels are as large as the console's own screen would have them. An eighth of its rows are made in a frame.
 
 A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, gaps in the sound, the look chosen.
 

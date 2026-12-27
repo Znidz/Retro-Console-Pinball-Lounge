@@ -44,7 +44,7 @@ typedef struct {
 enum {
     UI_ACT_NONE = 0, UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION,
     UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
-    UI_ACT_NEXT_TOUCH, UI_ACT_NEXT_COLORS, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW,
+    UI_ACT_NEXT_TOUCH, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW,
     UI_ACT_NEXT_PAD_EDGE,
     UI_ACT_TOGGLE_SIDES, /* SIDES: BLANK, WALLS or FRAME, BLUR (3.0) */
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
@@ -63,7 +63,7 @@ enum {
 #define UI_PICK_GAMES 10            /* 3.8: five games put aside (APP_ASIDE) */
 #endif
 
-#define UI_MENU_ITEMS 17
+#define UI_MENU_ITEMS 16
 #define UI_ABOUT_PAGES 6
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
@@ -112,7 +112,9 @@ typedef struct {
     /* input */
     /* the fingers: `play` one that came down on the game (a flipper or a tilt, by where it came down,
      * wherever it slides: `zone`, the buttons it presses) */
-    struct { int id; float x, y; bool active, play; uint8_t buttons, zone; int key, zone_key; } ptr[UI_MAX_POINTERS];
+    struct { int id; float x, y; bool active, play; uint8_t buttons, zone; int key, zone_key; bool swipe; float x0, y0; } ptr[UI_MAX_POINTERS];    /* swipe: may still nudge */
+    uint8_t nudge;                  /* 4.4: the buttons of a nudge by a swipe, and the frames of the game they are still held (ui_ran) */
+    int nudge_left;
     uint8_t touch_buttons, ext_buttons;
     bool in_game;                   /* the pinball screen (the table, its menus, its bonus stages) */
     bool srp;                       /* Super Robot Pinball is the game: its one nudge is UP, whichever side the pad is touched */
@@ -143,6 +145,8 @@ typedef struct {
                                        follow the ball (screen.c), else WHOLE TABLE */
     bool view_ok;                   /* VIEW does something for this game (a table taller than the screen's shape) */
     int sides;                      /* SIDES: ND_SIDES_* beside a picture narrower than the screen (chosen) */
+    PbTheme theme;                  /* 4.4: how the buttons look (pb_theme) */
+    int con_w;                      /* 4.4: the width of the console's own screen, in its pixels */
     bool tv;                        /* 4.0: a console of the television is played (pb_on_tv): no CONSOLE for its sides */
     bool walls_ok;                  /* this game's walls tile (Kirby, Gator): WALLS for it, else FRAME (app.c) */
     float wcam;                     /* FULL WIDTH: the table's row at the top of the part shown (-1: not yet) */
@@ -183,6 +187,7 @@ void ui_layout(Ui *ui, int width, int height);
 void ui_touch(Ui *ui, int action, int id, float x, float y);
 void ui_set_external_buttons(Ui *ui, uint8_t buttons);   /* gamepad / keyboard */
 uint8_t ui_buttons(const Ui *ui);
+void ui_ran(Ui *ui);                /* a frame of the game was run with them */
 /* tools: what a finger coming down at (x, y) would press (*key: the control, -1 none) */
 uint8_t ui_hit_test(Ui *ui, float x, float y, int *key);
 int  ui_take_action(Ui *ui);
@@ -190,7 +195,7 @@ int  ui_take_action(Ui *ui);
 /* the menu's entries, in its order (3.0: the game's actions, then the settings, then ABOUT and QUIT) */
 enum { UI_ENTRY_RESUME = 0, UI_ENTRY_RESTART, UI_ENTRY_GAME, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD,
        UI_ENTRY_VIEW, UI_ENTRY_SIDES, UI_ENTRY_CONTROLS, UI_ENTRY_PAD_EDGE /* with FLIPPAD only */, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
-       UI_ENTRY_FILTER, UI_ENTRY_COLORS,
+       UI_ENTRY_FILTER,
        UI_ENTRY_ABOUT, UI_ENTRY_QUIT };
 void ui_open_menu(Ui *ui, bool open);
 void ui_toast(Ui *ui, const char *msg, double seconds);

@@ -28,6 +28,7 @@
 #define COL_LINE      0xFF2A3340u
 
 #define NMENU UI_MENU_ITEMS
+_Static_assert(NMENU == UI_ENTRY_QUIT + 1, "a row for each entry");
 
 /* ------------------------------------------------------------------ display list */
 
@@ -174,12 +175,15 @@ static void nd_update(Ui *ui, int fw, int fh)
      * like the table: at the table's scale it was a small picture between two strips */
     if (lw > 0 && fh < lh * 3 / 4 && scene == ND_SCENE_SCREEN) { lw = fw; lh = fh; }
     if (fw == ui->nd_fw && fh == ui->nd_fh && lw == ui->nd_lw && lh == ui->nd_lh && scene == ui->nd_sc && ui->nd.sw == ui->W && ui->nd.sh == H && ui->nd.tee == ui->tee &&
-        ui->nd.hidden == hidden && ui->nd.sides == nd_sides_for(ui->sides, ui->walls_ok, ui->tv) &&
-        ui->nd.old == (ui->filter == UI_FILTER_DMG)) return;   /* sides: 3.4, SIDES showed only later */
+        ui->nd.hidden == hidden && ui->nd.corners == (hidden && !ui->flippad) && ui->nd.sides == nd_sides_for(ui->sides, ui->walls_ok, ui->tv) &&
+        ui->nd.old == (ui->filter == UI_FILTER_DMG) && ui->nd.sys == ui->theme.sys) return;   /* sides: 3.4, SIDES showed only later */
     /* 3.0: no small picture beside a zoomed one: the table at the width of the screen, scrolled (FULL WIDTH, screen.c) */
     nd_layout(&ui->nd, ui->W, H, ui->inset_t, ib, ui->corner, fw, fh, scene, ui->tee, hidden, lw, lh);
     ui->nd.sides = nd_sides_for(ui->sides, ui->walls_ok, ui->tv);
     ui->nd.old = ui->filter == UI_FILTER_DMG;
+    ui->nd.sys = ui->theme.sys;
+    ui->nd.corners = hidden && !ui->flippad;
+    ui->nd.block = ui->con_w > 0 ? (int)((float)ui->nd.cw / ui->con_w + 0.8f)      /* a little larger rather than smaller */ : 1;
     ui->nd_lw = lw;
     ui->nd_lh = lh;
     ui->nd_fw = fw;
@@ -218,7 +222,6 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     case UI_ENTRY_VIBRATION: *value = ui->vibration ? "ON" : "OFF"; return "VIBRATION";
     case UI_ENTRY_SOUND: *value = ui->sound ? "ON" : "OFF"; return "SOUND";
     case UI_ENTRY_FILTER: *value = ui_filter_name(ui->filter); return "SCREEN FILTER";
-    case UI_ENTRY_COLORS: *value = ui->colors == UI_COLORS_BW ? "BLACK & WHITE" : ui->colors == UI_COLORS_GREEN ? "GREEN" : "ORIGINAL"; return "COLOURS";
     case UI_ENTRY_ABOUT: return "ABOUT";
     default: return "QUIT";
     }
@@ -272,7 +275,7 @@ static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
     [UI_ENTRY_QUICKSAVE] = UI_ACT_QUICKSAVE, [UI_ENTRY_QUICKLOAD] = UI_ACT_QUICKLOAD,
     [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_SIDES] = UI_ACT_TOGGLE_SIDES, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_PAD_EDGE] = UI_ACT_NEXT_PAD_EDGE, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
     [UI_ENTRY_MOTION] = UI_ACT_TOGGLE_MOTION, [UI_ENTRY_VIBRATION] = UI_ACT_TOGGLE_VIBRATION, [UI_ENTRY_SOUND] = UI_ACT_TOGGLE_SOUND,
-    [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER, [UI_ENTRY_COLORS] = UI_ACT_NEXT_COLORS,
+    [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER,
     [UI_ENTRY_ABOUT] = UI_ACT_ABOUT, [UI_ENTRY_QUIT] = UI_ACT_QUIT
 };
 
@@ -284,14 +287,13 @@ static const char *const ABOUT_SCREEN =
     "WALLS: its walls continued, for the games whose walls allow it. CONSOLE: a handheld console around it, for Game Boy games. BLANK: black.\n"
     "SCREEN FILTER|Game Boy games: DOT, LCD, GAME BOY COLOR, and for Kirby and 'Gator GAME BOY GREEN, which plays them without their colour patch. Mega Drive and Super Nintendo games: an old television. SCANLINES: its lines only. "
     "CRT S-VIDEO: a good set and cable. CRT RF: an aerial cable, soft and noisy.\n"
-    "COLOURS|The game's own, black and white, or the green of the first Game Boy.\n"
     "CHANGE GAME|The games added. + ADD GAMES takes ROMs, patches or zips of them; + ADD FOLDER a folder of them.";
 static const char *const ABOUT_CONTROLS =
     "THE FLIPPERS|Tap the bottom left and right of the screen, in every game.\n"
-    "CONTROLS|HIDDEN: MENU and START only, and the screen under the game plays the flippers. FLIPPAD: for an 8BitDo FlipPad on "
+    "CONTROLS|HIDDEN: MENU and START only. The bottom left and right still play the flippers, a swipe above them nudges the table that way, and so does moving the phone (MOTION TILT). FLIPPAD: for an 8BitDo FlipPad on "
     "the bottom of the phone; the game stays above it.\n"
     "PAD EDGE|With FLIPPAD: AUTO puts the game just above the pad. + if the pad still covers some of it, - if there is a gap.\n"
-    "GAME TOUCH|A finger on the table. TILT: its left, middle or right third tilts that way. FLIPPERS: its halves play the "
+    "GAME TOUCH|A finger on the table. TILT: its left, middle or right third tilts that way (a swipe, with the controls hidden). FLIPPERS: its halves play the "
     "flippers.\n"
     "MOTION TILT|Tap a side of the phone to tilt that way; shake it up and down for the upper tilt.";
 static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sharapov 2026. The television is CRTS by Timothy Lottes, the colour screen lcd3x by Gigaherz and gbc-color by hunterk and Pokefan531, adapted. Controls after a design by Gianchy3000. "
@@ -574,6 +576,25 @@ static uint8_t key_buttons(const Ui *ui, int key, uint8_t dirs, bool tee)
     return nd_key_buttons(key, dirs, ui->field, tee);
 }
 
+/* 4.4 (the user's wish): the controls hidden, a finger above the corners of the flippers nudges the table by a swipe, the way it goes, once for each
+ * time it comes down; not by a tap, which was one more nudge at each flip that came down too high. While the table is played: in the game's menus
+ * a tap is an arrow, as before */
+#define NUDGE_FRAMES 8
+static bool swipes(const Ui *ui, float y) { return ui->nd.corners && ui->field && ui->touch_mode == UI_TOUCH_TILT && !under_game(ui, y); }
+
+static void swipe(Ui *ui, int slot, float x, float y)
+{
+    float dx = x - ui->ptr[slot].x0, dy = y - ui->ptr[slot].y0, far = ui->W * 0.055f;      /* about 4 mm */
+    if (fabsf(dx) < far && fabsf(dy) < far) return;
+    ui->ptr[slot].swipe = false;
+    /* no game has a nudge down: the straight one, up, for both */
+    uint8_t b = ui_tilt_buttons(ui, fabsf(dx) > fabsf(dy) ? (dx < 0 ? ND_DIR_LEFT : ND_DIR_RIGHT) : ND_DIR_UP);
+    if (!b || ui->nudge_left > 0) return;
+    ui->nudge = b;
+    ui->nudge_left = NUDGE_FRAMES;
+    haptic(ui, UI_HAPTIC_HEAVY);
+}
+
 /* What a finger coming down on the game does (on_play): a flipper by the half it is on; a tilt by the
  * third of the game it is on (left, middle: the upper tilt, right; 2.9, the user's design), shown on the
  * TILT pad; in the game's menus (the controls hidden), the left arrow, up, the right arrow. Under the
@@ -793,13 +814,20 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
         ui->ptr[slot].buttons = 0;
         ui->ptr[slot].key = -1;
         ui->ptr[slot].play = on_play(ui, x, y);
+        ui->ptr[slot].swipe = false;
         if (ui->ptr[slot].play) {                       /* what it does there, wherever it slides */
             uint8_t zd;
             ui->ptr[slot].zone = play_zone(ui, x, y, &ui->ptr[slot].zone_key, &zd);
+            ui->ptr[slot].swipe = swipes(ui, y);
+            ui->ptr[slot].x0 = x;
+            ui->ptr[slot].y0 = y;
+            if (ui->ptr[slot].swipe) { ui->ptr[slot].zone = 0; ui->ptr[slot].zone_key = -1; }
         }
     }
     if (slot < 0) return;
     if (action == UI_UP) {
+        if (ui->ptr[slot].play && ui->ptr[slot].swipe) swipe(ui, slot, x, y);       /* a quick one: its moves may come with its end */
+        ui->ptr[slot].swipe = false;
         ui->ptr[slot].active = false;
         ui->ptr[slot].id = -1;
         ui->ptr[slot].buttons = 0;
@@ -807,6 +835,7 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
     } else {
         int key = -1;
         uint8_t b;
+        if (action == UI_MOVE && ui->ptr[slot].swipe) swipe(ui, slot, x, y);
         if (ui->ptr[slot].play) { b = ui->ptr[slot].zone; key = ui->ptr[slot].zone_key; }
         else b = control_at(ui, x, y, false, &key);
         int old = ui->ptr[slot].key;
@@ -863,7 +892,9 @@ static int row_action(const Ui *ui, int row)
     return row >= 0 && row < n ? menu_action[entry[row]] : UI_ACT_NONE;
 }
 
-uint8_t ui_buttons(const Ui *ui) { return ui->menu_open ? 0 : (uint8_t)(ui->touch_buttons | ui->ext_buttons); }
+uint8_t ui_buttons(const Ui *ui) { return ui->menu_open ? 0 : (uint8_t)(ui->touch_buttons | ui->ext_buttons | (ui->nudge_left > 0 ? ui->nudge : 0)); }
+
+void ui_ran(Ui *ui) { if (ui->nudge_left > 0) ui->nudge_left--; }
 
 int ui_take_action(Ui *ui)
 {
@@ -877,10 +908,10 @@ int ui_take_action(Ui *ui)
 void ui_nd_state(const Ui *ui, NdState *st)
 {
     memset(st, 0, sizeof *st);
-    /* the colours of the table while the game is on it (or on one of its bonus stages), else the
-     * menus'; on the table, its flipper keys and TILT pad only while the flippers are played (the
+    /* the console's buttons in the game's colours, on all its screens (4.4); on the table, its flipper keys and TILT pad only while the flippers are played (the
      * score count at the end of a ball, the pause menu: B, A and the directional pad) */
-    st->set = !ui->in_game ? ND_SET_GREY : nd_set_of_table(ui->table);
+    st->theme = ui->theme;
+    if (ui->filter == UI_FILTER_DMG) st->theme = (PbTheme){ PB_SYS_GB, 0x8CA03Cu, 0x8CA03Cu, 0x4A6A38u, 0xC4D060u };      /* the green screen's */
     st->letters = !ui->field;
     float target[ND_NBTN];
     nd_targets((uint8_t)(ui->touch_buttons | ui->ext_buttons), ui->field, ui->tee, ui->menu_open, target, &st->pad_dirs);

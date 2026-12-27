@@ -710,7 +710,6 @@ bool desk_tick(Desk *d, double now)
     case UI_ACT_NEXT_TOUCH: d->ui.touch_mode = (d->ui.touch_mode + 1) % UI_TOUCHES; desk_cfg_save(d); break;
     case UI_ACT_TOGGLE_CONTROLS: d->ui.hide_controls = !d->ui.hide_controls; desk_cfg_save(d); break;
     case UI_ACT_NEXT_FILTER: d->filter = d->ui.filter = (d->filter + 1) % FX_FILTERS; desk_cfg_save(d); break;
-    case UI_ACT_NEXT_COLORS: d->colors = d->ui.colors = (d->colors + 1) % FX_COLORSETS; desk_cfg_save(d); break;
     case UI_ACT_NEXT_GAME: ui_open_menu(&d->ui, false); switch_game(d); break;
     case UI_ACT_ABOUT: d->ui.about_open = true; d->ui.about_page = 0; d->ui.menu_hot = -1; break;
     case UI_ACT_RESET:

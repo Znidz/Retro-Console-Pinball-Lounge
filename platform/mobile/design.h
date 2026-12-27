@@ -51,7 +51,6 @@ static inline int nd_sides_for(int sides, bool walls_ok, bool tv)
 #define ND_MAX_H  1024
 
 enum { ND_LFLIP = 0, ND_RFLIP, ND_PAD, ND_MENU, ND_START, ND_NBTN };
-enum { ND_SET_RED = 0, ND_SET_BLUE, ND_SET_GREY, ND_SET_GOLD, ND_SET_SILVER, ND_NSETS };
 /* what continues the game below it */
 enum { ND_SCENE_SCREEN = 0, ND_SCENE_RED, ND_SCENE_BLUE, ND_SCENE_STAGE };
 
@@ -94,7 +93,10 @@ typedef struct {
     int play_h;                        /* the game is touched from the top down to there; the controls below */
     bool tee;                          /* during a game: the pad is a "T" (no down arm), MENU and START under its bar */
     bool hidden;                       /* the controls hidden during a game (2.9): MENU and START only, at the bottom */
+    bool corners;                      /* 4.4: hidden by the player's choice (not for a FlipPad): the bottom corners play the flippers all the same */
     int sides;                         /* beside a picture narrower than the screen (3.0): ND_SIDES_*, as this game has it */
+    int sys;                           /* 4.4: PB_SYS_*: the shape of the flipper buttons */
+    int block;                         /* 4.4: BLUR: its pixels, in the canvas's (0: 1) */
     bool old;                          /* CONSOLE: the one of the green screen (4.0) */
     bool holes;                        /* 4.0: a front-end that makes BLUR itself (handhelds: by the graphics chip): what it would be on, and what
                                         * nothing continues, is ND_HOLE */
@@ -109,7 +111,7 @@ static inline bool nd_shell(const NdLayout *L)
 }
 
 typedef struct {
-    int set;                           /* ND_SET_*: the colours of the controls */
+    PbTheme theme;                     /* 4.4: the console they look like, and their colours (pb_theme) */
     bool letters;                      /* the keys are B and A and the pad a directional pad (the
                                         * game's menus, its score count), not the flippers and TILT */
     float press[ND_NBTN];              /* 0 released .. 1 pressed (animated by the caller) */
@@ -132,8 +134,6 @@ void nd_layout(NdLayout *L, int sw, int sh, int inset_t, int inset_b, int corner
 void nd_set_flipper(const uint8_t *tiles);
 /* what continues the game image (of height gh) of the screen pb shows */
 int  nd_scene(const Pinball *pb, int gh);
-/* the colours of the controls of a table (PB_TABLE_*; -1: the menus') */
-int  nd_set_of_table(int table);
 
 /* The canvas (L->cw x L->ch pixels, 0x00RRGGBB, stride L->cw), in two parts.
  * nd_render_game: what comes with a picture of the game, made once per picture, just after it
@@ -174,6 +174,18 @@ void nd_targets(uint8_t buttons, bool field, bool tee, bool menu_open, float tar
 /* moves the key animations towards their targets: a press shows at once, a release in a few
  * frames (the flipper falls back) */
 void nd_animate(float press[ND_NBTN], const float target[ND_NBTN]);
+
+/* 4.4: a colour of BLUR (v: red, green, blue, 0..255) as an old console would show it, at its pixel x, y (0 or more): few shades, and those
+ * between two made of both, in a pattern. The brightness alone is stepped: with each colour by itself, greys were red and green dots */
+static inline uint32_t nd_coarse(const float v[3], int x, int y)
+{
+    static const uint8_t DITHER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
+    const float step = 255.0f / 15, l = v[0] * 0.3f + v[1] * 0.6f + v[2] * 0.1f;
+    float m = l > 0.5f ? (float)(int)(l / step + ((float)DITHER[y & 3][x & 3] + 0.5f) / 16) * step / l : 0;
+    uint32_t out = 0;
+    for (int k = 0; k < 3; k++) { int q = (int)(v[k] * m + 0.5f); out = out << 8 | (uint32_t)(q > 255 ? 255 : q); }
+    return out;
+}
 
 /* the icon of the app: the right flipper key of the Blue table, n x n (as on screen: n = ND_ICON;
  * 8..64), 0xAARRGGBB, the cut corners of the octagon transparent */

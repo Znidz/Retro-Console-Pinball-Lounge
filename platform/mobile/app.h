@@ -67,6 +67,7 @@ typedef struct {
     _Atomic uint32_t ring_w, ring_r;
     atomic_bool ring_flush;
     _Atomic uint32_t ring_drop;     /* frames for the audio thread to skip (app_audio_drop) */
+    bool motion_lent;               /* 4.4: MOTION TILT came on with the controls hidden: off again after them */
     bool rumble;                    /* rumble motor state, for the platform */
     bool vibration_test;            /* VIBRATION turned on: the platform makes a pulse */
     bool quit;                      /* the player chose "QUIT" */

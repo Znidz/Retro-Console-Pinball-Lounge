@@ -254,6 +254,8 @@ static bool state_load(MobileApp *a, const char *name)
     return ok;
 }
 
+#include "board.h"
+
 /* ------------------------------------------------------------------ the game */
 
 bool app_shown(const MobileApp *a, int g) { return a->installed[g] && !(g == APP_GAME_POKEMON && a->installed[APP_GAME_GENERATIONS]); }
@@ -310,6 +312,7 @@ static bool start_game(MobileApp *a, bool resume)
         game_path(a, a->game, "suspend.state", p, sizeof p);
         remove(p);
     }
+    run_load(a, resume);
     a->ui.no_rom = false;
     a->gen = a->game == APP_GAME_GENERATIONS;
     a->ui.game_gen = a->gen;
@@ -335,6 +338,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     a->filter[0] = UI_FILTER_DOT;               /* 4.0: the user's wish */
     a->ui.sides = ND_SIDES_BLUR;
     settings_load(a);
+    board_load(a);
     a->ui.no_rom = true;
     char p[600];
     int count = 0, only = 0;
@@ -1186,6 +1190,7 @@ void app_set_insets(MobileApp *a, int top, int bottom, int left, int right, int 
 void app_back(MobileApp *a)
 {
     if (a->ui.picker) return;                           /* the picker: no menu there */
+    if (a->ui.menu_open && a->ui.board_open) { a->ui.board_open = false; return; }
     if (a->ui.menu_open && a->ui.about_open) { a->ui.about_open = false; a->ui.about_page = 0; return; }   /* ABOUT: the menu again */
     ui_open_menu(&a->ui, !a->ui.menu_open);
     if (a->ui.menu_open) a->ui.menu_sel = 0;          /* keys: the first entry is selected */
@@ -1262,6 +1267,7 @@ void app_run_frame(MobileApp *a)
 #endif
     screen_rows(&a->scr, a->pb, &a->ui);
     PROF(0, pb_run_frame(a->pb, ui_buttons(&a->ui)));
+    run_step(a, ui_buttons(&a->ui));
     ui_ran(&a->ui);
     a->frame_seq++;
     PROF(1, screen_new_picture(&a->scr, a->pb, &a->ui));
@@ -1388,7 +1394,10 @@ void app_update(MobileApp *a, double now)
     case UI_ACT_QUICKLOAD:
         if (!a->pb) { ui_toast(&a->ui, "No game running", 3); break; }
         ui_open_menu(&a->ui, false);
-        ui_toast(&a->ui, state_load(a, "quick.state") ? "Quick save loaded" : "No quick save yet", 3);
+        if (state_load(a, "quick.state")) {
+            a->run = (ScoreRun){ .best = pb_score(a->pb), .spoiled = pb_score(a->pb) > 0 };        /* (board.h) */
+            ui_toast(&a->ui, "Quick save loaded", 3);
+        } else ui_toast(&a->ui, "No quick save yet", 3);
         break;
     case UI_ACT_TOGGLE_VIBRATION:
         a->ui.vibration = a->ui.vibration == UI_VIBRATION_FULL ? UI_VIBRATION_LIGHT : a->ui.vibration ? UI_VIBRATION_OFF : UI_VIBRATION_FULL;
@@ -1457,6 +1466,11 @@ void app_update(MobileApp *a, double now)
     case UI_ACT_NEXT_GAME:
         open_picker(a);
         break;
+    case UI_ACT_BOARD:
+        a->ui.board_title = GAME_NAME[a->game];
+        board_open(a);
+        break;
+    case UI_ACT_NAME: a->name_request = true; break;
     case UI_ACT_ABOUT:
         a->ui.about_open = true;
         a->ui.about_page = 0;
@@ -1465,6 +1479,7 @@ void app_update(MobileApp *a, double now)
     case UI_ACT_RESET:
         ui_open_menu(&a->ui, false);
         if (a->rom) {
+            run_end(a);
             sram_flush_now(a);
             char p[600];
             game_path(a, a->game, "suspend.state", p, sizeof p);
@@ -1495,6 +1510,7 @@ void app_suspend(MobileApp *a)
     bool async = a->io_async;
     a->io_async = false;
     state_save(a, "suspend.state");
+    run_save(a);
     settings_save(a);
     size_t n;
     uint8_t *m = pb_table_memo(a->pb, &n, false);       /* 3.0: the streamed table's picture, if it has new lines */

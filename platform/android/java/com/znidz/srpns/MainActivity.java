@@ -1,15 +1,23 @@
 package com.znidz.srpns;
 
+import android.app.AlertDialog;
 import android.app.NativeActivity;
 import android.content.ClipData;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Locale;
 
@@ -22,6 +30,8 @@ import java.util.Locale;
  * that folder, and every file in it (and in its folders) that may be a game is given to the C code the same way, as one
  * batch (nativeBatch: the games found are installed, none started, one message at the end). The folder is looked at
  * again each time the app starts, for the games added to it since.
+ *
+ * 5.0, the leaderboard: askName() lets the player type a name (nativeName), net() asks the server something (nativeNet: the answer).
  */
 public class MainActivity extends NativeActivity {
     private static final int REQUEST_ROM = 7421;
@@ -33,6 +43,8 @@ public class MainActivity extends NativeActivity {
     private static native void nativeRom(byte[] data, String name);
     private static native void nativeBatch(boolean begin, boolean autoScan);
     private static native boolean nativeReady();
+    private static native void nativeName(String name);
+    private static native void nativeNet(int status, byte[] text);
 
     // the game's library, also known to Java: NativeActivity opens it without that (the C side binds the native
     // methods as well, when the game starts)
@@ -68,6 +80,77 @@ public class MainActivity extends NativeActivity {
                 }
             }
         });
+    }
+
+    /** The player's name for the leaderboard, typed in a box of the system's. Called from the game thread of the C code. */
+    public void askName(final String now) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    final EditText e = new EditText(MainActivity.this);
+                    e.setSingleLine(true);
+                    e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+                    e.setFilters(new InputFilter[] { new InputFilter.LengthFilter(10), new InputFilter.AllCaps() });
+                    e.setText(now);
+                    e.setSelection(e.getText().length());
+                    int m = (int) (20 * getResources().getDisplayMetrics().density);
+                    FrameLayout box = new FrameLayout(MainActivity.this);
+                    box.setPadding(m, 0, m, 0);
+                    box.addView(e);
+                    new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                        .setTitle("Your name")
+                        .setMessage("Up to 10 characters. It is sent with your scores, and everyone can see it on the leaderboard: a nickname is best. "
+                                    + "Leave it empty to send nothing.")
+                        .setView(box)
+                        .setPositiveButton("Save", new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface d, int which) {
+                                try { nativeName(e.getText().toString()); } catch (Throwable t) { /* no game library */ }
+                            }
+                        })
+                        .setNegativeButton("Cancel", null)
+                        .show();
+                } catch (Throwable t) {
+                    // no box on this phone: no name
+                }
+            }
+        });
+    }
+
+    /** Asks the leaderboard's server: `body` posted as a form, or a plain get if it is empty. Called from the game thread of the C code. */
+    public void net(final String url, final String body) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                int status = 0;
+                byte[] text = new byte[0];
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(8000);
+                    c.setUseCaches(false);
+                    if (body.length() > 0) {
+                        byte[] b = body.getBytes("UTF-8");
+                        c.setRequestMethod("POST");
+                        c.setDoOutput(true);
+                        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                        c.setFixedLengthStreamingMode(b.length);
+                        c.getOutputStream().write(b);
+                    }
+                    int got = c.getResponseCode();
+                    InputStream in = got >= 400 ? c.getErrorStream() : c.getInputStream();
+                    ByteArrayOutputStream out = new ByteArrayOutputStream();
+                    byte[] part = new byte[1024];
+                    for (int n; in != null && out.size() < 4096 && (n = in.read(part)) > 0; ) out.write(part, 0, n);
+                    text = out.toByteArray();
+                    status = got;
+                } catch (Throwable t) {
+                    status = 0;                 // no network, or no answer: tried again later
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                try { nativeNet(status, text); } catch (Throwable t) { /* no game library */ }
+            }
+        }).start();
     }
 
     /** Called from the game thread of the C code. */

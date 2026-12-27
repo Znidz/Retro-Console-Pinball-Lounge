@@ -1023,6 +1023,74 @@ jboolean Java_com_znidz_srpns_MainActivity_nativeReady(JNIEnv *env, jclass cls)
     return g_app_ready ? JNI_TRUE : JNI_FALSE;
 }
 
+/* MainActivity.nativeName: the name typed for the leaderboard */
+__attribute__((visibility("default")))
+/* A name was typed */
+void Java_com_znidz_srpns_MainActivity_nativeName(JNIEnv *env, jclass cls, jstring jname)
+{
+    (void)cls;
+    const char *s = jname && g_app_ready ? (*env)->GetStringUTFChars(env, jname, NULL) : NULL;
+    if (!s) return;
+    pthread_mutex_lock(&g_game);
+    app_set_name(&g_app, s);
+    pthread_mutex_unlock(&g_game);
+    (*env)->ReleaseStringUTFChars(env, jname, s);
+}
+
+/* MainActivity.nativeNet: what the leaderboard's server answered (status 0: nothing). A thread of the Java side */
+__attribute__((visibility("default")))
+/* The server answered */
+void Java_com_znidz_srpns_MainActivity_nativeNet(JNIEnv *env, jclass cls, jint status, jbyteArray arr)
+{
+    (void)cls;
+    char text[1024];
+    jsize n = arr ? (*env)->GetArrayLength(env, arr) : 0;
+    if (n > (jsize)sizeof text - 1) n = (jsize)sizeof text - 1;
+    if (n > 0) (*env)->GetByteArrayRegion(env, arr, 0, n, (jbyte *)text);
+    text[n] = 0;
+    if (!g_app_ready) return;
+    pthread_mutex_lock(&g_game);
+    app_net_done(&g_app, status, text);
+    pthread_mutex_unlock(&g_game);
+}
+
+/* A method of MainActivity with one or two texts. false: it could not be called. Game thread. */
+static bool call_with_texts(Activity *a, const char *name, const char *one, const char *two)
+{
+    JNIEnv *env = a->env;
+    if (!env || !a->na || !a->na->clazz) return false;
+    jclass cls = (*env)->GetObjectClass(env, a->na->clazz);
+    jmethodID m = cls ? (*env)->GetMethodID(env, cls, name, two ? "(Ljava/lang/String;Ljava/lang/String;)V" : "(Ljava/lang/String;)V") : NULL;
+    bool ok = !jni_check(env) && m;
+    jstring s = ok ? (*env)->NewStringUTF(env, one) : NULL, t = ok && two ? (*env)->NewStringUTF(env, two) : NULL;
+    if (ok) {
+        if (two) (*env)->CallVoidMethod(env, a->na->clazz, m, s, t); else (*env)->CallVoidMethod(env, a->na->clazz, m, s);
+        ok = !jni_check(env);
+    }
+    if (s) (*env)->DeleteLocalRef(env, s);
+    if (t) (*env)->DeleteLocalRef(env, t);
+    if (cls) (*env)->DeleteLocalRef(env, cls);
+    return ok;
+}
+
+/* 5.0: NAME, and what the leaderboard has to ask or send (board.h). Game thread. */
+static void leaderboard(Activity *a)
+{
+    char url[256], body[256];
+    pthread_mutex_lock(&g_game);
+    bool name = g_app.name_request, net = app_take_net(&g_app, url, sizeof url, body, sizeof body);
+    g_app.name_request = false;
+    char was[sizeof g_app.ui.name];
+    memcpy(was, g_app.ui.name, sizeof was);
+    pthread_mutex_unlock(&g_game);
+    if (name) call_with_texts(a, "askName", was, NULL);
+    if (net && !call_with_texts(a, "net", url, body)) {
+        pthread_mutex_lock(&g_game);
+        app_net_done(&g_app, 0, "");
+        pthread_mutex_unlock(&g_game);
+    }
+}
+
 /* ADD A FOLDER: the system folder picker (MainActivity.pickFolder). Game thread. */
 static void request_pick_folder(Activity *a)
 {
@@ -1803,6 +1871,7 @@ static void frame_step(Activity *a, double vsync)
     if (quit) ANativeActivity_finish(a->na);
     if (g_app.pick_request) { g_app.pick_request = false; request_pick_rom(a); }
     if (g_app.folder_request) { g_app.folder_request = false; request_pick_folder(a); }
+    leaderboard(a);
     if (g_app.vibration_test) { g_app.vibration_test = false; feel_post((PbFeel){ PB_FEEL_BUMP, g_app.ui.vibration == UI_VIBRATION_LIGHT ? 120 : 240, 1 }); a->last_vibration = t; }   /* VIBRATION on */
     else if (hit.kind && (t >= a->feel_until || hit.kind >= a->feel_kind)) {        /* 4.5: a new vibration ends the one before: not a long one for a wall */
         feel_post(hit);
@@ -1849,8 +1918,10 @@ static void register_natives(Activity *a)
         { "nativeRom", "([BLjava/lang/String;)V", (void *)Java_com_znidz_srpns_MainActivity_nativeRom },
         { "nativeBatch", "(ZZ)V", (void *)Java_com_znidz_srpns_MainActivity_nativeBatch },
         { "nativeReady", "()Z", (void *)Java_com_znidz_srpns_MainActivity_nativeReady },
+        { "nativeName", "(Ljava/lang/String;)V", (void *)Java_com_znidz_srpns_MainActivity_nativeName },
+        { "nativeNet", "(I[B)V", (void *)Java_com_znidz_srpns_MainActivity_nativeNet },
     };
-    if ((*env)->RegisterNatives(env, cls, m, 3) != 0) LOGI("RegisterNatives failed (the library's own name is used)");
+    if ((*env)->RegisterNatives(env, cls, m, sizeof m / sizeof *m) != 0) LOGI("RegisterNatives failed (the library's own name is used)");
     jni_check(env);
     (*env)->DeleteLocalRef(env, cls);
 }
@@ -1876,6 +1947,7 @@ static void *game_thread(void *arg)
         mkdir(a->na->internalDataPath, 0700);
         app_init(&g_app, a->na->internalDataPath, AUDIO_RATE);
         g_app.ui.can_folder = true;                     /* MainActivity.pickFolder */
+        g_app.ui.can_board = true;                      /* MainActivity.net, askName (5.0) */
         g_app_ready = true;
         start_helpers(vm);
     }

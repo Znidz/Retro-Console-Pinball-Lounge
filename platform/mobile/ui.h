@@ -49,6 +49,7 @@ enum {
     UI_ACT_TOGGLE_SIDES, /* SIDES: BLANK, WALLS or FRAME, BLUR (3.0) */
     UI_ACT_ADD_GAME,     /* the picker's ADD A GAME */
     UI_ACT_ADD_FOLDER,   /* the picker's ADD A FOLDER (Ui.can_folder) */
+    UI_ACT_BOARD, UI_ACT_NAME,      /* 5.0: LEADERBOARD, NAME */
     UI_ACT_PICK_GAME     /* + the game (APP_GAME_*): chosen on the picker */
 };
 /* an 8BitDo FlipPad on the phone's USB port (3.2): its top edge above the phone's bottom edge, measured on 8BitDo's drawing of
@@ -63,7 +64,7 @@ enum {
 #define UI_PICK_GAMES 10            /* 3.8: five games put aside (APP_ASIDE) */
 #endif
 
-#define UI_MENU_ITEMS 16
+#define UI_MENU_ITEMS 18
 #define UI_ABOUT_PAGES 6
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
@@ -169,6 +170,12 @@ typedef struct {
     bool other_game;                /* the other game is installed too (the menu switches) */
     int filter;                     /* UI_FILTER_* */
     int colors;                     /* UI_COLORS_* */
+    /* 5.0: the leaderboard (board.h) */
+    bool can_board;                 /* the platform can ask the server: LEADERBOARD and NAME in the menu */
+    char name[11];                  /* the player's, "" : none */
+    bool board_open;                /* the menu shows the board; a tap goes back */
+    const char *board_title;        /* its game's name */
+    char board[512];                /* the server's answer (worker.js), or '?' and what to say */
     char info[256];                 /* what the platform measured, shown on the page ABOUT */
     /* messages */
     char toast[160];
@@ -196,9 +203,9 @@ uint8_t ui_hit_test(Ui *ui, float x, float y, int *key);
 int  ui_take_action(Ui *ui);
 /* the entries of the menu, by their UI_ACT_* (the platform's menus) */
 /* the menu's entries, in its order (3.0: the game's actions, then the settings, then ABOUT and QUIT) */
-enum { UI_ENTRY_RESUME = 0, UI_ENTRY_RESTART, UI_ENTRY_GAME, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD,
+enum { UI_ENTRY_RESUME = 0, UI_ENTRY_RESTART, UI_ENTRY_GAME, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD, UI_ENTRY_BOARD,
        UI_ENTRY_VIEW, UI_ENTRY_SIDES, UI_ENTRY_CONTROLS, UI_ENTRY_PAD_EDGE /* with FLIPPAD only */, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
-       UI_ENTRY_FILTER,
+       UI_ENTRY_FILTER, UI_ENTRY_NAME,
        UI_ENTRY_ABOUT, UI_ENTRY_QUIT };
 void ui_open_menu(Ui *ui, bool open);
 void ui_toast(Ui *ui, const char *msg, double seconds);

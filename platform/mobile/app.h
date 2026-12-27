@@ -33,6 +33,10 @@ enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2,
                    (1u << APP_GAME_FANTASIES))
 #endif
 
+/* 5.0: a game being played, for the leaderboard: its best score so far, presses of a flipper, a quick save loaded; the flippers held in the last frame */
+typedef struct { int64_t best; int keys; bool spoiled; uint8_t was; } ScoreRun;
+enum { NET_NONE = 0, NET_SEND, NET_LOOK };
+
 typedef struct {
     _Atomic int state;              /* 0: free, 1: waiting for the writer */
     bool failed;                    /* the last write failed (it is done again) */
@@ -85,6 +89,15 @@ typedef struct {
     AppWrite io[2];
     bool io_async;
     void (*io_wake)(void);
+    /* 5.0: the online leaderboard (board.h) */
+    ScoreRun run;                   /* the game being played */
+    int64_t unsent[APP_GAMES];      /* each game's best score that has not been sent */
+    int64_t ended;                  /* a game just ended with this score, for a front-end that shows it (it sets 0) */
+    bool told, look;                /* said once that a NAME is needed; the board was asked for */
+    int net, net_game;              /* what the platform is asking the server (NET_*), for which game */
+    int64_t net_score;
+    double net_next;                /* no sending before this time */
+    bool name_request;              /* NAME: the platform asks for one (app_set_name) */
     int test_bonus;                 /* test builds: bonus stage asked for (app_test_command) */
 } MobileApp;
 
@@ -130,6 +143,12 @@ void app_set_audio_rate(MobileApp *a, double rate);           /* see pb_set_audi
 void app_io_run(MobileApp *a);                                /* the writer thread: the files waiting */
 void app_io_wait(MobileApp *a);                               /* until they are written (before a save) */
 int  app_audio_pull(MobileApp *a, int16_t *out, int frames);   /* audio thread */
+/* 5.0: the leaderboard, see board.h */
+void app_set_name(MobileApp *a, const char *name);
+void app_score_sent(MobileApp *a, int game);
+void app_score_url(const MobileApp *a, int game, char *out, size_t n);
+bool app_take_net(MobileApp *a, char *url, size_t un, char *body, size_t bn);
+void app_net_done(MobileApp *a, int status, const char *text);
 void app_build(MobileApp *a, UiList *list);
 /* the picture to show: the whole screen, in the pixels of the game (design.h) */
 const uint32_t *app_frame(MobileApp *a, int *w, int *h, int *stride);

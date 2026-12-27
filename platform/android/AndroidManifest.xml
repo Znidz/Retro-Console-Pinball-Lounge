@@ -2,11 +2,13 @@
 <!-- Retro Console Pinball Lounge (from Pinball TC / Pinball NS): a NativeActivity in C (its only Java, MainActivity, receives the file chosen with the picker). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.znidz.srpns"
-    android:versionCode="49"
-    android:versionName="4.9">
+    android:versionCode="50"
+    android:versionName="5.0">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 5.0: the leaderboard (board.h); nothing is asked or sent before the player opens it or sets a NAME -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />

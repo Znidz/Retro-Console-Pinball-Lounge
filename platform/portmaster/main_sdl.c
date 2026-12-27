@@ -17,6 +17,7 @@
 #define _GNU_SOURCE
 #include "sdl_dyn.h"
 #include "crt_gl.h"
+#include "qr.h"
 #include "../mobile/shell.h"
 #include "../mobile/app.h"
 #include "../mobile/version.h"
@@ -1046,9 +1047,12 @@ static const char *const GAMES[APP_GAMES] = { "Pokemon Pinball", "Pokemon Pinbal
     "Kirby's Pinball Land", "Revenge of the 'Gator", "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crue Ball", "Battle Pinball",
     "Jaki Crush", "Pinball Dreams", "Pinball Fantasies", "Pokemon Ruby & Sapphire" };
 
-enum { M_RESUME, M_VIEW, M_WIDTH, M_LOOK, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_SOFT, M_FPS, M_RESTART, M_QUIT, M_N };
+enum { M_RESUME, M_VIEW, M_WIDTH, M_LOOK, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_SOFT, M_FPS, M_BOARD, M_NAME, M_RESTART, M_QUIT, M_N };
 static int menu_at, list_at;
 static bool sure;                       /* START AGAIN: chosen once, asked once more */
+static enum { O_MENU, O_BOARD, O_NAME } over;   /* 5.0: what the menu shows: itself, the leaderboard's QR code, the letters of NAME */
+static char name_now[11];               /* the name being chosen, 10 letters with their spaces, */
+static int name_at;                     /* and the one that changes */
 
 /* a direction held: again after a while, then quickly; -1, 0 or 1 */
 static int step(double t)
@@ -1071,6 +1075,7 @@ static void open_menu(bool on)
     ui_open_menu(&app.ui, on);
     menu_at = 0;
     sure = false;
+    over = O_MENU;
     if (on) app_suspend(&app);              /* a handheld is switched off from anywhere: the game is safe from here */
 }
 
@@ -1086,7 +1091,7 @@ static void turn(int by)
 static void menu_row(int i, char *out, size_t n)
 {
     static const char *const TURN[] = { "OFF", "RIGHT", "LEFT" };
-    static const char *const NAME[M_N] = { "RESUME", NULL, NULL, NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, NULL, "QUIT" };
+    static const char *const NAME[M_N] = { "RESUME", NULL, NULL, NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, "LEADERBOARD", NULL, NULL, "QUIT" };
     switch (i) {
     case M_VIEW: snprintf(out, n, "VIEW: %s", view_name()); break;
     case M_WIDTH: {
@@ -1110,15 +1115,38 @@ static void menu_row(int i, char *out, size_t n)
     case M_SWAP: snprintf(out, n, "SWAP A AND B: %s", set.swap_ab ? "ON" : "OFF"); break;
     case M_SOFT: snprintf(out, n, "LOW PASS FILTER: %s", set.soft > 1 ? "STRONG" : set.soft ? "LIGHT" : "OFF"); break;
     case M_FPS: snprintf(out, n, "SPEED COUNTER: %s", set.fps ? "ON" : "OFF"); break;
+    case M_BOARD: snprintf(out, n, "LEADERBOARD%s", app.game >= 0 && app.unsent[app.game] > 0 ? ": A SCORE TO SEND" : ""); break;
+    case M_NAME: snprintf(out, n, "NAME: %s", app.ui.name[0] ? app.ui.name : "NOT SET"); break;
     case M_RESTART: snprintf(out, n, "%s", sure ? "START AGAIN: PRESS A ONCE MORE" : "START AGAIN"); break;
     default: snprintf(out, n, "%s", NAME[i]); break;
     }
+}
+
+/* NAME: up and down change a letter, left and right go to another, as in an arcade */
+static void name_keys(int d)
+{
+    static const char ABC[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!-";
+    const int n = (int)sizeof ABC - 1;
+    if (d) {
+        const char *p = strchr(ABC, name_now[name_at]);
+        name_now[name_at] = ABC[((p ? (int)(p - ABC) : 0) + d + n) % n];        /* (down: the next one) */
+    }
+    if (in.hit & K_LEFT) name_at = (name_at + 9) % 10;
+    if (in.hit & K_RIGHT) name_at = (name_at + 1) % 10;
+    if (in.hit & (K_A | K_START)) { app_set_name(&app, name_now); over = O_MENU; }
+    if (in.hit & (K_B | K_SELECT | K_GUIDE)) over = O_MENU;
 }
 
 /* The menu's keys */
 static void menu_keys(double t)
 {
     int d = step(t);
+    if (over == O_NAME) { name_keys(d); return; }
+    if (over == O_BOARD) {
+        if (in.hit & (K_A | K_START) && app.unsent[app.game] > 0) app_score_sent(&app, app.game);      /* then the code of the boards */
+        else if (in.hit & (K_A | K_START | K_B | K_SELECT | K_GUIDE)) over = O_MENU;
+        return;
+    }
     if (d) { menu_at = (menu_at + d + M_N) % M_N; sure = false; }
     if (in.hit & (K_B | K_SELECT | K_GUIDE)) { open_menu(false); return; }
     int side = in.hit & K_LEFT ? -1 : in.hit & K_RIGHT ? 1 : 0;
@@ -1137,6 +1165,8 @@ static void menu_keys(double t)
     case M_SWAP: set.swap_ab = !set.swap_ab; in.held = ~0u; port_save(); break;
     case M_SOFT: set.soft = (set.soft + (side < 0 ? 2 : 1)) % 3; atomic_store(&lpf, set.soft); port_save(); break;
     case M_FPS: set.fps = !set.fps; port_save(); break;
+    case M_BOARD: over = O_BOARD; break;
+    case M_NAME: over = O_NAME; name_at = 0; snprintf(name_now, sizeof name_now, "%-10s", app.ui.name); break;
     case M_RESTART: if (sure) act(UI_ACT_RESET); sure = !sure; break;
     case M_QUIT: act(UI_ACT_QUIT); break;
     }
@@ -1148,6 +1178,7 @@ static void panel(const char *title, int n, int wide, int *x, int *y, int *gap)
     int rows = n * FONT_CELL_H + 22, room = ov_h - 8;
     *gap = FONT_CELL_H + (room - rows) / (n + 1);
     if (*gap > FONT_CELL_H + 5) *gap = FONT_CELL_H + 5;
+    if (*gap * n + 26 > ov_h) *gap = (ov_h - 26) / n;           /* (5.0: 16 rows on a screen of 480 x 320) */
     int h = *gap * n + 24, w = wide + 28;
     if (w > ov_w) w = ov_w;
     int x0 = (ov_w - w) / 2, y0 = (ov_h - h) / 2;
@@ -1159,9 +1190,66 @@ static void panel(const char *title, int n, int wide, int *x, int *y, int *gap)
     *y = y0 + 20;
 }
 
+/* a score with its commas */
+static void score_text(char *out, size_t n, int64_t v)
+{
+    char d[24];
+    int k = snprintf(d, sizeof d, "%lld", (long long)v);
+    size_t o = 0;
+    for (int i = 0; i < k && o + 2 < n; i++) { if (i && (k - i) % 3 == 0) out[o++] = ','; out[o++] = d[i]; }
+    out[o] = 0;
+}
+
+/* LEADERBOARD: a handheld seldom has a network, a phone's camera has: a code that opens the page to send the score, or the boards */
+static void draw_code(void)
+{
+    char url[256], s[64], v[32];
+    const bool sends = app.unsent[app.game] > 0;
+    static Qr q;
+    static char made[256];
+    app_score_url(&app, app.game, url, sizeof url);
+    if (strcmp(url, made)) { if (!qr_make(&q, url)) return; snprintf(made, sizeof made, "%s", url); }
+    const int all = QR_SIZE + 8, lines = 4 * (FONT_CELL_H + 2) + 10;        /* (four white squares around it: a camera needs them) */
+    int z = (ov_h - lines - 6) / all, side;
+    if (z * all > ov_w - 12) z = (ov_w - 12) / all;
+    if (z < 1) z = 1;
+    side = z * all;
+    int w = side + 20 > 250 ? side + 20 : 250, h = side + lines;
+    if (w > ov_w) w = ov_w;
+    int x0 = (ov_w - w) / 2, y0 = (ov_h - h) / 2;
+    box(x0 - 1, y0 - 1, w + 2, h + 2, GOLD);
+    box(x0, y0, w, h, 0xFF141420u);
+    score_text(v, sizeof v, app.unsent[app.game]);
+    snprintf(s, sizeof s, sends ? "YOUR BEST: %s" : "LEADERBOARD", v);
+    text((ov_w - text_w(s)) / 2, y0 + 5, s, GOLD);
+    int qx = (ov_w - side) / 2, qy = y0 + 5 + FONT_CELL_H + 4;
+    box(qx, qy, side, side, 0xFFFFFFFFu);
+    for (int y = 0; y < QR_SIZE; y++) for (int x = 0; x < QR_SIZE; x++) if (q.dark[y][x]) box(qx + (x + 4) * z, qy + (y + 4) * z, z, z, 0xFF000000u);
+    const char *a = sends ? "Scan it with a phone to send it" : "Scan it with a phone to see it", *b = sends ? "A: sent   B: later" : "B: back";
+    text((ov_w - text_w(a)) / 2, qy + side + 5, a, INK);
+    text((ov_w - text_w(b)) / 2, qy + side + 5 + FONT_CELL_H + 2, b, DIM);
+}
+
+/* NAME */
+static void draw_name(void)
+{
+    int x, y, gap;
+    panel("YOUR NAME", 5, 208, &x, &y, &gap);
+    int cell = FONT_CELL_W * 2, x0 = (ov_w - cell * 10) / 2;
+    for (int i = 0; i < 10; i++) {
+        char c[2] = { name_now[i], 0 };
+        text(x0 + i * cell + (cell - FONT_CELL_W) / 2, y + gap / 2, c, i == name_at ? GOLD : INK);
+        box(x0 + i * cell + 1, y + gap / 2 + FONT_CELL_H + 1, cell - 2, 1, i == name_at ? GOLD : DIM);
+    }
+    static const char *const SAY[] = { "Up, down: letter  Left, right: next", "Everyone sees it: use a nickname", "A: done   B: cancel" };
+    for (int i = 0; i < 3; i++) text((ov_w - text_w(SAY[i])) / 2, y + (i + 2) * gap, SAY[i], DIM);
+}
+
 /* The menu */
 static void draw_menu(void)
 {
+    if (over == O_BOARD) { draw_code(); return; }
+    if (over == O_NAME) { draw_name(); return; }
     int x, y, gap;
     panel(app.game >= 0 && app.game < APP_GAMES ? GAMES[app.game] : "", M_N, 186, &x, &y, &gap);
     for (int i = 0; i < M_N; i++) {
@@ -1538,6 +1626,13 @@ int main(int argc, char **argv)
         pads_read();
         if (app.ui.picker || !app.pb) pick_keys(t);
         else if (app.ui.menu_open) menu_keys(t);
+        if (app.ended > 0) {                    /* 5.0: a game has just ended (board.h) */
+            char v[32], m[96];
+            score_text(v, sizeof v, app.ended);
+            snprintf(m, sizeof m, app.ended >= app.unsent[app.game] ? "%s: LEADERBOARD in the menu" : "%s: your best to send is higher", v);
+            ui_toast(&app.ui, m, 5);
+            app.ended = 0;
+        }
         else {
             /* SELECT alone: the menu, as it is let go; with START: quit, as in every port; a stick pressed: the other view */
             static bool sel;

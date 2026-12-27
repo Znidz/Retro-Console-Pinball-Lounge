@@ -37,6 +37,8 @@ For Linux handhelds with buttons and a wide screen; the first one aimed at is th
 
 - **LOW PASS FILTER** in the menu (4.9): the sound of every game softened, for a small speaker (`low_pass`). The same one-pole filter as the Mega Drive core's own, which is off; LIGHT is that one's usual 60%. Measured on Devil Crash: LIGHT -4.6 dB from 4 to 8 kHz, STRONG -10.2 dB, nothing under 300 Hz. OFF at first.
 
+- **LEADERBOARD** (5.0): no network is used. `qr.h` makes a QR code of the address that sends the best score not sent yet, or of the boards. A phone scans it. NAME is chosen letter by letter.
+
 ## Controls
 
 L1, L2, left: left flipper. R1, R2, A: right flipper. Right stick down and let go: plunger (`pb_set_plunger`; Super Robot and Kirby have none). Left stick: one nudge a push, not held, which would tilt; 'Gator has none. SELECT: menu, SELECT and START: save and quit. A key pressed in a menu does nothing in the game until it is let go. It saves on SIGTERM too.

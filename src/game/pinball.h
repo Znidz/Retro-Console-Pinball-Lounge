@@ -263,6 +263,10 @@ int  pb_stage(const Pinball *pb);
 int  pb_stage_table(const Pinball *pb, int stage);
 int  pb_stage_bonus(const Pinball *pb, int stage);
 
+/* 5.0: player 1's score as the game keeps it (docs/GAMES.md, "Where the scores are"); -1: not known in this game, or no score there (the console has
+ * just started). Between two games it is still the last one's, or 0. For the leaderboard: only read */
+int64_t pb_score(const Pinball *pb);
+
 /* The front-ends press the buttons of the game's default key configuration (OPTION > KEY
  * CONFIG). Once the game has loaded it (from the title screen on) and out of its options, a
  * different one (changed in the game, or kept by a cartridge save) is put back: in memory at

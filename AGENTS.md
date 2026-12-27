@@ -62,6 +62,7 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 | `platform/mobile/design.c` | layout and drawing of the game, its surroundings and the controls (the console's buttons: `pb_theme`) |
 | `platform/mobile/crt_look.h`, `lcd_look.h` | the looks of a television and of the Game Boys' screens: one GLSL shader each, and the same in C |
 | `platform/mobile/shell.h` | the console drawn around a Game Boy game (SIDES: CONSOLE), a design of its own |
+| `platform/mobile/board.h`, `server/` | the online leaderboard: when a game has ended and what is sent; its server ([README](server/README.md)) |
 | `platform/mobile/ui.c` | touches, menu, game picker; makes the display list |
 | `platform/portmaster/` | the version for handhelds with buttons (SDL2): `main_sdl.c`, `crt_gl.h` (the looks, in SDL's own OpenGL), `build.sh`, [NOTES.md](platform/portmaster/NOTES.md) |
 | `platform/android/`, `ios/`, `linux/`, `macos/`, `windows/` | each system's own part |
@@ -119,4 +120,5 @@ The version is in `platform/mobile/version.h` and in `platform/android/AndroidMa
 - **"The same sound as before" can be the same silence**: Ruby & Sapphire had none from 4.2 to 4.6 (mGBA's volume was 0) and every comparison passed. `build/uisim` ends with `loudest=`: 0 is a silent game (4.7).
 - **The graphics chip is a budget of its own**: Devil Crash was slow on a handheld with the processor two thirds idle. Count the shader's steps for a pixel and how many times each pixel is drawn; nothing goes under an opaque picture (4.8, `platform/portmaster/NOTES.md`).
 - **A change made by a script that finds nothing changes nothing, silently**: 4.8 went out calling itself 4.7. Look for what was meant to change in the thing that was built (4.9).
+- **A demo scores too** (Devil Crash, Battle Pinball): a score is the player's only if the flippers were worked (5.0).
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

@@ -394,6 +394,7 @@ int main(int argc, char **argv)
     mkdir(dir, 0755);
     fb = (uint32_t *)calloc((size_t)W * H, 4);
     app_init(&app, dir, 48000);
+    app.ui.can_board = true;
     app_layout(&app, W, H);
     app_set_insets(&app, ins[0], ins[1], ins[2], ins[3], ins[4]);
     for (int i = 1; i < argc; i++) {
@@ -582,10 +583,30 @@ int main(int argc, char **argv)
             if (dd) closedir(dd);
             app_batch_end(&app);
             printf("folder %s: %d files, %d games added\n", d, n, app.batch_added);
+        } else if (!strncmp(a, "name:", 5)) app_set_name(&app, a + 5);          /* 5.0: NAME, as typed */
+        else if (!strcmp(a, "run")) printf("run: best %lld, now %lld, keys %d%s, unsent %lld\n", (long long)app.run.best, app.pb ? (long long)pb_score(app.pb) : -1, app.run.keys,
+                                           app.run.spoiled ? ", from a quick save" : "", (long long)app.unsent[app.game]);
+        else if (!strncmp(a, "net:", 4)) {
+            /* net:COMMAND (5.0): what the app asks the leaderboard, until it asks no more: COMMAND URL BODY prints the status, a new line and the answer */
+            char url[256], body[256], cmd[1200], ans[2048];
+            for (int k = 0; k < 20; k++) {
+                frame();
+                if (!app_take_net(&app, url, sizeof url, body, sizeof body)) continue;
+                printf("net %s %s\n", url, body);
+                snprintf(cmd, sizeof cmd, "%s '%s' '%s'", a + 4, url, body);
+                fflush(stdout);
+                FILE *f = popen(cmd, "r");
+                size_t r = f ? fread(ans, 1, sizeof ans - 1, f) : 0;
+                if (f) pclose(f);
+                ans[r] = 0;
+                char *t = strchr(ans, '\n');
+                app_net_done(&app, atoi(ans), t ? t + 1 : "");
+            }
         } else if (!strcmp(a, "suspend")) app_suspend(&app);
         else if (!strcmp(a, "restart")) {
             app_free(&app);
             app_init(&app, dir, 48000);
+            app.ui.can_board = true;
             app_layout(&app, W, H);
             app_set_insets(&app, ins[0], ins[1], ins[2], ins[3], ins[4]);
         } else if (!strncmp(a, "s:", 2)) shot(a + 2);

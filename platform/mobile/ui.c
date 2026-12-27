@@ -229,6 +229,8 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     case UI_ENTRY_VIBRATION: *value = ui->vibration == UI_VIBRATION_FULL ? "FULL" : ui->vibration ? "LIGHT" : "OFF"; return "VIBRATION";
     case UI_ENTRY_SOUND: *value = ui->sound ? "ON" : "OFF"; return "SOUND";
     case UI_ENTRY_FILTER: *value = ui_filter_name(ui->filter); return "SCREEN FILTER";
+    case UI_ENTRY_BOARD: return "LEADERBOARD";
+    case UI_ENTRY_NAME: *value = ui->name[0] ? ui->name : "NOT SET"; return "NAME";
     case UI_ENTRY_ABOUT: *value = "VERSION " LOUNGE_VERSION; return "ABOUT";
     default: return "QUIT";
     }
@@ -270,11 +272,24 @@ static int menu_group(int i)
 static int menu_rows(const Ui *ui, int *entry)
 {
     int n = 0;
-    for (int i = 0; i < NMENU; i++) if (!(ui->menu_hide & (1u << i)) && (i != UI_ENTRY_PAD_EDGE || ui->flippad)) entry[n++] = i;
+    for (int i = 0; i < NMENU; i++) if (!(ui->menu_hide & (1u << i)) && (i != UI_ENTRY_PAD_EDGE || ui->flippad) && ((i != UI_ENTRY_BOARD && i != UI_ENTRY_NAME) || ui->can_board)) entry[n++] = i;
     return n;
 }
 
 static int row_action(const Ui *ui, int row);
+
+/* a score with its commas */
+static void score_text(char *out, size_t n, long long v)
+{
+    char d[32];
+    int k = snprintf(d, sizeof d, "%lld", v);
+    size_t o = 0;
+    for (int i = 0; i < k && o + 2 < n; i++) {
+        if (i && (k - i) % 3 == 0) out[o++] = ',';
+        out[o++] = d[i];
+    }
+    out[o] = 0;
+}
 
 /* the picture leaves room at the sides of the screen (SIDES does something) */
 bool ui_has_sides(const Ui *ui) { return ui->nd.scale > 0 && ui->nd.gw < ui->nd.cw - 2; }
@@ -284,7 +299,7 @@ static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
     [UI_ENTRY_QUICKSAVE] = UI_ACT_QUICKSAVE, [UI_ENTRY_QUICKLOAD] = UI_ACT_QUICKLOAD,
     [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_SIDES] = UI_ACT_TOGGLE_SIDES, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_PAD_EDGE] = UI_ACT_NEXT_PAD_EDGE, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
     [UI_ENTRY_MOTION] = UI_ACT_TOGGLE_MOTION, [UI_ENTRY_VIBRATION] = UI_ACT_TOGGLE_VIBRATION, [UI_ENTRY_SOUND] = UI_ACT_TOGGLE_SOUND,
-    [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER,
+    [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER, [UI_ENTRY_BOARD] = UI_ACT_BOARD, [UI_ENTRY_NAME] = UI_ACT_NAME,
     [UI_ENTRY_ABOUT] = UI_ACT_ABOUT, [UI_ENTRY_QUIT] = UI_ACT_QUIT
 };
 
@@ -512,6 +527,50 @@ static void draw_about(const Ui *ui, UiList *l)
     push_text_c(l, b.x + b.w / 2, b.y + b.h - foot / 2, px, COL_DIM, page + 1 < pages ? "TAP FOR MORE" : "TAP TO GO BACK");
 }
 
+/* 5.0: the ten best of the game played, and the player's place */
+static void draw_board(const Ui *ui, UiList *l)
+{
+    float px = ui_px(ui), top = ui->inset_t + ui->H * (ui->flippad ? 0.005f : 0.02f), room = free_bottom(ui) - top, w, row, head, foot, h;
+    for (;; px -= 1) {
+        w = panel_w(ui, px); row = px * 15; head = px * 40; foot = px * 40;
+        h = head + 10 * row + foot;
+        if (h <= room || px <= 1) break;
+    }
+    UiRect b = { floorf((ui->W - w) / 2), floorf(top + (room - h) / 2), w, h };
+    push_panel(ui, l, b, px, px * 26, px, "LEADERBOARD");
+    push_text_c(l, b.x + w / 2, b.y + px * 34, px, COL_DIM, ui->board_title);
+    float y = b.y + head + px * 4, x0 = b.x + px * 10, x1 = b.x + w - px * 10;
+    int rank = 0, all = 0;
+    long long best = 0;
+    char s[64];
+    if (ui->board[0] == '?') push_para(l, b.x + w / 2, y + 3 * row, w - px * 30, px, COL_TEXT, ui->board + 1);
+    else if (sscanf(ui->board, "%d %d %lld", &rank, &all, &best) == 3) {
+        const char *p = strchr(ui->board, '\n');
+        int i = 0;
+        for (p = p ? p + 1 : ""; *p && i < 10; i++, y += row) {
+            char name[24] = "";
+            long long score = 0;
+            if (sscanf(p, "%23[^\t]\t%lld", name, &score) != 2) break;
+            uint32_t c = i + 1 == rank ? COL_ACCENT : COL_TEXT;
+            snprintf(s, sizeof s, "%d", i + 1);
+            push_text(l, x0 + px * 12 - text_w(s, px), y, px, COL_DIM, s);
+            push_text(l, x0 + px * 20, y, px, c, name);
+            score_text(s, sizeof s, score);
+            push_text(l, x1 - text_w(s, px), y, px, c, s);
+            if (!(p = strchr(p, '\n'))) break;
+            p++;
+        }
+        if (!all) push_para(l, b.x + w / 2, b.y + head + 3 * row, w - px * 30, px, COL_TEXT, "No scores yet. Yours could be the first!");
+        char n[32];
+        score_text(n, sizeof n, best);
+        if (!ui->name[0]) snprintf(s, sizeof s, "Set your NAME to be here");
+        else if (rank) snprintf(s, sizeof s, "%s: number %d, %s", ui->name, rank, n);
+        else snprintf(s, sizeof s, "%s: no score here yet", ui->name);
+        push_text_c(l, b.x + w / 2, b.y + h - px * 27, px, COL_ACCENT, s);
+    }
+    push_text_c(l, b.x + w / 2, b.y + h - px * 11, px, COL_DIM, "TAP TO GO BACK");
+}
+
 /* The next page, or back to the menu after the last */
 static void about_next(Ui *ui)
 {
@@ -537,7 +596,7 @@ static void draw_toast(const Ui *ui, UiList *l)
 void ui_open_menu(Ui *ui, bool open)
 {
     ui->menu_open = open;
-    ui->about_open = false;
+    ui->about_open = ui->board_open = false;
     ui->about_page = 0;
     ui->menu_hot = -1;
     ui->menu_sel = -1;
@@ -811,6 +870,10 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
         return;
     }
     nd_update(ui, ui->nd_fw, ui->nd_fh);
+    if (ui->menu_open && ui->board_open) {
+        if (action == UI_UP) { ui->board_open = false; haptic(ui, UI_HAPTIC_TICK); }
+        return;
+    }
     if (ui->menu_open && ui->about_open) {
         if (action == UI_UP) {                          /* its next page, then back to the menu */
             about_next(ui);
@@ -913,6 +976,7 @@ void ui_set_external_buttons(Ui *ui, uint8_t b)
     uint8_t flip = (uint8_t)(GBC_LEFT | GBC_A | (ui->kirby || ui->gator ? GBC_DOWN : 0) | (ui->gator ? GBC_B | GBC_UP | GBC_RIGHT : 0));
     if (!ui->menu_open && ui->field && (pressed & flip)) haptic(ui, UI_HAPTIC_CLICK);
     if (!ui->menu_open || !pressed) return;
+    if (ui->board_open) { ui->board_open = false; return; }
     if (ui->about_open) {                               /* A, START: its next page, then the menu; B: the menu */
         if (pressed & (GBC_A | GBC_START)) about_next(ui);
         else if (pressed & GBC_B) { ui->about_open = false; ui->about_page = 0; }
@@ -1085,7 +1149,8 @@ void ui_build(Ui *ui, UiList *l, int fw, int fh)
             it->colors = ui->colors;
             it->fx1 = it->fy1 = 1024;
         }
-    if (ui->menu_open && ui->about_open) draw_about(ui, l);
+    if (ui->menu_open && ui->board_open) draw_board(ui, l);
+    else if (ui->menu_open && ui->about_open) draw_about(ui, l);
     else if (ui->menu_open) draw_menu(ui, l);
     draw_toast(ui, l);
 }

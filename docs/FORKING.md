@@ -13,6 +13,7 @@ The source is commented throughout: each file says at its top what it is for. St
 
 - **Licences.** Genesis Plus GX is under its own licence, which does not allow selling it or using it commercially, and asks that a modified version comes with its complete source (`src/md/gpgx/LICENSE.txt`). mGBA is under the Mozilla Public License 2.0: its files keep that licence, and their source must be available with your changes (`src/ag/mgba/LICENSE.txt`). Neither Pinball NS nor this fork has a licence file for the rest of the code: ask their authors before using it beyond what GitHub's terms allow.
 - **Your own identity.** Change the package name (`com.znidz.srpns`, in `platform/android/AndroidManifest.xml`, the folder and first line of `MainActivity.java`, `main_android.c` and `build_apk.sh`) so that both apps can be installed together, and use your own signing key: a base64 keystore in the secret `ANDROID_KEYSTORE_B64`, its password in `ANDROID_KEYSTORE_PASS`. Without them each build gets a throwaway key and does not install over the one before.
+- **Your own leaderboard**, or none: `BOARD_SITE` in `platform/mobile/board.h` is this project's ([server/README.md](../server/README.md)).
 - **No ROMs**, in the repository or in its releases.
 
 ## Building

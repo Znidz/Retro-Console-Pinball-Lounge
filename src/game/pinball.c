@@ -2660,3 +2660,65 @@ void pb_sha1_hex(const uint8_t *data, size_t len, char out[41])
     }
     snprintf(out, 41, "%08x%08x%08x%08x%08x", h0, h1, h2, h3, h4);
 }
+
+/* ------------------------------------------------------------------ the score (5.0) */
+
+/* n bytes of two digits each, from `at` on in steps of `by` (the highest first) */
+static int64_t bcd_of(const uint8_t *at, int n, int by)
+{
+    int64_t v = 0;
+    for (int i = 0; i < n; i++, at += by) {
+        if ((*at >> 4) > 9 || (*at & 15) > 9) return -1;            /* (the memory of a console just turned on) */
+        v = v * 100 + (*at >> 4) * 10 + (*at & 15);
+    }
+    return v;
+}
+
+/* n digits of a byte each, `zero` the byte of a 0 */
+static int64_t digits_of(const uint8_t *at, int n, int by, int zero)
+{
+    int64_t v = 0;
+    for (int i = 0; i < n; i++, at += by) {
+        int d = *at - zero;
+        if (d < 0 || d > 9) return -1;
+        v = v * 10 + d;
+    }
+    return v;
+}
+
+/* a score kept without its last 0 */
+static int64_t tens(int64_t v) { return v < 0 ? -1 : v * 10; }
+
+/* Player 1's score, where the game keeps it */
+int64_t pb_score(const Pinball *pb)
+{
+    uint8_t b[16];
+    if (pb->ag) {
+        uint32_t w[2];                                              /* what is under 100,000,000, and the rest */
+        memcpy(w, ag_wram(pb->ag->view[0].ag) + 0x44, sizeof w);
+        return w[0] < 100000000u && w[1] < 10000u ? (int64_t)w[1] * 100000000 + w[0] : -1;
+    }
+    if (pb->sn) return pb_sn_game(pb) == SNT_BATTLE ? digits_of(sn_ram(pb->sn->sn) + 0x43A + 9, 10, -1, 0) : -1;
+    if (pb->md) {
+        int id = pb_md_game(pb);
+        if (id == MDT_PSYCHO) {                                              /* Psycho Pinball: text */
+            for (int i = 0; i < 9; i++) b[i] = md_ram8(0x510 + (uint32_t)i);
+            return digits_of(b, 9, 1, '0');
+        }
+        if (id == MDT_DEVIL) {                                              /* Devil Crash: hundreds */
+            uint32_t v = 0;
+            for (uint32_t i = 0; i < 4; i++) v = v << 8 | md_ram8(0xF632 + i);
+            return v < 100000000u ? (int64_t)v * 100 : -1;
+        }
+        return -1;
+    }
+    const uint8_t *m = pb->g.s.wram;
+    if (pb_is_kirby(pb)) return tens(bcd_of(m + 0xBD, 4, 1));
+    if (pb_is_gator(pb)) return tens(bcd_of(m + 0xE0, 3, 1));
+    if (pb->srp && pb->srp->mer) return digits_of(m + 0x1642, 10, 1, 0);
+    if (pb->srp) {
+        uint32_t v = m[0x531] | (uint32_t)m[0x532] << 8 | (uint32_t)m[0x533] << 16 | (uint32_t)m[0x534] << 24;
+        return v < 1000000000u ? (int64_t)v : -1;
+    }
+    return tens(bcd_of(m + 0x146A + 5, 6, -1));                      /* wScore: the lowest first */
+}

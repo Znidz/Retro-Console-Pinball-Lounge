@@ -31,7 +31,7 @@ Since 3.8 the app does not list these: 8, 9, 11, 12, 13 (`APP_ASIDE`; `make ALL_
 
 ## Where the scores are
 
-Found in December 2026 for an online leaderboard (not made yet), by comparing the score on the screen with the memory at three to five moments of one game; not checked beyond that, nor for a second player. Pokémon Ruby & Sapphire's is in the block described below.
+Read by `pb_score` (5.0). Found by comparing the score on the screen with the memory, then followed over whole games of all ten, the patched versions too: in each, it goes back to 0 as the next game starts or at the title, and at no other time. In Psycho Pinball it is the score of the player whose turn it is. Pokémon Ruby & Sapphire's is in the block described below, at +$44 and +$48.
 
 | Game | Address | How it is written |
 |---|---|---|

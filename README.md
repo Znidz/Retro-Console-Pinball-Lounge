@@ -38,6 +38,7 @@ These tables are close to the shape of a phone, so the two views are nearly the 
 - **Screen filters**: dots, Game Boy screens, scanlines, S-Video and RF televisions.
 - **Colour patches** (IPS, BPS) applied for you.
 - **Each game goes on where you left it**, with a quick save of its own.
+- **[An online leaderboard](https://pinball-scores-7hz.pages.dev)** for each game, if you want it.
 
 ## Compatible games
 
@@ -81,6 +82,12 @@ Games are recognised by what is in the file, not by its name. A **colour patch**
 - **VIBRATION:** FULL, LIGHT or OFF.
 - **SCREEN FILTER:** DOT, LCD, GAME BOY COLOR or GAME BOY GREEN for the Game Boy games; SCANLINES, CRT S-VIDEO or CRT RF for the Mega Drive and Super Nintendo. GAME BOY GREEN (Kirby, 'Gator) plays the game without its colour patch, with its own save, and needs the original ROM.
 - **QUICK SAVE**, sound and motion tilt.
+
+### Leaderboard
+
+Set a **NAME** in the menu and your scores are sent as each game ends; **LEADERBOARD** shows the ten best. Without a name nothing is sent. Only the name, the game and the score are, and everyone can see them, so a nickname is best. A game continued from a quick save does not count.
+
+On a handheld, **LEADERBOARD** shows a QR code: scan it with a phone to send your best score.
 
 ### 8BitDo FlipPad
 

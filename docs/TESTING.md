@@ -23,6 +23,7 @@ build/uisim -size WxH -insets TOP,BOTTOM,LEFT,RIGHT,CORNER -dir DIR -shot PREFIX
 | `d:ID:X:Y`, `u:ID:X:Y`, `tap:X:Y`, `hold:X:Y:N` | fingers, in screen pixels |
 | `s:NAME`, `c:NAME` | a picture of the screen; of the game's canvas |
 | `back`, `mi:N` | opens the menu; taps its row N |
+| `name:TEXT`, `run`, `net:COMMAND` | the leaderboard: a NAME; the game being played as it counts it; what the app asks its server, given to COMMAND (address, what is posted), which prints the status, a new line and the answer |
 | `view` | WHOLE TABLE / FULL WIDTH |
 | `fit`, `cab`, `info` | the layout, in numbers |
 | `hitcheck:NAME` | each control answers exactly on its picture |

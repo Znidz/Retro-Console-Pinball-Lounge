@@ -57,6 +57,7 @@ Ag *ag_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
     if (!f || !k->loadROM(k, f)) { ag_close(a); return NULL; }
     k->reset(k);
     board(a)->video.effects = a->effects;
+    ag_watch(a, 0, 0);
     a->rate = sample_rate ? sample_rate : 48000;
     rates(a);
     a->state = k->stateSize(k);
@@ -82,6 +83,22 @@ void ag_run_frame(Ag *a, bool picture, bool sound)
 }
 
 const uint16_t (*ag_effects(const Ag *a))[5] { return a->effects; }
+
+void ag_watch(Ag *a, uint32_t address, uint32_t pc)
+{
+    struct GBAMemory *m = &board(a)->memory;
+    m->watch = address;
+    m->watchPc = pc + 4;                                    /* (r15 is two instructions ahead) */
+    m->watched = -1;
+}
+
+int ag_watched(Ag *a)
+{
+    struct GBAMemory *m = &board(a)->memory;
+    int v = m->watch ? m->watched : -1;
+    m->watched = -1;
+    return v;
+}
 
 void ag_mute(Ag *a) { board(a)->audio.muted = true; }
 

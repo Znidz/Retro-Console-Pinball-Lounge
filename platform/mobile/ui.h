@@ -91,6 +91,7 @@ const char *ui_filter_name(int filter);
 enum { UI_COLORS_ORIGINAL = 0, UI_COLORS_BW, UI_COLORS_GREEN, UI_COLORSETS };
 
 /* haptic feedback requested by the interface (strongest of the frame) */
+enum { UI_VIBRATION_OFF = 0, UI_VIBRATION_FULL, UI_VIBRATION_LIGHT };
 enum { UI_HAPTIC_NONE = 0, UI_HAPTIC_TICK = 1, UI_HAPTIC_CLICK = 2, UI_HAPTIC_HEAVY = 3 };
 
 /* touch actions */
@@ -136,7 +137,8 @@ typedef struct {
     bool unseen;                    /* 4.1: the next frame's picture will not be shown (a late front-end does two frames, and shows the second) */
     int view_rows;                  /* 4.0: the rows shown, in either view, chosen by the front-end (handhelds); 0: FULL WIDTH's, what the phone's layout leaves */
     /* settings shown in the menu */
-    bool vibration, sound;
+    int vibration;                  /* UI_VIBRATION_* (4.5: LIGHT too; 1 was ON) */
+    bool sound;
     bool motion;                    /* tilt by moving the phone (the platform's accelerometer) */
     int touch_mode;                 /* UI_TOUCH_*: what a finger on the game does */
     bool hide_controls;             /* CONTROLS: HIDDEN (2.9): during a game, MENU and START only (design.h) */

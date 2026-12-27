@@ -125,7 +125,7 @@ static void settings_load(MobileApp *a)
     memcpy(buf, d, n);
     buf[n] = 0;
     free(d);
-    if (strstr(buf, "vibration=0")) a->ui.vibration = false;
+    { const char *v = strstr(buf, "vibration="); if (v && v[10] >= '0' && v[10] <= '0' + UI_VIBRATION_LIGHT) a->ui.vibration = v[10] - '0'; }
     if (strstr(buf, "sound=0")) a->ui.sound = false;
     if (strstr(buf, "motion=1")) a->ui.motion = true;
     /* what a finger on the game does; up to 2.7 "touch=" (the flippers on or off): off stays off */
@@ -167,7 +167,7 @@ static void settings_save(MobileApp *a)
     char p[600], buf[384];
     path_of(a, "settings.txt", p, sizeof p);
     int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfiltergb=%d\nfiltertv=%d\ndmg=%u\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=5\nsides=%d\npadedge=%d\n",
-                     a->ui.vibration ? 1 : 0, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
+                     a->ui.vibration, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
                      a->filter[0], a->filter[1], (unsigned)a->dmg, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
                      (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides, a->ui.pad_adj);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
@@ -1125,6 +1125,13 @@ void app_back(MobileApp *a)
     if (a->ui.menu_open) a->ui.menu_sel = 0;          /* keys: the first entry is selected */
 }
 
+bool app_take_feel(MobileApp *a, PbFeel *f)
+{
+    *f = a->feel;
+    a->feel = (PbFeel){ PB_FEEL_NONE, 0, 0 };
+    return f->kind != PB_FEEL_NONE;
+}
+
 int app_take_haptic(MobileApp *a)
 {
     int h = a->ui.haptic;
@@ -1201,7 +1208,12 @@ void app_run_frame(MobileApp *a)
         }
         atomic_store_explicit(&a->ring_w, w + (uint32_t)n, memory_order_release);
     }
-    a->rumble = a->ui.vibration && pb_rumble(a->pb);
+    PbFeel f = pb_feel(a->pb);
+    if (f.kind && a->ui.vibration == UI_VIBRATION_LIGHT) {
+        if (f.kind == PB_FEEL_TAP && f.strength < 90) f.kind = PB_FEEL_NONE;
+        f.strength = (uint8_t)(f.strength / 2);
+    }
+    if (f.kind && a->ui.vibration && (f.kind > a->feel.kind || (f.kind == a->feel.kind && f.strength > a->feel.strength))) a->feel = f;
 }
 
 void app_audio_pad(MobileApp *a, uint32_t level)
@@ -1301,8 +1313,8 @@ void app_update(MobileApp *a, double now)
         ui_toast(&a->ui, state_load(a, "quick.state") ? "Quick save loaded" : "No quick save yet", 3);
         break;
     case UI_ACT_TOGGLE_VIBRATION:
-        a->ui.vibration = !a->ui.vibration;
-        a->vibration_test = a->ui.vibration;            /* a pulse: the player feels whether it works */
+        a->ui.vibration = a->ui.vibration == UI_VIBRATION_FULL ? UI_VIBRATION_LIGHT : a->ui.vibration ? UI_VIBRATION_OFF : UI_VIBRATION_FULL;
+        a->vibration_test = a->ui.vibration != UI_VIBRATION_OFF;            /* a pulse: the player feels whether it works */
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_SOUND:

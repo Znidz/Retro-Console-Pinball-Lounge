@@ -341,7 +341,7 @@ void ANativeActivity_setWindowFlags(ANativeActivity *na, uint32_t a, uint32_t r)
 /* ------------------------------------------------------------------ JNI: a tiny fake Java world */
 
 enum { K_CLASS = 1, K_ACTIVITY, K_INTENT, K_URI, K_RESOLVER, K_STREAM, K_STRING, K_BYTES, K_WINDOW, K_VIEW, K_VIBRATOR,
-       K_EFFECT, K_PARAMS, K_INSETS, K_CUTOUT, K_CORNER, K_VIBMANAGER, K_ATTRIBUTES, K_RESOURCES, K_METRICS };
+       K_EFFECT, K_PARAMS, K_INSETS, K_CUTOUT, K_CORNER, K_VIBMANAGER, K_ATTRIBUTES, K_RESOURCES, K_METRICS, K_COMPOSITION, K_NUMBERS };
 static const char *mock_model = "Pixel 7a";                 /* Build.MODEL */
 static float mock_ydpi = 400;                              /* DisplayMetrics.ydpi */
 static int cutout_mode_set, effects_made, insets_asked, vib_manager_asked, attributes_made;
@@ -356,6 +356,9 @@ typedef struct FakeObj {
     struct FakeObj *uri;    /* intent: data; activity: its intent */
 } FakeObj;
 typedef struct { const char *name; } FakeMethod;
+/* 4.5: the phone's motor: MOCK_VIB=0 on and off alone, 1 strengths too, 2 the primitives as well (as it is without it) */
+static int mock_vib = 2;
+static volatile long primitives, waves, shots;
 
 static FakeObj *obj_new(int kind) { FakeObj *o = (FakeObj *)calloc(1, sizeof(FakeObj)); o->kind = kind; return o; }
 
@@ -377,6 +380,10 @@ static jobject JNICALL j_NewGlobalRef(JNIEnv *env, jobject o) { (void)env; retur
 static void JNICALL j_DeleteGlobalRef(JNIEnv *env, jobject o) { (void)env; (void)o; }
 static jstring JNICALL j_NewStringUTF(JNIEnv *env, const char *s) { (void)env; FakeObj *o = obj_new(K_STRING); snprintf(o->str, sizeof o->str, "%s", s); return (jstring)o; }
 static jboolean JNICALL j_IsInstanceOf(JNIEnv *env, jobject o, jclass c) { (void)env; return o && ((FakeObj *)o)->kind == ((FakeObj *)c)->of; }
+static jlongArray JNICALL j_NewLongArray(JNIEnv *env, jsize n) { (void)env; FakeObj *o = obj_new(K_NUMBERS); o->bytes = (uint8_t *)calloc((size_t)n, sizeof(jlong)); o->len = n; return (jlongArray)o; }
+static jintArray JNICALL j_NewIntArray(JNIEnv *env, jsize n) { (void)env; FakeObj *o = obj_new(K_NUMBERS); o->bytes = (uint8_t *)calloc((size_t)n, sizeof(jlong)); o->len = n; return (jintArray)o; }
+static void JNICALL j_SetLongArrayRegion(JNIEnv *env, jlongArray a, jsize at, jsize n, const jlong *v) { (void)env; memcpy((jlong *)(void *)((FakeObj *)a)->bytes + at, v, (size_t)n * sizeof *v); }
+static void JNICALL j_SetIntArrayRegion(JNIEnv *env, jintArray a, jsize at, jsize n, const jint *v) { (void)env; memcpy((jint *)(void *)((FakeObj *)a)->bytes + at, v, (size_t)n * sizeof *v); }
 static jbyteArray JNICALL j_NewByteArray(JNIEnv *env, jsize n) { (void)env; FakeObj *o = obj_new(K_BYTES); o->bytes = (uint8_t *)calloc((size_t)n, 1); o->len = n; return (jbyteArray)o; }
 static void JNICALL j_GetByteArrayRegion(JNIEnv *env, jbyteArray a, jsize start, jsize len, jbyte *buf) { (void)env; memcpy(buf, ((FakeObj *)a)->bytes + start, (size_t)len); }
 
@@ -411,7 +418,15 @@ static jobject JNICALL j_CallObjectMethod(JNIEnv *env, jobject obj, jmethodID mi
         FakeObj *uri = (FakeObj *)va_arg(ap, jobject);
         FILE *f = fopen(uri->str, "rb");
         if (f) { FakeObj *s = obj_new(K_STREAM); s->file = f; r = (jobject)s; }
-    } else fprintf(stderr, "mock: unexpected CallObjectMethod %s on kind %d\n", m, o->kind);
+    } else if (o->kind == K_COMPOSITION && !strcmp(m, "addPrimitive")) {
+        int prim = va_arg(ap, jint);
+        double scale = va_arg(ap, double);                          /* Android refuses what is out of these: an exception */
+        int delay = va_arg(ap, jint);
+        if (scale < 0 || scale > 1 || delay < 0 || (prim != 1 && prim != 2 && prim != 7)) fprintf(stderr, "mock: bad primitive %d %.2f %d\n", prim, scale, delay);
+        primitives++;
+        r = obj;
+    } else if (o->kind == K_COMPOSITION && !strcmp(m, "compose")) r = (jobject)obj_new(K_EFFECT);
+    else fprintf(stderr, "mock: unexpected CallObjectMethod %s on kind %d\n", m, o->kind);
     va_end(ap);
     return r;
 }
@@ -456,7 +471,23 @@ static jobject JNICALL j_CallStaticObjectMethod(JNIEnv *env, jclass c, jmethodID
 {
     (void)env; (void)c;
     const char *m = ((FakeMethod *)mid)->name;
+    if (!strcmp(m, "createOneShot")) shots++;
     if (!strcmp(m, "createPredefined") || !strcmp(m, "createOneShot")) { effects_made++; return (jobject)obj_new(K_EFFECT); }
+    if (!strcmp(m, "startComposition")) return (jobject)obj_new(K_COMPOSITION);
+    if (!strcmp(m, "createWaveform")) {
+        va_list ap;
+        va_start(ap, mid);
+        FakeObj *t = (FakeObj *)va_arg(ap, jobject), *a = (FakeObj *)va_arg(ap, jobject);
+        va_end(ap);
+        bool some = false;
+        for (int i = 0; i < t->len; i++) {
+            if (((jlong *)(void *)t->bytes)[i] < 0 || ((jint *)(void *)a->bytes)[i] < 0 || ((jint *)(void *)a->bytes)[i] > 255) fprintf(stderr, "mock: bad waveform\n");
+            some |= ((jlong *)(void *)t->bytes)[i] > 0;
+        }
+        if (!some || t->len != a->len) fprintf(stderr, "mock: bad waveform (%d, %d)\n", t->len, a->len);
+        waves++;
+        return (jobject)obj_new(K_EFFECT);
+    }
     if (!strcmp(m, "createForUsage")) { attributes_made++; return (jobject)obj_new(K_ATTRIBUTES); }
     if (!strcmp(m, "getDevice")) return NULL;                       /* no gamepad */
     fprintf(stderr, "mock: unexpected CallStaticObjectMethod %s\n", m);
@@ -467,7 +498,9 @@ static jboolean JNICALL j_CallBooleanMethod(JNIEnv *env, jobject obj, jmethodID 
     (void)env;
     FakeObj *o = (FakeObj *)obj;
     const char *m = ((FakeMethod *)mid)->name;
-    if (o->kind == K_VIBRATOR && (!strcmp(m, "hasVibrator") || !strcmp(m, "hasAmplitudeControl"))) return JNI_TRUE;
+    if (o->kind == K_VIBRATOR && !strcmp(m, "hasVibrator")) return JNI_TRUE;
+    if (o->kind == K_VIBRATOR && !strcmp(m, "hasAmplitudeControl")) return mock_vib >= 1;
+    if (o->kind == K_VIBRATOR && !strcmp(m, "areAllPrimitivesSupported")) return mock_vib >= 2;
     fprintf(stderr, "mock: unexpected CallBooleanMethod %s\n", m);
     return JNI_FALSE;
 }
@@ -511,6 +544,10 @@ static void jni_setup(void)
     jni_fns.NewStringUTF = j_NewStringUTF;
     jni_fns.IsInstanceOf = j_IsInstanceOf;
     jni_fns.NewByteArray = j_NewByteArray;
+    jni_fns.NewLongArray = j_NewLongArray;
+    jni_fns.NewIntArray = j_NewIntArray;
+    jni_fns.SetLongArrayRegion = j_SetLongArrayRegion;
+    jni_fns.SetIntArrayRegion = j_SetIntArrayRegion;
     jni_fns.GetByteArrayRegion = j_GetByteArrayRegion;
     jni_fns.CallObjectMethod = j_CallObjectMethod;
     jni_fns.CallVoidMethod = j_CallVoidMethod;
@@ -623,6 +660,7 @@ int main(int argc, char **argv)
     signal(SIGALRM, on_alarm);
     alarm(120);
     jni_setup();
+    if (getenv("MOCK_VIB")) mock_vib = atoi(getenv("MOCK_VIB"));
     const char *internal = MOCK_DIR "/files", *external = MOCK_DIR "/ext";
     if (system("rm -rf " MOCK_DIR " && mkdir -p " MOCK_DIR "/files " MOCK_DIR "/ext")) return 2;
 
@@ -636,7 +674,7 @@ int main(int argc, char **argv)
     CHECK(swaps > 20, "the screen is drawn (%ld frames)", swaps);
     CHECK(ui_flags_set > 0, "full screen requested (%ld)", ui_flags_set);
     CHECK(cutout_mode_set > 0, "the window covers the camera cut-out");
-    CHECK(effects_made == 4, "haptic effects made, and the rumble's (%d)", effects_made);
+    CHECK(effects_made == 3, "haptic effects made (%d)", effects_made);
     CHECK(vib_manager_asked > 0 && attributes_made == 2, "the vibrator manager's vibrator, the attributes of the vibrations (%d, %d)",
           vib_manager_asked, attributes_made);
     CHECK(ui_pad_top(&app->ui) >= 1470 && ui_pad_top(&app->ui) <= 1500, "a Pixel 7a: %d of its %d rows above a FlipPad", ui_pad_top(&app->ui), H);
@@ -684,6 +722,17 @@ int main(int argc, char **argv)
     double fps = frames / dt;
     CHECK(fps > 57 && fps < 62.5, "emulation at the game's rate (paced by the display): %.2f frames/s (%ld audio frames/s)", fps, (long)((audio_frames - a0) / dt));
     CHECK(vibrations > 0, "touch feedback vibrations (%ld)", vibrations);
+    /* 4.5: everything the ball can hit, at each strength */
+    long v0 = vibrations, p0 = primitives, w0 = waves + shots;
+    for (int k = PB_FEEL_TAP; k <= PB_FEEL_LONG; k++)
+        for (int st = 20; st < 256; st += 110) {
+            pthread_mutex_lock(pb_mock_lock());
+            app->feel = (PbFeel){ (uint8_t)k, (uint8_t)st, (uint8_t)(k == PB_FEEL_LONG ? 6 : k == PB_FEEL_RATTLE ? 8 : 1) };
+            pthread_mutex_unlock(pb_mock_lock());
+            msleep(170);
+        }
+    CHECK(vibrations - v0 >= 21, "each kind of hit is felt (%ld vibrations: %ld primitives, %ld of times and strengths)", vibrations - v0, primitives - p0, waves + shots - w0);
+    CHECK((primitives > p0) == (mock_vib >= 2), "as this phone's motor can (MOCK_VIB=%d)", mock_vib);
     CHECK(a2.q->finished == a2.q->handled && a2.q->finished > 40, "input events finished and handled (%ld)", a2.q->finished);
 
     printf("4. back key: menu, then back to the game\n");

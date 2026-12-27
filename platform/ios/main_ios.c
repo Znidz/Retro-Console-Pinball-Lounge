@@ -64,6 +64,8 @@ static id g_haptic[4];                     /* generator of each UI_HAPTIC_* */
 static double g_scale = 1;                 /* screen pixels per point */
 static int g_w, g_h;
 static double g_last_vibration, g_last_touch;
+static PbFeel g_feel;
+static double g_feel_until;                /* RATTLE, LONG: pulses till then */
 static uint8_t g_pad_buttons, g_key_buttons, g_tilt_buttons;
 static double g_tilt_until;
 static bool g_keys[256];                   /* keyboard keys held (HID usages) */
@@ -627,7 +629,11 @@ static void tick(id self, SEL cmd, id link)
     }
     int fb = app_take_haptic(&g_app);
     if (g_app.vibration_test) { g_app.vibration_test = false; haptic(UI_HAPTIC_HEAVY); g_last_vibration = t; }   /* VIBRATION on */
-    else if (g_app.rumble && t - g_last_vibration > 0.045) { haptic(UI_HAPTIC_HEAVY); g_last_vibration = t; }
+    else if (app_take_feel(&g_app, &g_feel)) {              /* 4.5: what the ball hit */
+        haptic(g_feel.kind == PB_FEEL_TAP && g_feel.strength < 110 ? UI_HAPTIC_TICK : g_feel.kind <= PB_FEEL_RATTLE || g_feel.strength < 110 ? UI_HAPTIC_CLICK : UI_HAPTIC_HEAVY);
+        g_last_vibration = t;
+        if (g_feel.frames > 1) g_feel_until = t + g_feel.frames / 60.0;
+    } else if (t < g_feel_until && t - g_last_vibration > 0.045) { haptic(UI_HAPTIC_CLICK); g_last_vibration = t; }
     else if (fb && t - g_last_vibration > 0.03) { haptic(fb); g_last_vibration = t; }
 
     int fw = 0, fh = 0, stride = 0;

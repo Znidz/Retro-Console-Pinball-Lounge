@@ -2,7 +2,7 @@
 
 For Linux handhelds with buttons and a wide screen; the first one aimed at is the R36S (RK3326, 640 x 480). `main_sdl.c` is the whole front-end, on the phone's `app.c` (ROMs, saves, settings) and with its `ui.c`, `design.c` and `screen.c` for what they know of the games. SDL2 is the device's own, looked for as the program starts (`sdl_dyn.h`).
 
-**Not yet run on a real device** (version 4.4, December 2026). Tested on a PC, and the ARM program in emulation (qemu).
+**Not yet run on a real device** (version 4.5, December 2026). Tested on a PC, and the ARM program in emulation (qemu).
 
 ## Building
 

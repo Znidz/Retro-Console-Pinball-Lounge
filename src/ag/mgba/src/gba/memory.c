@@ -654,6 +654,9 @@ uint32_t GBALoad8(struct ARMCore* cpu, uint32_t address, int* cycleCounter) {
 		break;
 	case REGION_WORKING_RAM:
 		value = ((uint8_t*) memory->wram)[address & (SIZE_WORKING_RAM - 1)];
+		if (UNLIKELY(address == memory->watch) && ((uint32_t) cpu->gprs[ARM_PC] & ~7u) == (memory->watchPc & ~7u)) { /* (Pinball Lounge) */
+			memory->watched = cpu->gprs[1];
+		}
 		wait = memory->waitstatesNonseq16[REGION_WORKING_RAM];
 		break;
 	case REGION_WORKING_IRAM:

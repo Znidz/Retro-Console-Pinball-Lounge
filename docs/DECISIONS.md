@@ -20,6 +20,7 @@ What the app must feel like, and why it is as it is. A change that goes against 
 | The bottom corners of the screen are the flippers, in every game | Large targets for the thumbs |
 | MENU and START on either side of a centred pad | The owner's design |
 | The buttons look like those of the console played, in the game's colours, with no flipper on them (4.4, the user's wish) | `pb_theme` in `pinball.c` gives the console and the colours, `draw_key`, `draw_pill` and `draw_pad` in `design.c` the shapes: designs of our own, no real pad copied. The boxes are the same in every game. B and A are written on them in the game's menus only |
+| Vibration tells what was hit, and how hard, in every game (4.5, the user's wish): OFF, LIGHT, FULL | One buzz of 60 ms for all felt alike. Walls tick, flippers click, bumpers knock twice. About one a second in play; a long one is not cut by a wall |
 | BLUR is in pixels of the console's size and in few colours, under the filter like the table (4.4, the user's wish) | As smooth as the phone's screen, it did not go with the picture |
 | SIDES: BLANK, WALLS, FRAME, BLUR, CONSOLE | WALLS only where a table's walls can be repeated; the others get FRAME in its place. CONSOLE (4.0, the user's wish) for the Game Boy games: a design of our own, no real console's shape, name or colours |
 | SCREEN FILTER: a choice for the Game Boy games, another for the television ones (4.0) | DOT at first for the first (the user's wish), NONE for the others |

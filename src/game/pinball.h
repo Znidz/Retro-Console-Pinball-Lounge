@@ -36,6 +36,9 @@
 
 /* what the game showed with a picture (pb_view): as pb_screen, pb_stage, pb_table, pb_in_game,
  * pb_playing at that time, and whether the screen was on */
+enum { PB_FEEL_NONE = 0, PB_FEEL_TAP, PB_FEEL_FLIP, PB_FEEL_RATTLE, PB_FEEL_HIT, PB_FEEL_BUMP, PB_FEEL_THUD, PB_FEEL_LONG };       /* the weakest first: pb_feel */
+typedef struct { uint8_t kind, strength, frames; } PbFeel;
+
 typedef struct {
     int screen, stage, table;
     bool in_game, playing, lcd_on;
@@ -115,6 +118,8 @@ typedef struct {
     /* 3.0: the flippers out of the console's view, as last seen up and down (pinball.c, flip_keep); not in snapshots */
     struct FlipKeep *fk;
     bool plunger;                        /* pb_set_plunger */
+    PbFeel feel;                         /* pb_feel: the last frame's */
+    void *feel_state;                    /* feel.h */
     bool wide_field;                     /* pb_set_full_width: Pokemon's field scrolled too (3.1) */
     /* tools only: called for each byte of game state merged from the other half's run */
     void (*merge_fn)(void *pb, uint16_t addr, uint8_t before, uint8_t after, int kind);
@@ -184,6 +189,10 @@ int  pb_audio(Pinball *pb, int16_t *out, int max_frames);            /* stereo s
 void pb_set_audio_rate(Pinball *pb, double sample_rate);             /* see gbc_set_audio_rate */
 void pb_set_audio_highpass(Pinball *pb, double hz);                  /* see gbc_set_audio_highpass */
 bool pb_rumble(Pinball *pb);
+/* 4.5: what is felt in the frame just run, in every game (feel.h): its kind, how hard (1 to 255), how many frames it lasts (1: a knock). kind 0: nothing.
+ * TAP: the ball on a wall. FLIP: struck by a flipper. BUMP: a bumper, a kicker. HIT: a creature, a target, a hole. RATTLE: in pulses, one every two
+ * frames (the slot, a ghost). THUD: something heavy. LONG: the motor going on (the ball saved) */
+PbFeel pb_feel(const Pinball *pb);
 bool pb_unified(const Pinball *pb);
 /* Width of the table: the whole table (192 pixels, default), or the original width (160
  * pixels): the launch lane on the right only comes on screen when the ball is launched, with

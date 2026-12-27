@@ -19,3 +19,5 @@ void agt_rows(AgTall *t, int y0, int y1) { (void)t; (void)y0; (void)y1; }
 void agt_layout_size(const AgTall *t, int *w, int *h) { (void)t; *w = *h = 0; }
 bool agt_edges(const AgTall *t, int *y0, int *y1, bool *left, bool *right) { (void)t; *y0 = *y1 = 0; *left = *right = false; return false; }
 int  agt_focus_y(const AgTall *t) { (void)t; return -1; }
+int  agt_rumble(AgTall *t) { (void)t; return 0; }
+bool agt_ball(const AgTall *t, float *x, float *y, float *vx, float *vy) { (void)t; *x = *y = *vx = *vy = 0; return false; }

@@ -53,6 +53,7 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 | `src/ag/ag.c`, `ag.h` | the Game Boy Advance (mGBA, in `src/ag/mgba/`) behind a few calls; many machines at once |
 | `src/ag/agtall.c` | Pokémon Ruby & Sapphire: a table as one tall picture, its parts out of view shown by *twins* |
 | `src/game/pinball.c` | the `pb_*` interface, Pokémon Pinball, the flippers out of view (`flip_keep`) |
+| `src/game/feel.h` | what is felt: the hits of the ball, for the vibration (`pb_feel`) |
 | `src/game/srp.c`, `kirby.c`, `mermaid.c` | Super Robot Pinball; Kirby and Revenge of the 'Gator; Little Mermaid II |
 | `platform/mobile/app.c` | the app: ROMs, patches, saves, settings, menu actions |
 | `platform/mobile/screen.c` | the picture of the whole screen; FULL WIDTH scrolling |
@@ -107,4 +108,6 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - **A line marked "the same as before" must have been taken before**: Battle Pinball's echoes draw while they travel, and those lines are never copied. Forget the marks whenever a picture is not used (4.3).
 - **Check a game quit and come back to, in the middle of a ball**: Kirby's and 'Gator's stayed blank for up to a second and a half after a load, with the ball in play, while the floors were gathered (4.3).
 - **Measure before translating a ROM**: the games' own code was a small part of the frame; drawing, waiting loops and copies were the rest (4.3).
+- **A ball still for one frame may be a frame the game missed**, not a stop (Psycho Pinball, 4.5).
+- **Check what the code already does before saying a game lacks it**: the Little Mermaid's cartridge has a motor, and it was used (4.5).
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

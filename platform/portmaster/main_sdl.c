@@ -34,7 +34,7 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.4"
+#define VERSION      "4.5"
 
 static MobileApp app;
 static SDL_Window *win;
@@ -877,6 +877,23 @@ static uint32_t keyboard, scripted;     /* K_*, of the tests on a PC */
 static bool trace;                      /* tests: what the game gets, printed as it changes */
 static float script_lx, script_ly, script_ry, key_lx, key_ly, key_ry;
 
+/* What the ball hits, felt (4.5: pb_feel). The motors of the handheld or of a gamepad, where SDL knows of them: the heavy one for bumpers, the light one for walls and flippers. They take
+ * their time to turn: nothing shorter than 30 ms. A new one ends the one before: not a long one for a wall */
+static void feel(const PbFeel *f, double t)
+{
+    static double until;
+    static int kind;
+    if (!dyn_rumble || (t < until && f->kind < kind)) return;
+    static const struct { float low, high; int ms; } AS[] = {
+        [PB_FEEL_TAP] = { 0, 0.7f, 30 }, [PB_FEEL_FLIP] = { 0.15f, 0.8f, 35 }, [PB_FEEL_RATTLE] = { 0.2f, 0.6f, 0 }, [PB_FEEL_HIT] = { 0.5f, 0.7f, 50 },
+        [PB_FEEL_BUMP] = { 0.9f, 0.8f, 65 }, [PB_FEEL_THUD] = { 1, 0.3f, 130 }, [PB_FEEL_LONG] = { 0.7f, 0.4f, 0 } };
+    int ms = AS[f->kind].ms ? AS[f->kind].ms : f->frames * 1000 / 60;
+    until = t + ms / 1000.0;
+    kind = f->kind;
+    for (int i = 0; i < 4; i++)
+        if (pads[i]) dyn_rumble(pads[i], (Uint16)(AS[f->kind].low * (float)f->strength * 257), (Uint16)(AS[f->kind].high * (float)f->strength * 257), (Uint32)ms);
+}
+
 static struct {
     uint32_t held, hit;                 /* K_* held; gone down since the last look */
     uint32_t menus;                     /* pressed in a menu: not the game's until let go */
@@ -1399,7 +1416,7 @@ int main(int argc, char **argv)
     app.ui.hide_controls = true;
     app.ui.flippad = false;
     app.ui.sound = true;                        /* the device has its own buttons for it */
-    app.ui.vibration = true;
+    app.ui.vibration = UI_VIBRATION_FULL;
     static const int CLOSE[] = { APP_GAME_GATOR, APP_GAME_RUBY };       /* tall ones: CLOSE-UP at first (Ruby & Sapphire: it is quicker too) */
     for (int i = 0; i < 2; i++) {
         if (app.wide_set >> CLOSE[i] & 1) continue;
@@ -1421,7 +1438,7 @@ int main(int argc, char **argv)
     bool io_on = app.io_async;
     audio_open();
     pacer_reset(&pacer);
-    bool was = false, buzz = false;
+    bool was = false;
     double vsync = now_s();
     for (int g = 0, n = 0; g < APP_GAMES; g++) if (app.installed[g]) { if (g == app.game) list_at = n; n++; }
 
@@ -1462,10 +1479,8 @@ int main(int argc, char **argv)
         }
         app_update(&app, t);
         app_take_haptic(&app);
-        if (dyn_rumble && (app.rumble && run) != buzz) {
-            buzz = app.rumble && run;
-            for (int i = 0; i < 4; i++) if (pads[i]) dyn_rumble(pads[i], buzz ? 0x9000 : 0, buzz ? 0x9000 : 0, buzz ? 500 : 0);
-        }
+        PbFeel hit;
+        if (app_take_feel(&app, &hit) && run) feel(&hit, t);
         if (set.turn && page) SDL_SetRenderTarget(ren, page);
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
         SDL_RenderClear(ren);

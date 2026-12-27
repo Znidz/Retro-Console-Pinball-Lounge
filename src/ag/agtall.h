@@ -61,5 +61,7 @@ void agt_rows(AgTall *t, int y0, int y1);           /* these rows too (row0, row
 void agt_layout_size(const AgTall *t, int *w, int *h);
 bool agt_edges(const AgTall *t, int *y0, int *y1, bool *left, bool *right);
 int  agt_focus_y(const AgTall *t);
+int  agt_rumble(AgTall *t);                         /* 4.5: the pattern the game asked the Game Boy Player's motor for in this frame, 0: none */
+bool agt_ball(const AgTall *t, float *x, float *y, float *vx, float *vy);      /* the ball in play: pixels, pixels a frame; false: none */
 
 #endif

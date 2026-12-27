@@ -1748,6 +1748,8 @@ void pb_free(Pinball *pb)
 {
     flip_keep_free(pb);
     bd_free(&pb->back);
+    free(pb->feel_state);
+    pb->feel_state = NULL;
     free(pb->snap_a); free(pb->snap_b); free(pb->snap_c); free(pb->snap_r);
     pb->snap_a = pb->snap_b = pb->snap_c = pb->snap_r = NULL;
     free(pb->held);
@@ -2135,7 +2137,7 @@ int pb_plunger(const Pinball *pb)
 
 void pb_set_plunger(Pinball *pb, bool held) { pb->plunger = held; }
 
-void pb_run_frame(Pinball *pb, uint8_t buttons)
+static void run_frame(Pinball *pb, uint8_t buttons)
 {
     if (pb->plunger && !pb->md && !pb->sn && !pb->ag && pb_plunger(pb) != PB_PLUNGER_NONE) buttons |= GBC_A;   /* (theirs: md_buttons, sn_buttons) */
     if (pb->md) {
@@ -2193,6 +2195,17 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
     if (pb->hold) hold_picture(pb);
     else view_now(pb);
 }
+
+#include "feel.h"
+
+void pb_run_frame(Pinball *pb, uint8_t buttons)
+{
+    run_frame(pb, buttons);
+    if (!pb->feel_state && (pb->feel_state = calloc(1, sizeof(Feel)))) feel_reset(pb->feel_state);
+    if (pb->feel_state) feel_run(pb, pb->feel_state, buttons);
+}
+
+PbFeel pb_feel(const Pinball *pb) { return pb->feel; }
 
 const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride)
 {
@@ -2453,6 +2466,8 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
 {
     if (size != pb_snapshot_size(pb)) return -1;
     const uint8_t *d = (const uint8_t *)src;
+    if (pb->feel_state) feel_reset(pb->feel_state);         /* the ball is elsewhere: not a hit */
+    pb->feel = (PbFeel){ 0, 0, 0 };
     SnapHeader h;
     memcpy(&h, d, sizeof h);
     if (pb->md) {

@@ -181,10 +181,14 @@ A table is 256 x 436 pixels; the console shows 240 x 160 of it. Addresses in the
 - **Rules that look at the camera**: the cells of a creature are shown once the view is under row 138; the bumpers, the caves and most creatures are worked out only near the view (110, 168, 220 from the top; 63, 115, 130, 168 from the bottom).
 - **Buttons**: LEFT and A the flippers, A the plunger, L and R the tilt (both: up). The app's DOWN is L, its B is R, its SELECT both.
 - **Seen**: both tables, catching, hatching, evolving, travelling, the slot, the end of a ball, Kecleon's stage. Not seen: the other bonus stages.
-- **Not done**: the cartridge's vibration; other countries' versions.
+- **Not done**: other countries' versions.
 
-## Vibration: what was found (assessed for 4.4, not built)
+## Vibration (4.5, `src/game/feel.h`)
 
-- **Pokémon Pinball** (the only game with it today, `pb_rumble`): the cartridge's motor, on or off for each frame. `$D803` is a pattern turned by one bit a frame, `$D804` the frames left. A ball that hits a wall hard: `FF`, 1 frame (`ApplyCollisionForces`); bumpers, Voltorb, Shellder, Meowth: `FF`, 3 frames; Diglett, Psyduck, Poliwag: `55`, 4; the slot, force fields, Mewtwo: `05`, 8; Gengar, Seel, the Diglett stage: `33`, `11`, `01`, 8; the Pikachu saver: `FF`, 96. No strengths. Android's front end makes each of them pulses of 60 ms of one strength, so most feel alike.
-- **Ruby & Sapphire**: `PlayRumble` (94 places, patterns 6 to 13) for the Game Boy Player. It is only sent to the motor when one is found, but the game asks for it all the same, if its own option is on.
-- **The others have none**. Their hits can be read from the ball's own movement: a sudden change of its speed, larger than gravity. Checked against Pokémon's motor over 326 s: 87% of its pulses are within 2 frames of a hit read that way. Hits a minute, by a bot: Pokémon 138, Battle Pinball 100, Psycho Pinball 66, Kirby 44.
+What is felt in a frame (`pb_feel`: a kind, a strength, a length) is only read, never asked of a game.
+
+- **Pokémon Pinball**: the cartridge's motor, on or off for each frame. `$D803` is a pattern turned by one bit a frame, `$D804` the frames left (`$D917`: off in the game's options); found by their code in the ROM played, as Generations may have them elsewhere (it was not at hand to try). They are set in the frame of the hit, one before the motor turns. A ball that hits a wall hard: `FF`, 1 frame (`ApplyCollisionForces`); bumpers, Voltorb, Shellder, Meowth: `FF`, 3 frames; Diglett, Psyduck, Poliwag: `55`, 4; the slot, force fields, Mewtwo: `05`, 8; Gengar, Seel, the Diglett stage: `33`, `11`, `01`, 8; the Pikachu saver: `FF`, 96.
+- **Little Mermaid II has a motor too** (its header says so): half a second, or three short ones. (Up to 4.4 it was thought that Pokémon alone had one.)
+- **Ruby & Sapphire**: `PlayRumble` (94 places, patterns 6 to 13) for the Game Boy Player. It does nothing without one: its option, `$0200B201`, is off. The routine is seen as it reads that option (`$080011B6`, the pattern in r1), by a watch in the emulator (`ag_watch`); nothing is written.
+- **The others**: a sudden change of the ball's speed. Faster than it came: a bumper, or a flipper if its key has just gone down. Slower: a wall. Stopped: a hole. Checked against Pokémon's motor over 326 s: 87% of its pulses are within 2 frames of a hit read that way.
+- **The ball's own speed**, in pixels a frame: Kirby and 'Gator `$FF8E`, `$FF90` (8.8); Super Robot `$C5B2`, `$C5B4` (8.8), its place `$C58D` and `$C590` (16.8); the Little Mermaid at `+3` and `+7` of each ball (about 1/14); Devil Crash `$FFB9CC`, `$FFB9CE` (1/32); Battle Pinball `$412`, `$410` (8.8); Ruby & Sapphire `+$30`, `+$32` of the ball (8.8, moved three times a frame). Psycho Pinball: from its places; it misses a frame now and then, the ball still for one, which is not a stop.

@@ -57,7 +57,8 @@ Revenge of the 'Gator has no tilt, so the TILT pad does nothing there.
 - **VIEW:** WHOLE TABLE shows everything at once. FULL WIDTH fills the width of the screen and scrolls up and down with the ball. Each game remembers its own.
 - **SIDES:** what is beside a table narrower than the screen: BLUR, FRAME, WALLS, CONSOLE or BLANK. WALLS is for Kirby and 'Gator, FRAME for the others. CONSOLE, for the Game Boy games, puts the table in the screen of a made-up handheld.
 - **CONTROLS:** SHOWN, HIDDEN or FLIPPAD. The buttons look like those of the console played, in the game's colours. HIDDEN leaves MENU and START: tap the bottom left and right of the screen for the flippers, swipe above them to nudge the table that way, or move the phone (MOTION TILT, which comes on with it).
-- **QUICK SAVE** and **LOAD QUICK SAVE**, sound, vibration and motion tilt.
+- **VIBRATION:** FULL, LIGHT or OFF. In every game you feel what the ball hits: walls, flippers, bumpers, harder or softer. It depends on the phone's motor.
+- **QUICK SAVE** and **LOAD QUICK SAVE**, sound and motion tilt.
 - **SCREEN FILTER:** the look of an old screen. The Game Boy games and the television ones each remember their own.
   - Game Boy games: DOT (at first), LCD, GAME BOY COLOR, and for Kirby and 'Gator GAME BOY GREEN, which plays the game **without its colour patch**, on a pea green screen. It needs the original ROM as well as the patched one; each has its own saves.
   - Mega Drive and Super Nintendo games: SCANLINES, CRT S-VIDEO (with bloom, soft colours and a little noise), CRT RF (more of all of them). NONE at first.
@@ -71,7 +72,7 @@ Set **CONTROLS** to **FLIPPAD** and the game stays in the part of the screen abo
 Every game is tested in a simulated phone with scripted and random play, and the pictures are checked. What to know:
 
 - The Mega Drive, Super Nintendo and Game Boy Advance games run several copies of the console at once to keep the whole table alive. On a phone too slow for that, the far parts of a table show as they were last seen, so that the game keeps its speed. How this runs on real phones has not been measured yet.
-- Pokémon Ruby & Sapphire is new (4.2) and the heaviest game here: four consoles at once. Its bonus stages and menus are the console's own screen, centred. It has no vibration yet.
+- Pokémon Ruby & Sapphire is new (4.2) and the heaviest game here: four consoles at once. Its bonus stages and menus are the console's own screen, centred.
 - FLIPPAD's position was worked out for a Pixel 7a from its measurements, not with a pad on the phone.
 - Super Robot Pinball's cartridge save, its key mapping screen and some of its boss and bonus details have not been checked.
 

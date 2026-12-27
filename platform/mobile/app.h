@@ -68,7 +68,7 @@ typedef struct {
     atomic_bool ring_flush;
     _Atomic uint32_t ring_drop;     /* frames for the audio thread to skip (app_audio_drop) */
     bool motion_lent;               /* 4.4: MOTION TILT came on with the controls hidden: off again after them */
-    bool rumble;                    /* rumble motor state, for the platform */
+    PbFeel feel;                    /* 4.5: the strongest thing felt since app_take_feel, for the platform */
     bool vibration_test;            /* VIBRATION turned on: the platform makes a pulse */
     bool quit;                      /* the player chose "QUIT" */
     bool pick_request;              /* ADD A GAME: the platform opens its file picker (the file comes back to app_import_rom) */
@@ -114,6 +114,8 @@ void app_back(MobileApp *a);                    /* back key: opens / closes the 
 void app_run_frame(MobileApp *a);
 void app_update(MobileApp *a, double now);      /* menu actions, periodic saves */
 void app_suspend(MobileApp *a);                 /* going to background: save everything */
+/* 4.5: what the ball hit since the last call (pb_feel), as strong as VIBRATION says; false: nothing */
+bool app_take_feel(MobileApp *a, PbFeel *f);
 int  app_take_haptic(MobileApp *a);             /* feedback requested by the UI (UI_HAPTIC_*) */
 /* screen under the system (camera cut-out), radius of the rounded corners of the screen */
 void app_set_insets(MobileApp *a, int top, int bottom, int left, int right, int corner);

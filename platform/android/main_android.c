@@ -75,7 +75,7 @@ static double g_xrun_check;
 /* The vibrators (global refs, created once). 2.8 (issue 4 of the project: no vibration at all on a
  * POCO F4, HyperOS, nor on its Bluetooth gamepad): the phone's is the default vibrator of the vibrator
  * manager from Android 12 on (getSystemService("vibrator") before), and every vibration says what it
- * is for: the rumble, part of a game, "media" (Android 13+: VibrationAttributes; 8-12: AudioAttributes
+ * is for: what the ball hits, part of a game, "media" (Android 13+: VibrationAttributes; 8-12: AudioAttributes
  * USAGE_GAME), the keys "touch" (USAGE_ASSISTANCE_SONIFICATION) - without it the system classes them as
  * "unknown". The method ids are those of android.os.Vibrator: valid for any vibrator, the gamepad's too. */
 static int g_sdk;
@@ -86,7 +86,10 @@ static jmethodID g_vib_vibrate_attr;       /* vibrate(VibrationEffect, Vibration
 static jmethodID g_vib_has;                /* hasVibrator() */
 static jobject g_attr_media, g_attr_touch; /* the attributes of the rumble and of the keys */
 static jobject g_fx[4];                    /* the effect of each UI_HAPTIC_* (NULL: a plain vibration) */
-static jobject g_fx_rumble;                /* a pulse of the rumble motor (60 ms) */
+static jclass g_fx_class;                  /* 4.5: VibrationEffect and its calls, for what the ball hits (feel) */
+static jmethodID g_fx_one, g_fx_wave, g_fx_start, g_fx_add, g_fx_compose;
+static bool g_vib_amp;                     /* the phone's motor has strengths */
+static int g_vib_prims;                    /* its primitives: 1 CLICK and TICK (Android 11), 2 THUD too (12) */
 static char g_vib_info[48];                /* what was found (the page ABOUT) */
 /* the gamepad played with (the last one a button or a stick came from) and its vibrator, if it has one */
 static _Atomic int g_pad_id = -1;
@@ -109,10 +112,10 @@ static double now_s(void)
 static JavaVM *g_vm;
 static sem_t g_haptic_sem, g_io_sem;
 static _Atomic int g_haptic_kind;           /* the strongest UI_HAPTIC_* waiting, 0: none */
-static _Atomic int g_haptic_pulse;          /* a pulse of the rumble motor waiting */
+static _Atomic uint32_t g_feel_wait;        /* what the ball hit (PbFeel: kind, strength, frames), the strongest waiting; 0: nothing */
 static void vibrate(JNIEnv *env, long ms);
 static void haptic(JNIEnv *env, int kind);
-static void rumble_pulse(JNIEnv *env);
+static void feel(JNIEnv *env, int kind, int strength, int frames);
 
 static void *haptic_thread(void *arg)
 {
@@ -123,20 +126,25 @@ static void *haptic_thread(void *arg)
     pthread_setname_np(pthread_self(), "pns-haptics");  /* (after: attaching names it) */
     for (;;) {
         while (sem_wait(&g_haptic_sem) != 0) {}
-        int pulse = atomic_exchange(&g_haptic_pulse, 0), kind = atomic_exchange(&g_haptic_kind, 0);
-        if (pulse) rumble_pulse(env);
+        uint32_t hit = atomic_exchange(&g_feel_wait, 0);
+        int kind = atomic_exchange(&g_haptic_kind, 0);
+        if (hit) feel(env, (int)(hit >> 16), (int)(hit >> 8 & 255), (int)(hit & 255));
         else if (kind) haptic(env, kind);
     }
     return NULL;
 }
 
-static void haptic_post(int kind, bool pulse)
+static void haptic_post(int kind)
 {
-    if (pulse) atomic_store(&g_haptic_pulse, 1);
-    else {
-        int k = atomic_load(&g_haptic_kind);
-        while (kind > k && !atomic_compare_exchange_weak(&g_haptic_kind, &k, kind)) {}
-    }
+    int k = atomic_load(&g_haptic_kind);
+    while (kind > k && !atomic_compare_exchange_weak(&g_haptic_kind, &k, kind)) {}
+    sem_post(&g_haptic_sem);
+}
+
+static void feel_post(PbFeel f)
+{
+    uint32_t v = (uint32_t)f.kind << 16 | (uint32_t)f.strength << 8 | f.frames, k = atomic_load(&g_feel_wait);
+    while (v > k && !atomic_compare_exchange_weak(&g_feel_wait, &k, v)) {}
     sem_post(&g_haptic_sem);
 }
 
@@ -211,6 +219,8 @@ typedef struct Activity {
     long st_steps;
 #endif
     double last_vibration, insets_tried;
+    double feel_until;                      /* what the ball hit last is felt till then */
+    int feel_kind;
     double last_touch;                  /* a finger came down on the screen (the accelerometer: not a tilt) */
     bool insets_known;
     bool keys[256];
@@ -416,13 +426,118 @@ static jobject pad_vibrator(JNIEnv *env)
     return g_pad_vibrator;
 }
 
-/* a pulse of the game's rumble motor: the phone, and the gamepad played with */
-static void rumble_pulse(JNIEnv *env)
+/* ---- what the ball hits (4.5): kind, strength 1 to 255, frames (pb_feel). One effect for each of them and 8 strengths, made the first time.
+ * The phone's own primitives where it has them, which are crisp: a tick, a click, a thud. Else short vibrations: as strong as asked where the
+ * motor has strengths, as long where it has not. A gamepad's motor is heavy and turns slowly: longer ones, for what is hard enough */
+enum { PRIM_CLICK = 1, PRIM_THUD = 2, PRIM_TICK = 7 };
+typedef struct { int prim; float scale; int delay; } Prim;
+
+static jobject fx_primitives(JNIEnv *env, const Prim *p, int n)
 {
-    if (!env) return;
-    if (g_vibrator && !vibrate_fx(env, g_vibrator, g_fx_rumble, g_attr_media)) vibrate(env, 60);
-    jobject pad = pad_vibrator(env);
-    if (pad) vibrate_fx(env, pad, g_fx_rumble, NULL);
+    jobject c = (*env)->CallStaticObjectMethod(env, g_fx_class, g_fx_start);
+    if (jni_check(env) || !c) return NULL;
+    for (int i = 0; i < n; i++) {
+        jobject same = (*env)->CallObjectMethod(env, c, g_fx_add, (jint)p[i].prim, (jfloat)(p[i].scale > 1 ? 1 : p[i].scale), (jint)p[i].delay);
+        if (jni_check(env)) { (*env)->DeleteLocalRef(env, c); return NULL; }
+        if (same) (*env)->DeleteLocalRef(env, same);
+    }
+    jobject fx = (*env)->CallObjectMethod(env, c, g_fx_compose);
+    if (jni_check(env)) fx = NULL;
+    (*env)->DeleteLocalRef(env, c);
+    return fx;
+}
+
+/* on and off in turn from on, in ms, at one strength (fade: going down to a third of it) */
+static jobject fx_wave(JNIEnv *env, const int *ms, int n, int amp, bool fade)
+{
+    if (n == 1 && !fade) {
+        jobject fx = (*env)->CallStaticObjectMethod(env, g_fx_class, g_fx_one, (jlong)ms[0], (jint)amp);
+        return jni_check(env) ? NULL : fx;
+    }
+    jlong t[24];
+    jint v[24];
+    if (n > 24) n = 24;
+    for (int i = 0; i < n; i++) { t[i] = ms[i]; v[i] = fade ? amp - amp * 2 / 3 * i / n : i & 1 ? 0 : amp; if (fade && v[i] < 1) v[i] = 1; }
+    jlongArray jt = (*env)->NewLongArray(env, n);
+    jintArray jv = (*env)->NewIntArray(env, n);
+    jobject fx = NULL;
+    if (jt && jv) {
+        (*env)->SetLongArrayRegion(env, jt, 0, n, t);
+        (*env)->SetIntArrayRegion(env, jv, 0, n, v);
+        fx = (*env)->CallStaticObjectMethod(env, g_fx_class, g_fx_wave, jt, jv, (jint)-1);
+    }
+    if (jni_check(env)) fx = NULL;
+    if (jt) (*env)->DeleteLocalRef(env, jt);
+    if (jv) (*env)->DeleteLocalRef(env, jv);
+    return fx;
+}
+
+static jobject fx_make(JNIEnv *env, int kind, int strength, int frames, bool pad)
+{
+    const float s = (float)strength / 255;
+    int amp = strength < 1 ? 1 : strength;
+    if (!pad && g_vib_prims && kind != PB_FEEL_LONG && !(kind == PB_FEEL_THUD && g_vib_prims < 2)) {
+        Prim p[12];
+        int n = 0;
+        switch (kind) {
+        case PB_FEEL_TAP:  p[n++] = (Prim){ PRIM_TICK, 0.25f + 0.85f * s, 0 }; break;
+        case PB_FEEL_FLIP: p[n++] = (Prim){ PRIM_CLICK, 0.20f + 0.50f * s, 0 }; break;
+        case PB_FEEL_HIT:  p[n++] = (Prim){ PRIM_CLICK, 0.20f + 0.70f * s, 0 }; p[n++] = (Prim){ PRIM_TICK, 0.8f * s, 24 }; break;
+        case PB_FEEL_BUMP: p[n++] = (Prim){ PRIM_CLICK, 0.35f + 0.65f * s, 0 }; p[n++] = (Prim){ PRIM_CLICK, 0.6f * s, 10 }; break;
+        case PB_FEEL_THUD: p[n++] = (Prim){ PRIM_THUD, s, 0 }; break;
+        default:           for (int i = 0; i < frames / 2 && n < 12; i++) p[n++] = (Prim){ PRIM_TICK, 0.2f + 0.8f * s, i ? 26 : 0 }; break;
+        }
+        jobject fx = n ? fx_primitives(env, p, n) : NULL;
+        if (fx) return fx;
+    }
+    if (!g_fx_one || !g_fx_wave) return NULL;
+    if (!pad && !g_vib_amp && kind != PB_FEEL_LONG) amp = 255;                      /* full or nothing: the length alone tells them apart */
+    const int more = pad ? 24 : 0, longer = !pad && !g_vib_amp ? (int)(8 * s) : 0;
+    int ms[24], n = 0;
+    switch (kind) {
+    case PB_FEEL_TAP:  ms[n++] = 6 + longer + more; break;
+    case PB_FEEL_FLIP: ms[n++] = 11 + longer / 2 + more; break;
+    case PB_FEEL_HIT:  ms[n++] = 15 + more; ms[n++] = 22; ms[n++] = 9 + more / 2; break;
+    case PB_FEEL_BUMP: ms[n++] = 22 + longer + more; break;
+    case PB_FEEL_THUD: ms[n++] = 45 + more; break;
+    case PB_FEEL_RATTLE: for (int i = 0; i < frames / 2 && n < 23; i++) { ms[n++] = 12 + more / 3; ms[n++] = 21; } break;
+    default: {
+        int all = frames * 1000 / 60;
+        if (all < 80 || (!pad && !g_vib_amp)) { ms[n++] = all < 20 ? 20 : all; break; }
+        for (int i = 0; i < 12; i++) ms[n++] = all / 12;
+        return fx_wave(env, ms, n, amp, true);
+    }
+    }
+    return fx_wave(env, ms, n, amp, false);
+}
+
+static void feel(JNIEnv *env, int kind, int strength, int frames)
+{
+    enum { KEPT = 64 };
+    static struct { uint32_t key; jobject fx; } kept[KEPT];
+    static int next;
+    if (!env || kind <= PB_FEEL_NONE || kind > PB_FEEL_LONG) return;
+    strength = (strength / 32) * 32 + 31;
+    if (frames > 100) frames = 100;
+    jobject pad = strength >= 95 || kind >= PB_FEEL_BUMP ? pad_vibrator(env) : NULL;
+    for (int to = 0; to < 2; to++) {
+        jobject vib = to ? pad : g_vibrator;
+        if (!vib) continue;
+        uint32_t key = 1u << 30 | (uint32_t)to << 24 | (uint32_t)kind << 16 | (uint32_t)strength << 8 | (uint32_t)frames;
+        int i = 0;
+        while (i < KEPT && kept[i].key != key) i++;
+        if (i == KEPT) {
+            jobject fx = g_fx_class ? fx_make(env, kind, strength, frames, to == 1) : NULL;
+            i = next;
+            next = (next + 1) % KEPT;
+            if (kept[i].fx) (*env)->DeleteGlobalRef(env, kept[i].fx);
+            kept[i].key = key;
+            kept[i].fx = fx ? (*env)->NewGlobalRef(env, fx) : NULL;
+            if (fx) (*env)->DeleteLocalRef(env, fx);
+        }
+        if (!vibrate_fx(env, vib, kept[i].fx, to ? NULL : g_attr_media) && !to)
+            vibrate(env, kind == PB_FEEL_LONG ? frames * 1000 / 60 : kind == PB_FEEL_TAP ? 8 : kind == PB_FEEL_FLIP ? 12 : 25);      /* (Android 7) */
+    }
 }
 
 /* the attributes of a vibration for (usage): VibrationAttributes on Android 13+, AudioAttributes
@@ -457,7 +572,7 @@ static jobject vib_attributes(JNIEnv *env, int vib_usage, int audio_usage)
     return g;
 }
 
-static void init_effects(ANativeActivity *na, jclass vcls)
+static void init_effects(ANativeActivity *na, jclass vcls, jobject vib)
 {
     JNIEnv *env = na->env;
     if (na->sdkVersion < 26) return;
@@ -476,9 +591,35 @@ static void init_effects(ANativeActivity *na, jclass vcls)
         if (!fx && one) { fx = (*env)->CallStaticObjectMethod(env, ve, one, ms[k], amp[k]); if (jni_check(env)) fx = NULL; }
         if (fx) { g_fx[k] = (*env)->NewGlobalRef(env, fx); (*env)->DeleteLocalRef(env, fx); }
     }
-    jobject fx = one ? (*env)->CallStaticObjectMethod(env, ve, one, (jlong)60, (jint)-1) : NULL;   /* DEFAULT_AMPLITUDE */
-    if (jni_check(env)) fx = NULL;
-    if (fx) { g_fx_rumble = (*env)->NewGlobalRef(env, fx); (*env)->DeleteLocalRef(env, fx); }
+    /* 4.5: what the ball hits (feel) */
+    g_fx_one = one;
+    g_fx_wave = (*env)->GetStaticMethodID(env, ve, "createWaveform", "([J[II)Landroid/os/VibrationEffect;");
+    if (jni_check(env)) g_fx_wave = NULL;
+    if (na->sdkVersion >= 30) {
+        jclass vc = (*env)->FindClass(env, "android/os/VibrationEffect$Composition");
+        if (jni_check(env)) vc = NULL;
+        g_fx_start = vc ? (*env)->GetStaticMethodID(env, ve, "startComposition", "()Landroid/os/VibrationEffect$Composition;") : NULL;
+        if (jni_check(env)) g_fx_start = NULL;
+        g_fx_add = vc ? (*env)->GetMethodID(env, vc, "addPrimitive", "(IFI)Landroid/os/VibrationEffect$Composition;") : NULL;
+        if (jni_check(env)) g_fx_add = NULL;
+        g_fx_compose = vc ? (*env)->GetMethodID(env, vc, "compose", "()Landroid/os/VibrationEffect;") : NULL;
+        if (jni_check(env)) g_fx_compose = NULL;
+        jmethodID all = (*env)->GetMethodID(env, vcls, "areAllPrimitivesSupported", "([I)Z");
+        if (jni_check(env)) all = NULL;
+        static const jint WANT[3] = { PRIM_CLICK, PRIM_TICK, PRIM_THUD };
+        for (int n = 2; n <= (na->sdkVersion >= 31 ? 3 : 2) && all && g_fx_start && g_fx_add && g_fx_compose; n++) {
+            jintArray ids = (*env)->NewIntArray(env, n);
+            if (!ids) break;
+            (*env)->SetIntArrayRegion(env, ids, 0, n, WANT);
+            bool ok = (*env)->CallBooleanMethod(env, vib, all, ids);
+            if (jni_check(env)) ok = false;
+            (*env)->DeleteLocalRef(env, ids);
+            if (!ok) break;
+            g_vib_prims = n - 1;
+        }
+        if (vc) (*env)->DeleteLocalRef(env, vc);
+    }
+    g_fx_class = (*env)->NewGlobalRef(env, ve);
     g_vib_vibrate_fx = (*env)->GetMethodID(env, vcls, "vibrate", "(Landroid/os/VibrationEffect;)V");
     if (jni_check(env)) g_vib_vibrate_fx = NULL;
     g_vib_vibrate_attr = na->sdkVersion >= 33
@@ -549,9 +690,10 @@ static void init_vibrator(ANativeActivity *na)
         if (jni_check(env)) ac = false;
         if (g_vib_vibrate) {
             g_vibrator = (*env)->NewGlobalRef(env, vib);
-            init_effects(na, vcls);
-            snprintf(g_vib_info, sizeof g_vib_info, "%s%s%s", has ? "yes" : "none", ac ? ", amplitude" : "",
-                     g_vib_vibrate_attr && g_attr_media ? ", media" : "");
+            g_vib_amp = ac;
+            init_effects(na, vcls, vib);
+            snprintf(g_vib_info, sizeof g_vib_info, "%s%s%s%s", has ? "yes" : "none", ac ? ", amplitude" : "",
+                     g_vib_prims == 2 ? ", click, thud" : g_vib_prims ? ", click" : "", g_vib_vibrate_attr && g_attr_media ? ", media" : "");
         }
     }
     if (vcls) (*env)->DeleteLocalRef(env, vcls);
@@ -1588,7 +1730,8 @@ static void frame_step(Activity *a, double vsync)
     bool quit = front && g_app.quit;
     if (quit) g_app.quit = false;
     int fb = front ? app_take_haptic(&g_app) : UI_HAPTIC_NONE;
-    bool rumble = front && g_app.rumble;
+    PbFeel hit = { 0, 0, 0 };
+    if (front) app_take_feel(&g_app, &hit);
 
     /* draw: upload the game image (under the lock: the emulator writes it) */
     int fw = 0, fh = 0, stride = 0;
@@ -1621,9 +1764,13 @@ static void frame_step(Activity *a, double vsync)
     if (quit) ANativeActivity_finish(a->na);
     if (g_app.pick_request) { g_app.pick_request = false; request_pick_rom(a); }
     if (g_app.folder_request) { g_app.folder_request = false; request_pick_folder(a); }
-    if (g_app.vibration_test) { g_app.vibration_test = false; haptic_post(0, true); a->last_vibration = t; }   /* VIBRATION on */
-    else if (rumble && t - a->last_vibration > 0.045) { haptic_post(0, true); a->last_vibration = t; }
-    else if (fb && t - a->last_vibration > 0.03) { haptic_post(fb, false); a->last_vibration = t; }
+    if (g_app.vibration_test) { g_app.vibration_test = false; feel_post((PbFeel){ PB_FEEL_BUMP, g_app.ui.vibration == UI_VIBRATION_LIGHT ? 120 : 240, 1 }); a->last_vibration = t; }   /* VIBRATION on */
+    else if (hit.kind && (t >= a->feel_until || hit.kind >= a->feel_kind)) {        /* 4.5: a new vibration ends the one before: not a long one for a wall */
+        feel_post(hit);
+        a->last_vibration = t + (hit.frames > 1 ? hit.frames / 60.0 : 0);           /* (its end: for the taps on the phone, motion.h) */
+        a->feel_until = hit.frames > 1 ? a->last_vibration : t + 0.02;
+        a->feel_kind = hit.kind;
+    } else if (fb && t - a->last_vibration > 0.03) { haptic_post(fb); a->last_vibration = t; }
 
     gr_draw(&a->gr, &a->list, a->w, a->h, fw, fh);
     double work = now_s() - t;                  /* the swap may wait for a buffer: not work */

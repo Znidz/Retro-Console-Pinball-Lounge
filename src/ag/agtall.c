@@ -21,6 +21,8 @@
 #define G_REVEAL   0x6C5            /*   being shown, */
 #define G_SHOWN    0x6C6            /*   and those already shown, which the game looks at when its camera is under the row */
 #define CELLS_SEEN 138
+#define OPTION_RUMBLE 0x0200B201
+#define PLAY_RUMBLE   0x080011B6
 #define G_BALL     0x132C           /*   the ball: its place in pixels at +$10, +$12 */
 #define A_MAIN   0x0B0C0            /* the program: +2 its state (2 a game, 3 the demo), +3 a step of it, +4 the table (0, 1; more: a bonus stage) */
 #define M_CHANCE 0x48               /*   the number that chance is made of */
@@ -757,6 +759,7 @@ int agt_init(AgTall *t, const uint8_t *rom, size_t size, uint32_t sample_rate)
     for (int i = 1; i <= AGT_TWINS && t->id; i++) t->view[i].ag = ag_open(rom, size, 22050);
     if (!t->pic || !t->cells || !t->view[0].ag || !t->state || (t->id && (!t->view[1].ag || !t->view[2].ag || !t->view[3].ag))) { agt_free(t); return -1; }
     for (int i = 1; i <= AGT_TWINS && t->id; i++) ag_mute(t->view[i].ag);
+    if (t->id) ag_watch(t->view[0].ag, OPTION_RUMBLE, PLAY_RUMBLE);
     crew_open3(&t->crew, twin_run);
     crew_open(&t->hands, rows_job);
     t->w = AG_W;
@@ -866,3 +869,26 @@ bool agt_edges(const AgTall *t, int *y0, int *y1, bool *left, bool *right)
 }
 
 int agt_focus_y(const AgTall *t) { return t->table ? t->focus : -1; }
+
+/* Its vibration was for the GameCube's Game Boy Player: PlayRumble(pattern), called at each bumper, step of a boss, tilt. The routine first reads the
+ * option RUMBLE, which is off without a Game Boy Player, and does no more: so it is seen as it reads it ($080011B6, the pattern in r1), and nothing
+ * of the game is changed */
+int agt_rumble(AgTall *t)
+{
+    int p = ag_watched(t->view[0].ag);
+    return p > 0 && p < 15 ? p : 0;
+}
+
+bool agt_ball(const AgTall *t, float *x, float *y, float *vx, float *vy)
+{
+    const uint8_t *m = ag_wram(t->view[0].ag);
+    uint32_t b;
+    memcpy(&b, m + A_GAME + G_BALL, 4);
+    if ((!t->table && !t->stage) || b >> 24 != 2 || m[b & 0x3FFFF]) return false;      /* (its first byte: hidden) */
+    b &= 0x3FFFF;
+    *x = (int16_t)g16(m, b + 0x10);
+    *y = (int16_t)g16(m, b + 0x12);
+    *vx = (float)(int16_t)g16(m, b + 0x30) * 3 / 256;       /* (moved three times a frame) */
+    *vy = (float)(int16_t)g16(m, b + 0x32) * 3 / 256;
+    return true;
+}

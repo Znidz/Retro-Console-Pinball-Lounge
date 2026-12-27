@@ -52,6 +52,11 @@ const uint16_t *ag_oam(const Ag *a);
 const uint16_t *ag_palette(const Ag *a);
 uint16_t        ag_reg(const Ag *a, int offset);
 
+/* 4.5: the byte at `address` of the work RAM read by the ROM's instruction at `pc`: ag_watched gives the processor's r1 of the last time since it was
+ * asked, or -1 */
+void ag_watch(Ag *a, uint32_t address, uint32_t pc);
+int  ag_watched(Ag *a);
+
 /* the cartridge's battery memory (NULL: none known yet) */
 uint8_t *ag_sram(Ag *a, size_t *size);
 void     ag_load_sram(Ag *a, const uint8_t *data, size_t size);

@@ -140,6 +140,10 @@ struct GBAMemory {
 	uint16_t* agbPrintBufferBackup;
 
 	bool mirroring;
+
+	uint32_t watch; /* (Pinball Lounge: an address of the work RAM, 0: none; its reads by bytes from `watchPc` leave the processor's r1 in `watched`) */
+	uint32_t watchPc;
+	int32_t watched;
 };
 
 struct GBA;

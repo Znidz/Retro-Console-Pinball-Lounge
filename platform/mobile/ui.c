@@ -129,7 +129,7 @@ void ui_init(Ui *ui)
 {
     memset(ui, 0, sizeof *ui);
     font_init();
-    ui->vibration = true;
+    ui->vibration = UI_VIBRATION_FULL;
     ui->sound = true;
     ui->touch_mode = UI_TOUCH_TILT;
     ui->menu_hot = -1;
@@ -219,7 +219,7 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     }
     case UI_ENTRY_TOUCH: *value = ui->touch_mode == UI_TOUCH_FLIPPERS ? "FLIPPERS" : ui->touch_mode == UI_TOUCH_OFF ? "OFF" : "TILT"; return "GAME TOUCH";
     case UI_ENTRY_MOTION: *value = ui->motion ? "ON" : "OFF"; return "MOTION TILT";
-    case UI_ENTRY_VIBRATION: *value = ui->vibration ? "ON" : "OFF"; return "VIBRATION";
+    case UI_ENTRY_VIBRATION: *value = ui->vibration == UI_VIBRATION_FULL ? "FULL" : ui->vibration ? "LIGHT" : "OFF"; return "VIBRATION";
     case UI_ENTRY_SOUND: *value = ui->sound ? "ON" : "OFF"; return "SOUND";
     case UI_ENTRY_FILTER: *value = ui_filter_name(ui->filter); return "SCREEN FILTER";
     case UI_ENTRY_ABOUT: return "ABOUT";
@@ -295,7 +295,8 @@ static const char *const ABOUT_CONTROLS =
     "PAD EDGE|With FLIPPAD: AUTO puts the game just above the pad. + if the pad still covers some of it, - if there is a gap.\n"
     "GAME TOUCH|A finger on the table. TILT: its left, middle or right third tilts that way (a swipe, with the controls hidden). FLIPPERS: its halves play the "
     "flippers.\n"
-    "MOTION TILT|Tap a side of the phone to tilt that way; shake it up and down for the upper tilt.";
+    "MOTION TILT|Tap a side of the phone to tilt that way; shake it up and down for the upper tilt.\n"
+    "VIBRATION|What the ball hits, harder or softer: walls, flippers, bumpers. LIGHT: half as strong, without the lightest.";
 static const char *MENU_CREDITS = "THE APP|From Pinball NS, made by Reinhard Sharapov 2026. The television is CRTS by Timothy Lottes, the colour screen lcd3x by Gigaherz and gbc-color by hunterk and Pokefan531, adapted. Controls after a design by Gianchy3000. "
     "Pokémon Pinball Generations by RainbowDevs (formerly TPPDevs).\n";
 /* the copyright lines of the game's own copyright screen and the trademarks

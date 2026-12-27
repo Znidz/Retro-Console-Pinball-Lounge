@@ -21,6 +21,7 @@ enum { APP_GAME_POKEMON = 0, APP_GAME_GENERATIONS = 1, APP_GAME_SRP = 2,
        APP_GAME_MERMAID = 3, APP_GAME_KIRBY = 4, APP_GAME_GATOR = 5,       /* these three: srp_plain_game + 2 */
        APP_GAME_PSYCHO = 6, APP_GAME_DEVIL = 7, APP_GAME_DRAGON = 8, APP_GAME_CRUE = 9,     /* the Mega Drive's: pb_md_rom + 5 */
        APP_GAME_BATTLE = 10, APP_GAME_JAKI = 11, APP_GAME_DREAMS = 12, APP_GAME_FANTASIES = 13,           /* the Super Nintendo's: pb_sn_rom + 9 */
+       APP_GAME_RUBY = 14,          /* 4.2: the Game Boy Advance's: Pokemon Pinball Ruby & Sapphire */
        APP_GAMES };
 
 /* 3.8: put aside (the user's wish: fewer games, done well). Their code stays, and their numbers and files; the app does not

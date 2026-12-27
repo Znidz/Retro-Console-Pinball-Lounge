@@ -51,6 +51,8 @@ Psycho Pinball was slow on an R36S (the user, 4.0). In 4.1, for the Mega Drive t
 
 The main thread's work for a frame of Psycho in CLOSE-UP: 11.4 million instructions before, about 4.7 now (counted with callgrind on a PC; not measured on a device yet). WIDE VIEW shows 480 rows and gains less.
 
+Pokémon Ruby & Sapphire (4.2) is the heaviest: in CLOSE-UP three Game Boy Advances and the drawing, about 22 million instructions a frame over four cores, 6 of them in the longest thread; WHOLE TABLE has a fourth. So it starts in CLOSE-UP (`CLOSE` in `main_sdl.c`), and late it shows every second picture. Not measured on a device yet.
+
 A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, gaps in the sound, the look chosen.
 
 ## Tests on a PC

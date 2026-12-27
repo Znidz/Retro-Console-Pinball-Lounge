@@ -634,7 +634,7 @@ static void recompute(Ui *ui)
 
 /* short enough for one size of letters on every button (3.1) */
 static const struct { int game; const char *name; } PICK[UI_PICK_GAMES] = {
-    { 0, "POKÉMON PINBALL" }, { 1, "POKÉMON GENERATIONS" }, { 2, "SUPER ROBOT PINBALL" }, { 3, "LITTLE MERMAID II" },
+    { 0, "POKÉMON PINBALL" }, { 1, "POKÉMON GENERATIONS" }, { 14, "POKÉMON RUBY & SAPPHIRE" }, { 2, "SUPER ROBOT PINBALL" }, { 3, "LITTLE MERMAID II" },
     { 4, "KIRBY'S PINBALL LAND" }, { 5, "REVENGE OF THE 'GATOR" }, { 6, "PSYCHO PINBALL" }, { 7, "DEVIL CRASH MD" },
     { 10, "BATTLE PINBALL" },
 #ifdef APP_ALL_GAMES
@@ -724,7 +724,7 @@ static void draw_picker(const Ui *ui, UiList *l)
     push_para(l, cx, ar.y + ar.h + px * 9, r0.w, px, COL_DIM, ui->can_folder ?
               "Choose ROM files or zips, or a folder: all its games are added, and new ones each time the app starts. "
               "Patches (.ips, .bps) are applied." :
-              "Choose a game's ROM file (.gbc, .gb, .md, .sfc or a .zip). A patch (.ips, .bps) is applied to its game.");
+              "Choose a game's ROM file (.gbc, .gb, .gba, .md, .sfc or a .zip). A patch (.ips, .bps) is applied to its game.");
 }
 
 void ui_touch(Ui *ui, int action, int id, float x, float y)

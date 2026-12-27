@@ -35,6 +35,6 @@ $ESUDO chmod +x "$GAMEDIR/pinball-lounge.${DEVICE_ARCH:-aarch64}"
 pm_platform_helper "$GAMEDIR/pinball-lounge.${DEVICE_ARCH:-aarch64}"
 # the player's own games: all of the port's folder, and those of the consoles' folders whose names say pinball
 "$GAMEDIR/pinball-lounge.${DEVICE_ARCH:-aarch64}" -data "$GAMEDIR/data" -roms "$GAMEDIR/roms" \
-  -look "$ROMS/gb" -look "$ROMS/gbc" -look "$ROMS/megadrive" -look "$ROMS/genesis" -look "$ROMS/md" -look "$ROMS/snes" -look "$ROMS/sfc"
+  -look "$ROMS/gb" -look "$ROMS/gbc" -look "$ROMS/gba" -look "$ROMS/megadrive" -look "$ROMS/genesis" -look "$ROMS/md" -look "$ROMS/snes" -look "$ROMS/sfc"
 
 pm_finish

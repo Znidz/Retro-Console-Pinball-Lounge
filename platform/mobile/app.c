@@ -14,6 +14,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "app.h"
+#include "../../src/ag/ag.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +33,7 @@ static void path_of(const MobileApp *a, const char *name, char *out, size_t n)
 static void game_path(const MobileApp *a, int game, const char *name, char *out, size_t n)
 {
     static const char *const prefix[APP_GAMES] = { "", "gen_", "srp_", "mer_", "kir_", "gat_", "psy_", "dev_", "drg_", "cru_",
-                                                    "bat_", "jak_", "drm_", "fan_" };
+                                                    "bat_", "jak_", "drm_", "fan_", "prs_" };
     /* 4.0: the original of a game played with a colour patch is another game for its saves */
     bool other = a->original && game == a->game && (!strcmp(name, "pinball.sav") || !strcmp(name, "suspend.state") || !strcmp(name, "quick.state"));
     snprintf(out, n, "%s/%s%s%s", a->dir, prefix[game], other ? "dmg_" : "", name);
@@ -525,7 +526,8 @@ static uint8_t *zip_entry(const uint8_t *z, size_t n, int pass, int nth, size_t 
         if (cd > n) return NULL;
         bool rom = name_has_ext(nm, nl, ".gbc") || name_has_ext(nm, nl, ".gb") || name_has_ext(nm, nl, ".md") ||
                    name_has_ext(nm, nl, ".bin") || name_has_ext(nm, nl, ".gen") ||     /* Game Boy, Mega Drive */
-                   name_has_ext(nm, nl, ".sfc") || name_has_ext(nm, nl, ".smc");      /* Super Nintendo */
+                   name_has_ext(nm, nl, ".sfc") || name_has_ext(nm, nl, ".smc") ||     /* Super Nintendo */
+                   name_has_ext(nm, nl, ".gba");
         if (pass == 0 ? !rom : !(name_has_ext(nm, nl, ".ips") || name_has_ext(nm, nl, ".bps"))) continue;
         if (nth > 0) { nth--; continue; }
         if (usize == 0 || usize > (16u << 20) || lh + 30 > n || rd32(z + lh) != 0x04034B50u) continue;
@@ -590,7 +592,7 @@ static uint8_t *ips_apply(const uint8_t *rom, size_t rom_size, const uint8_t *ip
 static const char *const GAME_NAME[APP_GAMES] = { "Pokémon Pinball", "Pokémon Pinball Generations", "Super Robot Pinball",
                                                    "Little Mermaid II Pinball Frenzy", "Kirby's Pinball Land", "Revenge of the 'Gator",
                                                    "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crüe Ball",
-                                                   "Battle Pinball", "Jaki Crush", "Pinball Dreams", "Pinball Fantasies" };
+                                                   "Battle Pinball", "Jaki Crush", "Pinball Dreams", "Pinball Fantasies", "Pokémon Pinball Ruby & Sapphire" };
 
 static uint32_t crc32_of(const uint8_t *d, size_t n)
 {
@@ -817,8 +819,8 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     pb_sha1_hex(data, size, sha);
     const PbRom *rom = pb_rom_profile(sha);
     bool gen = rom && rom->id == PB_ROM_GENERATIONS;
-    int plain = srp_plain_game(data, size), mdg = pb_md_rom(data, size), sng = pb_sn_rom(data, size);
-    int game = sng ? APP_GAME_BATTLE + sng - SNT_BATTLE : mdg ? APP_GAME_PSYCHO + mdg - MDT_PSYCHO :
+    int plain = srp_plain_game(data, size), mdg = pb_md_rom(data, size), sng = pb_sn_rom(data, size), agg = pb_ag_rom(data, size);
+    int game = agg ? APP_GAME_RUBY : sng ? APP_GAME_BATTLE + sng - SNT_BATTLE : mdg ? APP_GAME_PSYCHO + mdg - MDT_PSYCHO :
                gen ? APP_GAME_GENERATIONS : srp_rom_ok(data, size) ? APP_GAME_SRP : plain ? 2 + plain : APP_GAME_POKEMON;
     if (APP_ASIDE >> game & 1) {
         char msg[96];
@@ -839,16 +841,17 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     }
     /* checked by starting it, apart (the Mega Drive is one machine, maybe the one played now: its ROM is checked by
      * its header) */
-    bool head = md_is_rom(data, size) || sn_is_rom(data, size, NULL);          /* the Super Nintendo's too (its echoes: many machines) */
+    bool head = md_is_rom(data, size) || sn_is_rom(data, size, NULL) || ag_is_rom(data, size, NULL);     /* the Super Nintendo's and the Game Boy
+                                                                             * Advance's too (many machines) */
     Pinball *probe = head ? NULL : (Pinball *)calloc(1, sizeof(Pinball));
     if (!probe && !head) return false;
-    int bad = probe ? pb_init(probe, data, size, a->rate) : !mdg && !sng;
+    int bad = probe ? pb_init(probe, data, size, a->rate) : !mdg && !sng && !agg;
     if (bad && !a->batch) {
         snprintf(a->ui.no_rom_detail, sizeof a->ui.no_rom_detail,
                  "This file is not a ROM Retro Console Pinball Lounge knows (SHA-1 %.12s...). It needs Super Robot Pinball (English patch), "
                  "Pokémon Pinball, US version (USA, Australia), Pokémon Pinball Generations 1.6, Little Mermaid II Pinball Frenzy, "
                  "Kirby's Pinball Land, Revenge of the 'Gator, or on the Mega Drive Psycho Pinball or Devil Crash MD, "
-                 "or on the Super Nintendo Battle Pinball.", sha);
+                 "or on the Super Nintendo Battle Pinball, or on the Game Boy Advance Pokémon Pinball Ruby & Sapphire (USA).", sha);
         if (a->pb || a->ui.picker) say(a, patched ? "The patched ROM is not a game Retro Console Pinball Lounge supports" : a->ui.picker ? "This file is not a game Retro Console Pinball Lounge supports" : "This file is not the right ROM", 4);
     }
     if (probe) { pb_free(probe); free(probe); }
@@ -926,7 +929,7 @@ static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const c
     size_t bn[APP_GAMES] = { 0 };
     int pick = -1, tried = 0;
     for (int g = APP_GAME_MERMAID; g < APP_GAMES; g++) {
-        if (want >= 0 && g != want) continue;
+        if ((want >= 0 && g != want) || g == APP_GAME_RUBY) continue;
         base[g] = base_rom(a, g, &bn[g]);
         if (!base[g]) continue;
         if (is_bps(data, size)) {                         /* its checksum picks the game */
@@ -975,7 +978,7 @@ bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const 
                 ok = app_import_rom_named(a, inner, n, name) || ok;
                 free(inner);
             }
-        if (!any) say(a, "No game file (.gbc, .gb, .md, .bin, .gen, .sfc, .smc) or patch (.ips, .bps) found in this zip", 4);
+        if (!any) say(a, "No game file (.gbc, .gb, .gba, .md, .bin, .gen, .sfc, .smc) or patch (.ips, .bps) found in this zip", 4);
         return ok;
     }
     if (is_ips(data, size) || is_bps(data, size)) return import_patch(a, data, size, name);
@@ -1009,6 +1012,7 @@ bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size)
     if (mdg) return a->installed[APP_GAME_PSYCHO + mdg - MDT_PSYCHO] || (APP_ASIDE >> (APP_GAME_PSYCHO + mdg - MDT_PSYCHO) & 1);   /* (put aside: nothing to add) */
     int sng = pb_sn_rom(data, size);
     if (sng) return a->installed[APP_GAME_BATTLE + sng - SNT_BATTLE] || (APP_ASIDE >> (APP_GAME_BATTLE + sng - SNT_BATTLE) & 1);
+    if (pb_ag_rom(data, size)) return a->installed[APP_GAME_RUBY];
     int plain = srp_plain_game(data, size);
     if (!rom && plain) return a->installed[2 + plain] && !other_kind(a, 2 + plain, data, size);
     return rom && a->installed[rom->id == PB_ROM_GENERATIONS ? APP_GAME_GENERATIONS : APP_GAME_POKEMON];
@@ -1142,7 +1146,7 @@ void app_test_command(MobileApp *a, const char *cmd)
 #define PBR (a->pb->rom)
 static void test_step(MobileApp *a)
 {
-    if (a->pb->srp || a->pb->md || a->pb->sn) { a->test_bonus = 0; return; }
+    if (a->pb->srp || a->pb->md || a->pb->sn || a->pb->ag) { a->test_bonus = 0; return; }
     GBC *g = &a->pb->g;
     uint8_t st = gbc_read(g, W_CurrentStage);
     if (gbc_read(g, W_CurrentScreen) == SCREEN_PINBALL_GAME && pb_stage_table(a->pb, st) >= 0 && (st & 1) &&

@@ -36,13 +36,13 @@
 GL_FNS(GL_PTR)
 #undef GL_PTR
 
-enum { G_TRIANGLE_STRIP = 5, G_SRC_ALPHA = 0x302, G_ONE_MINUS_SRC_ALPHA = 0x303, G_BLEND = 0xBE2, G_VIEWPORT = 0xBA2, G_SCISSOR = 0xC11, G_UNPACK = 0xCF5,
+enum { G_TRIANGLE_STRIP = 5, G_SRC_ALPHA = 0x302, G_ONE_MINUS_SRC_ALPHA = 0x303, G_BLEND = 0xBE2, G_VIEWPORT = 0xBA2, G_SCISSOR = 0xC11, G_UNPACK = 0xCF5, G_UNPACK_ROW = 0xCF2,
        G_TEX2D = 0xDE1, G_UBYTE = 0x1401, G_FLOAT = 0x1406, G_RGBA = 0x1908, G_LINEAR = 0x2601, G_MAG = 0x2800, G_MIN = 0x2801, G_WRAP_S = 0x2802, G_WRAP_T = 0x2803,
        G_CLAMP = 0x812F, G_TEX_BOUND = 0x8069, G_BL_DST_RGB = 0x80C8, G_BL_SRC_RGB = 0x80C9, G_BL_DST_A = 0x80CA, G_BL_SRC_A = 0x80CB, G_TEX0 = 0x84C0, G_ACTIVE = 0x84E0,
        G_AT_ON = 0x8622, G_AT_SIZE = 0x8623, G_AT_STRIDE = 0x8624, G_AT_TYPE = 0x8625, G_AT_PTR = 0x8645, G_AT_NORM = 0x886A, G_AT_BUF = 0x889F, G_ARRAY = 0x8892,
        G_ARRAY_BOUND = 0x8894, G_FRAG = 0x8B30, G_VERT = 0x8B31, G_COMPILED = 0x8B81, G_LINKED = 0x8B82, G_PROGRAM = 0x8B8D };
 
-static struct { int state; unsigned prog[2]; int u[2][9]; struct { unsigned id; int w, h; } tex[2]; uint32_t *row; size_t cap; } cg;      /* state: 0 not tried, 1 ready, -1 none; [0] the television, [1] the Game Boys */
+static struct { int state; bool desktop; unsigned prog[2]; int u[2][9]; struct { unsigned id; int w, h; } tex[2]; uint32_t *row; size_t cap; } cg;      /* state: 0 not tried, 1 ready, -1 none; [0] the television, [1] the Game Boys */
 
 /* the graphics context was made again: what was in it is gone */
 static void crt_gl_lost(void) { cg.state = 0; cg.tex[0].id = cg.tex[1].id = 0; cg.tex[0].w = cg.tex[1].w = 0; }
@@ -73,6 +73,7 @@ static bool crt_gl_init(SDL_Renderer *ren)
     cg.state = -1;
     SDL_RendererInfo info;
     if (!dyn_flush || !dyn_glproc || SDL_GetRendererInfo(ren, &info) != 0 || strncmp(info.name, "opengl", 6)) return false;
+    cg.desktop = !strcmp(info.name, "opengl");
 #define GL_FIND(r, n, a) if (!(g_##n = (r (GLAPI_ *) a)dyn_glproc("gl" #n))) { printf("no gl" #n "\n"); return false; }
     GL_FNS(GL_FIND)
 #undef GL_FIND
@@ -163,6 +164,7 @@ static bool crt_gl_draw(SDL_Renderer *ren, const CrtPart *part, int n, int W, in
                 for (int y = 0; y < p->h; y++) memcpy(cg.row + (size_t)y * p->w, px + (size_t)y * p->stride, (size_t)p->w * 4);
                 px = cg.row;
             }
+            if (cg.desktop) g_PixelStorei(G_UNPACK_ROW, 0);         /* (SDL leaves there the row of the last picture it sent: scrambled rows) */
             g_TexSubImage2D(G_TEX2D, 0, 0, 0, p->w, p->h, G_RGBA, G_UBYTE, px);
         }
         float across = 0, down;

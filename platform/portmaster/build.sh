@@ -43,6 +43,9 @@ for d in $(find src/md -type d | sort); do MD_INC="$MD_INC -I$d"; done
     list md_ "-std=gnu11 -w -DLSB_FIRST -DUSE_32BPP_RENDERING -DMAXROMSIZE=0x800000 $MD_INC" \
         $(find src/md -name '*.c' ! -name md_none.c ! -name s68kcpu.c | sort)
     list sn_ "-std=gnu11 -w" $(find src/sn -name '*.c' ! -name sn_none.c | sort)
+    for f in $(find src/ag -name '*.c' ! -name ag_none.c | sort); do        # (files of the same name in several folders)
+        echo "$CC $FLAGS -std=gnu11 -w -include src/ag/ag_build.h -Isrc/ag/mgba/include -Isrc/ag/mgba/src -c $f -o $O/ag_$(echo "${f%.c}" | tr / _).o"
+    done
 } > "$O/commands.txt"
 xargs -P "$jobs" -I{} sh -c "{}" < "$O/commands.txt"
 sh src/md/copies.sh "$O" "$NM" "$OBJCOPY" md_
@@ -56,6 +59,7 @@ cp platform/portmaster/port/pinball-lounge/* "$P/pinball-lounge/"
 cp "$OUT/pinball-lounge.aarch64" "$P/pinball-lounge/"
 cp src/md/gpgx/LICENSE.txt "$P/pinball-lounge/licenses/LICENSE.genesis-plus-gx.txt"
 cp src/sn/lakesnes/LICENSE.txt "$P/pinball-lounge/licenses/LICENSE.lakesnes.txt"
+cp src/ag/mgba/LICENSE.txt "$P/pinball-lounge/licenses/LICENSE.mgba.txt"
 chmod +x "$P"/*.sh "$P/pinball-lounge/pinball-lounge.aarch64"
 rm -f build/pinball-lounge.zip
 (cd "$P" && zip -qr -X ../../pinball-lounge.zip .)

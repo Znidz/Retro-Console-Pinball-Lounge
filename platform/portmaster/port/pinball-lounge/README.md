@@ -7,12 +7,12 @@ included.** Test version: not in PortMaster's catalogue.
 
 1. Unzip `pinball-lounge.zip` into the `ports` folder of the card with your games: `roms/ports/Retro Console Pinball Lounge.sh` and the
    folder `roms/ports/pinball-lounge`. PortMaster must be installed.
-2. Copy your ROMs into `roms/ports/pinball-lounge/roms`, with any names. Games already in the `gb`, `gbc`, `megadrive`, `genesis` or
-   `snes` folders are found if their file's name says pinball, gator, devil, psycho or frenzy.
+2. Copy your ROMs into `roms/ports/pinball-lounge/roms`, with any names. Games already in the `gb`, `gbc`, `megadrive`, `genesis`,
+   `snes` or `gba` folders are found if their file's name says pinball, gator, devil, psycho or frenzy.
 3. Refresh the list of games, and start it from Ports.
 
 Games: Pokemon Pinball, Super Robot Pinball, The Little Mermaid II: Pinball Frenzy, Kirby's Pinball Land, Revenge of the 'Gator, Psycho
-Pinball, Devil Crash MD, Battle Pinball.
+Pinball, Devil Crash MD, Battle Pinball, Pokemon Pinball Ruby & Sapphire (it starts in CLOSE-UP: WHOLE TABLE asks more of the handheld).
 
 ## Controls
 
@@ -35,4 +35,4 @@ Each game remembers its view, and goes on where it was left. `log.txt` has the s
 ## Thanks
 
 A fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) by ReiniShari. With Genesis Plus GX (Charles MacDonald, Eke-Eke; not for
-commercial use) and LakeSnes (elzo_d, MIT): see `licenses`. Source: https://github.com/Znidz/Retro-Console-Pinball-Lounge
+commercial use) and LakeSnes (elzo_d, MIT) and mGBA (Jeffrey Pfau, MPL 2.0): see `licenses`. Source: https://github.com/Znidz/Retro-Console-Pinball-Lounge

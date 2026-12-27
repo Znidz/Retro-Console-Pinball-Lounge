@@ -35,6 +35,7 @@
  * modified.
  */
 #include "pinball.h"
+#include "../ag/agtall.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1427,6 +1428,45 @@ static uint16_t sn_buttons(const Pinball *pb, uint8_t b)
     return m;
 }
 
+int pb_ag_rom(const uint8_t *rom, size_t size) { return agt_id(rom, size); }
+
+/* On the Game Boy Advance's pad, as Ruby & Sapphire has them at first (type A): the flippers LEFT and A (which launches the ball too), the tilts L
+ * and R. On a table the app's DOWN, B and SELECT are those: with the buttons of the same name, for the Mart and the pause */
+static uint16_t ag_buttons(const Pinball *pb, uint8_t b)
+{
+    uint16_t m = 0;
+    if (b & GBC_START) m |= AG_START;
+    if (b & GBC_LEFT) m |= AG_LEFT;
+    if (b & GBC_RIGHT) m |= AG_RIGHT;
+    if (b & GBC_UP) m |= AG_UP;
+    if (b & GBC_DOWN) m |= AG_DOWN;
+    if ((b & GBC_A) || (pb->plunger && pb->ag->table)) m |= AG_A;
+    if (b & GBC_B) m |= AG_B;
+    if (pb->ag->table || pb->ag->stage) {
+        if (b & GBC_DOWN) m |= AG_L;
+        if (b & GBC_B) m |= AG_R;
+        if (b & GBC_SELECT) m |= AG_L | AG_R;
+    } else if (b & GBC_SELECT) m |= AG_SELECT;
+    return m;
+}
+
+static int ag_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
+{
+    if (!agt_id(rom, size)) {
+        snprintf(pb->error, sizeof pb->error, "Game Boy Advance ROM not supported (Pokemon Pinball: Ruby & Sapphire, USA)");
+        return -1;
+    }
+    pb->ag = (AgTall *)calloc(1, sizeof(AgTall));
+    if (!pb->ag || agt_init(pb->ag, rom, size, sample_rate) != 0) {
+        free(pb->ag);
+        pb->ag = NULL;
+        snprintf(pb->error, sizeof pb->error, "memoire insuffisante");
+        return -1;
+    }
+    pb->st.magic = PB_MAGIC;
+    return 0;
+}
+
 static int sn_start(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
 {
     const SntProfile *p = snt_profile(rom, size);
@@ -1513,7 +1553,7 @@ const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ?
 
 bool pb_backdrop_beside(Pinball *pb, uint32_t *out, int w, int h, int gx, int gy)
 {
-    return pb->md ? mdw_beside(pb->wall, out, w, h, gx, gy) : pb->sn ? false : bd_beside(pb->back, &pb->g, out, w, h, gx, gy);
+    return pb->md ? mdw_beside(pb->wall, out, w, h, gx, gy) : pb->sn || pb->ag ? false : bd_beside(pb->back, &pb->g, out, w, h, gx, gy);
 }
 
 /* the picture behind a title, after a frame of a Game Boy game */
@@ -1532,6 +1572,7 @@ int pb_focus_y(Pinball *pb)
 {
     if (pb->md) return mdt_focus_y(pb->md);
     if (pb->sn) return snt_focus_y(pb->sn);
+    if (pb->ag) return agt_focus_y(pb->ag);
     int w, h, stride;
     pb_frame(pb, &w, &h, &stride);
     if (pb->srp) {
@@ -1566,6 +1607,7 @@ bool pb_table_edges(const Pinball *pb, int *y0, int *y1, bool *left, bool *right
         return mdt_edges(pb->md, y0, y1, left, right);
     }
     if (pb->sn) return snt_edges(pb->sn, y0, y1, left, right);
+    if (pb->ag) return agt_edges(pb->ag, y0, y1, left, right);
     if (!pb->srp) {                                    /* Pokemon: its whole field, the status bar under it (3.1) */
         if (!pb->wide_field || !pb_in_game(pb) || !is_field(pb, W(W_CurrentStage))) return false;
         int w, h, stride;
@@ -1595,6 +1637,7 @@ void pb_layout_size(const Pinball *pb, int *w, int *h)
     *w = *h = 0;
     if (pb->md) { mdt_layout_size(pb->md, w, h); return; }
     if (pb->sn) { snt_layout_size(pb->sn, w, h); return; }
+    if (pb->ag) { agt_layout_size(pb->ag, w, h); return; }
     if (!pb->srp) {
         if (pb->wide_field) { *w = PB_FIELD_W_NARROW; *h = PB_FIELD_H; }
         return;
@@ -1629,6 +1672,7 @@ int pb_init(Pinball *pb, const uint8_t *rom, size_t size, uint32_t sample_rate)
     memset(pb, 0, sizeof(*pb));
     pb->watch_prev_page = -1;
     pb->oam_buf_stage = pb->oam_other_stage = 0xFF;
+    if (ag_is_rom(rom, size, NULL)) return ag_start(pb, rom, size, sample_rate);
     if (md_is_rom(rom, size)) return md_start(pb, rom, size, sample_rate);
     if (sn_is_rom(rom, size, NULL)) return sn_start(pb, rom, size, sample_rate);
     if (srp_rom_ok(rom, size)) return srp_start(pb, rom, size, sample_rate, false);
@@ -1723,6 +1767,7 @@ void pb_free(Pinball *pb)
         free(pb->sn);
         pb->sn = NULL;
     }
+    if (pb->ag) { agt_free(pb->ag); free(pb->ag); pb->ag = NULL; }
     srp_free(pb->srp);
     free(pb->srp);
     free(pb->srp_pic);
@@ -1734,6 +1779,7 @@ void pb_load_sram(Pinball *pb, const uint8_t *data, size_t size)
 {
     if (pb->md) { md_load_sram(data, size); return; }
     if (pb->sn) return;                                    /* these four keep nothing */
+    if (pb->ag) { ag_load_sram(pb->ag->view[0].ag, data, size); return; }
     gbc_load_sram(&pb->g, data, size);
 }
 
@@ -1741,13 +1787,14 @@ const uint8_t *pb_sram(Pinball *pb, size_t *size)
 {
     if (pb->md) return md_sram(size);
     if (pb->sn) { *size = 0; return NULL; }
+    if (pb->ag) return ag_sram(pb->ag->view[0].ag, size);
     *size = pb->g.s.sram_size;
     return pb->g.s.sram;
 }
 
 void pb_set_antilag(Pinball *pb, bool on) { pb->antilag = on; }
 
-void pb_set_frame_palettes(Pinball *pb, bool on) { if (!pb->md && !pb->sn) gbc_set_frame_palettes(&pb->g, on); }
+void pb_set_frame_palettes(Pinball *pb, bool on) { if (!pb->md && !pb->sn && !pb->ag) gbc_set_frame_palettes(&pb->g, on); }
 
 void pb_set_double_speed(Pinball *pb, bool on) { pb->double_speed = on; }
 
@@ -1841,7 +1888,7 @@ static void view_now(Pinball *pb)
     v->table = pb_table(pb);
     v->in_game = pb_in_game(pb);
     v->playing = pb_playing(pb);
-    v->lcd_on = !pb->md && !pb->sn && (pb->g.s.io[0x40] & 0x80) != 0;
+    v->lcd_on = !pb->md && !pb->sn && !pb->ag && (pb->g.s.io[0x40] & 0x80) != 0;
 }
 
 #define FLASH_STEP 64            /* whiter by more than this in one frame: a flash, not a fade */
@@ -1900,6 +1947,7 @@ void pb_set_hold(Pinball *pb, bool on)
 
 void pb_set_rows(Pinball *pb, int y0, int y1)
 {
+    if (pb->ag) { pb->ag->row0 = y0; pb->ag->row1 = y1; }
     if (!pb->md) return;
     pb->md->row0 = y0;
     pb->md->row1 = y1;
@@ -1907,15 +1955,16 @@ void pb_set_rows(Pinball *pb, int y0, int y1)
 
 bool pb_rows(Pinball *pb, int *y0, int *y1)
 {
+    if (pb->ag && pb->ag->table && pb->ag->row1 != 0) { *y0 = pb->ag->drawn0; *y1 = pb->ag->drawn1; return true; }
     if (!pb->md || !pb->md->table || pb->md->row1 == 0) return false;
     *y0 = pb->md->drawn0;
     *y1 = pb->md->drawn1;
     return true;
 }
 
-bool pb_may_skip(const Pinball *pb) { return pb->md && pb->md->table && mdt_id(pb->md->p) == MDT_PSYCHO; }
+bool pb_may_skip(const Pinball *pb) { return pb->ag ? pb->ag->table : pb->md && pb->md->table && mdt_id(pb->md->p) == MDT_PSYCHO; }
 
-void pb_more_rows(Pinball *pb, int y0, int y1) { if (pb->md) mdt_rows(pb->md, y0, y1); }
+void pb_more_rows(Pinball *pb, int y0, int y1) { if (pb->md) mdt_rows(pb->md, y0, y1); if (pb->ag) agt_rows(pb->ag, y0, y1); }
 
 uint32_t pb_picture_seq(const Pinball *pb) { return pb->hold ? pb->held_seq : (uint32_t)pb->st.frame; }
 
@@ -2076,6 +2125,7 @@ int pb_plunger(const Pinball *pb)
     if (!pb_playing(pb)) return PB_PLUNGER_NONE;
     if (pb->md) return pb->md->table ? PB_PLUNGER_SPRING : PB_PLUNGER_NONE;
     if (pb->sn) return pb->sn->table ? PB_PLUNGER_SPRING : PB_PLUNGER_NONE;
+    if (pb->ag) return pb->ag->table ? PB_PLUNGER_TAP : PB_PLUNGER_NONE;
     if (!pb->srp) return pb_table(pb) >= 0 ? PB_PLUNGER_TAP : PB_PLUNGER_NONE;
     return pb_is_gator(pb) || pb->srp->mer ? PB_PLUNGER_SPRING : PB_PLUNGER_NONE;
 }
@@ -2084,7 +2134,7 @@ void pb_set_plunger(Pinball *pb, bool held) { pb->plunger = held; }
 
 void pb_run_frame(Pinball *pb, uint8_t buttons)
 {
-    if (pb->plunger && !pb->md && !pb->sn && pb_plunger(pb) != PB_PLUNGER_NONE) buttons |= GBC_A;   /* (theirs: md_buttons, sn_buttons) */
+    if (pb->plunger && !pb->md && !pb->sn && !pb->ag && pb_plunger(pb) != PB_PLUNGER_NONE) buttons |= GBC_A;   /* (theirs: md_buttons, sn_buttons) */
     if (pb->md) {
         uint16_t pad = md_buttons(pb, buttons);
         md_set_pad(pad);
@@ -2097,6 +2147,12 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
         mdt_frame(pb->md);
         mdw_frame(&pb->wall, pb->md);
         flip_keep(pb, buttons);
+        pb->st.frame++;
+        view_now(pb);
+        return;
+    }
+    if (pb->ag) {
+        agt_run_frame(pb->ag, ag_buttons(pb, buttons));
         pb->st.frame++;
         view_now(pb);
         return;
@@ -2142,6 +2198,12 @@ const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride)
         *stride = pb->md->w;
         return pb->md->pic;
     }
+    if (pb->ag) {
+        *w = pb->ag->w;
+        *h = pb->ag->h;
+        *stride = pb->ag->w;
+        return pb->ag->pic;
+    }
     if (pb->sn) {
         *w = pb->sn->w;
         *h = pb->sn->h;
@@ -2168,22 +2230,24 @@ const uint32_t *pb_frame(Pinball *pb, int *w, int *h, int *stride)
 
 int pb_audio(Pinball *pb, int16_t *out, int max_frames)
 {
-    return pb->md ? md_audio_read(out, max_frames) : pb->sn ? sn_audio_read(pb->sn->sn, out, max_frames) : gbc_audio_read(&pb->g, out, max_frames);
+    return pb->md ? md_audio_read(out, max_frames) : pb->sn ? sn_audio_read(pb->sn->sn, out, max_frames) :
+           pb->ag ? ag_audio_read(pb->ag->view[0].ag, out, max_frames) : gbc_audio_read(&pb->g, out, max_frames);
 }
 
 void pb_set_audio_rate(Pinball *pb, double sample_rate)
 {
-    if (pb->md) md_set_audio_rate(sample_rate); else if (pb->sn) sn_set_audio_rate(pb->sn->sn, sample_rate); else gbc_set_audio_rate(&pb->g, sample_rate);
+    if (pb->md) md_set_audio_rate(sample_rate); else if (pb->sn) sn_set_audio_rate(pb->sn->sn, sample_rate);
+    else if (pb->ag) ag_set_audio_rate(pb->ag->view[0].ag, sample_rate); else gbc_set_audio_rate(&pb->g, sample_rate);
 }
-void pb_set_audio_highpass(Pinball *pb, double hz) { if (!pb->md && !pb->sn) gbc_set_audio_highpass(&pb->g, hz); }
+void pb_set_audio_highpass(Pinball *pb, double hz) { if (!pb->md && !pb->sn && !pb->ag) gbc_set_audio_highpass(&pb->g, hz); }
 
-bool pb_rumble(Pinball *pb) { return !pb->md && !pb->sn && pb->g.s.rumble; }
+bool pb_rumble(Pinball *pb) { return !pb->md && !pb->sn && !pb->ag && pb->g.s.rumble; }
 
 bool pb_unified(const Pinball *pb) { return pb->st.unified; }
 
 void pb_set_narrow(Pinball *pb, bool on)
 {
-    if (pb->srp || pb->md || pb->sn || pb->narrow == on) return;
+    if (pb->srp || pb->md || pb->sn || pb->ag || pb->narrow == on) return;
     pb->narrow = on;
     set_bands(pb);                       /* the camera follows from the next frame */
 }
@@ -2194,6 +2258,7 @@ int pb_screen(const Pinball *pb)
 {
     if (pb->md) return pb->md->table || pb->md->stage ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     if (pb->sn) return pb->sn->table ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
+    if (pb->ag) return pb->ag->table || pb->ag->stage ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     if (pb->srp) return pb->srp->table || pb->srp->field ? SCREEN_PINBALL_GAME : SCREEN_TITLESCREEN;
     return pb->g.s.wram[W_CurrentScreen - 0xC000];
 }
@@ -2208,6 +2273,7 @@ bool pb_playing(const Pinball *pb)
 {
     if (pb->md) return pb->md->table || pb->md->stage;
     if (pb->sn) return pb->sn->table;
+    if (pb->ag) return pb->ag->table || pb->ag->stage;
     if (pb->srp) return pb->srp->table || pb->srp->field;
     /* the in-game menus stop the bottom message box and raise the window */
     return pb_in_game(pb) && pb->g.s.wram[W_DrawBottomMessageBox - 0xC000] && pb->g.s.hram[H_WY - 0xFF80] >= 0x80;
@@ -2215,7 +2281,7 @@ bool pb_playing(const Pinball *pb)
 
 int pb_table(const Pinball *pb)
 {
-    if (pb->srp || pb->md || pb->sn) return -1;
+    if (pb->srp || pb->md || pb->sn || pb->ag) return -1;
     if (!pb_in_game(pb)) return -1;
     uint8_t st = pb->g.s.wram[W_CurrentStage - 0xC000];
     return st < 32 ? PBR->table[st] : -1;
@@ -2223,19 +2289,19 @@ int pb_table(const Pinball *pb)
 
 int pb_stage(const Pinball *pb)
 {
-    if (pb->srp || pb->md || pb->sn) return -1;
+    if (pb->srp || pb->md || pb->sn || pb->ag) return -1;
     return pb_in_game(pb) ? pb->g.s.wram[W_CurrentStage - 0xC000] : -1;
 }
 
-int pb_stage_table(const Pinball *pb, int stage) { return !pb->srp && !pb->md && !pb->sn && stage >= 0 && stage < 32 ? PBR->table[stage] : -1; }
+int pb_stage_table(const Pinball *pb, int stage) { return !pb->srp && !pb->md && !pb->sn && !pb->ag && stage >= 0 && stage < 32 ? PBR->table[stage] : -1; }
 
-int pb_stage_bonus(const Pinball *pb, int stage) { return !pb->srp && !pb->md && !pb->sn && stage >= 0 && stage < 32 ? PBR->bonus[stage] : PB_BONUS_NONE; }
+int pb_stage_bonus(const Pinball *pb, int stage) { return !pb->srp && !pb->md && !pb->sn && !pb->ag && stage >= 0 && stage < 32 ? PBR->bonus[stage] : PB_BONUS_NONE; }
 
 int pb_fix_key_config(Pinball *pb)
 {
     /* DefaultKeyConfigs: ball start A, flippers LEFT and A, tilts DOWN, B and SELECT, menu START */
     static const uint8_t def[14] = { 0x01, 0, 0x20, 0, 0x01, 0, 0x80, 0, 0x02, 0, 0x04, 0, 0x08, 0 };
-    if (pb->srp || pb->md || pb->sn) return 0;                                   /* its keys are its own */
+    if (pb->srp || pb->md || pb->sn || pb->ag) return 0;                                   /* its keys are its own */
     int scr = pb_screen(pb);
     if (scr < SCREEN_TITLESCREEN || scr == SCREEN_OPTIONS) return 0;   /* not loaded yet, or being changed */
     uint8_t *w = &pb->g.s.wram[W_KeyConfigs - 0xC000];
@@ -2287,6 +2353,7 @@ static uint32_t rom_key(const Pinball *pb)
 {
     if (pb->md) return (0x60u + (uint32_t)pb_md_game(pb)) * 0x9E3779B9u;
     if (pb->sn) return (0x70u + (uint32_t)pb_sn_game(pb)) * 0x9E3779B9u;
+    if (pb->ag) return (0x80u + (uint32_t)pb->ag->id) * 0x9E3779B9u;
     return (pb->srp ? (pb->srp->plain ? 0x50u : 0x53u) : (uint32_t)pb->rom->id) * 0x9E3779B9u;
 }
 
@@ -2294,6 +2361,7 @@ size_t pb_snapshot_size(const Pinball *pb)
 {
     if (pb && pb->md) return sizeof(SnapHeader) + md_state_size();
     if (pb && pb->sn) return sizeof(SnapHeader) + sn_state_size(pb->sn->sn);
+    if (pb && pb->ag) return sizeof(SnapHeader) + ag_state_size(pb->ag->view[0].ag);
     return sizeof(SnapHeader) + sizeof(GBCState) + sizeof(PinballState);
 }
 
@@ -2304,6 +2372,13 @@ void pb_snapshot_save(const Pinball *pb, void *dst)
         SnapHeader h = { PB_SNAP_MAGIC, PB_SNAP_VERSION, rom_key(pb), 0 };
         md_state_save(d + sizeof h);
         h.check = fnv1a(2166136261u, d + sizeof h, md_state_size());
+        memcpy(d, &h, sizeof h);
+        return;
+    }
+    if (pb->ag) {
+        SnapHeader h = { PB_SNAP_MAGIC, PB_SNAP_VERSION, rom_key(pb), 0 };
+        ag_state_save(pb->ag->view[0].ag, d + sizeof h);
+        h.check = fnv1a(2166136261u, d + sizeof h, ag_state_size(pb->ag->view[0].ag));
         memcpy(d, &h, sizeof h);
         return;
     }
@@ -2348,6 +2423,14 @@ int pb_snapshot_load(Pinball *pb, const void *src, size_t size)
         mde_reset();
         mdt_frame(pb->md);
         mdw_frame(&pb->wall, pb->md);
+        return 0;
+    }
+    if (pb->ag) {
+        size_t n = ag_state_size(pb->ag->view[0].ag);
+        if (h.magic != PB_SNAP_MAGIC || h.version != PB_SNAP_VERSION || h.layout != rom_key(pb)) return -1;
+        if (h.check != fnv1a(2166136261u, d + sizeof h, n) || !ag_state_load(pb->ag->view[0].ag, d + sizeof h)) return -1;
+        agt_reset(pb->ag);
+        agt_run_frame(pb->ag, 0);
         return 0;
     }
     if (pb->sn) {

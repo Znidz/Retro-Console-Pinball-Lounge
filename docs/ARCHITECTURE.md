@@ -52,6 +52,7 @@ Input goes the other way: touches and gamepads become Game Boy buttons (`GBC_LEF
 | Whole map in video memory | Devil Crash | Drawn from the planes at each frame (`draw_plane` in `mdtall.c`) |
 | Lines drawn wide, the rest by echoes | Pinball Dreams, Pinball Fantasies, Jaki Crush | At each line the console draws, the same line is drawn at the table's whole width (`Ppu.lineFn`, `live_line` in `sntall.c`); the lines out of the view come from the echoes, or from the record (`far_lines`) |
 | Boards stacked, each by its own machine | Battle Pinball | The console loads one board of the stage at a time. The others are drawn by echoes whose ball was sent there; the one the ball leaves goes on from a copy made a few frames before (`battle.c`) |
+| Rows in and out of the video memory, everything out of view asleep | Pokémon Ruby & Sapphire | Three *twins* of the machine, their cameras held at the top, the middle and the bottom; the picture is made from their sprites and from rows of patterns kept (`agtall.c`) |
 | Streamed as the camera moves | Psycho Pinball, Dragon's Revenge, Little Mermaid II | Each line recorded at its place as the camera shows it; the parts never seen are fetched by a *sweep* |
 
 **Sweep.** The machine is saved, the camera's words in memory are moved over the whole table while the frames are recorded, and the machine is put back. The player sees and hears nothing. It takes some tens of milliseconds, once a table, while the ball waits. What was recorded is saved with the game (`table.map`), so it is needed once.
@@ -73,6 +74,18 @@ Nothing goes back to the game. An echo whose ball the game itself holds (on the 
 The lines near the edges of the console's own view come from an echo too, away from the ball: the games leave out a creature or a flipper that is half off their screen. For the same reason the parts are chosen so that no flipper is half way of what two neighbours both show, where one takes over from the other.
 
 **Genesis Plus GX has one machine, in global variables.** So it is in the program six times: `src/md/copies.sh` copies its object files with every name changed (`mc1_`, `mc2_`...), and each copy is reached through a table of calls (`MdCopy`). An echo there makes no picture and no sound (`md_run_silent`): its lines are read from its video memory as colour numbers (`mdt_lines`) and go in the table's record, drawn with the game's own colours.
+
+## Twins (Pokémon Ruby & Sapphire)
+
+An echo has a ball of its own; a twin is the same game. It gets the same buttons at the same frame, and only its camera is held at another place (`hold` in `agtall.c`), so its ball, its lights and its creatures are the game's.
+
+- **WHOLE TABLE**: three, at rows 0, 138 and 276. **A part of the table** (`pb_set_rows`, a handheld's CLOSE-UP): two, that go with the view.
+- The game's rules look at the camera in a few places. What a far camera leaves out (a bumper's points, a number of chance) is carried over after each frame (`agree`), and what a near one would start too soon is held back (`wait_for_game`).
+- Each frame the ball's place and the board's state are compared. A twin that is not the game any more is copied from it again; for three frames it shows its last sprites.
+- The picture: the table's patterns from `cells`, a copy of each row as last seen for sure in a video memory; the sprites from the twin whose screen has the row the furthest from its edges; what keeps to the screen (banners, messages, the pause) once, from the game itself. Sprites at two places 256 rows apart are one: the game's own screen says which.
+- The bar under the table is layer 0's score, timer, coins and balls, which the game draws over the table.
+
+A frame costs four machines and the drawing, on four threads (`crew_open3`).
 
 ## Sprites out of view
 

@@ -1,6 +1,7 @@
 # never commit the ROM nor generated files
 *.gbc
 *.gb
+*.gba
 *.gen
 *.smd
 *.bps

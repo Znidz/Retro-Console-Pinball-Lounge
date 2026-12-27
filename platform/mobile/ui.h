@@ -56,11 +56,11 @@ enum {
 #define UI_FLIPPAD_MM 57.0f
 #define UI_FLIPPAD_MARGIN_MM 2.0f
 #define UI_PAD_ADJ_MAX 6              /* PAD EDGE: -6 to +6 mm, in steps of 2 */
-#define UI_GAMES 14                 /* the games' numbers (APP_GAME_* of app.h) */
+#define UI_GAMES 15                 /* the games' numbers (APP_GAME_* of app.h) */
 #ifdef APP_ALL_GAMES
-#define UI_PICK_GAMES 14            /* the rows of the picker */
+#define UI_PICK_GAMES 15            /* the rows of the picker */
 #else
-#define UI_PICK_GAMES 9             /* 3.8: five games put aside (APP_ASIDE) */
+#define UI_PICK_GAMES 10            /* 3.8: five games put aside (APP_ASIDE) */
 #endif
 
 #define UI_MENU_ITEMS 17

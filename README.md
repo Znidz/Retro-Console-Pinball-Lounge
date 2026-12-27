@@ -20,6 +20,7 @@ On the original consoles you saw a small window that scrolled after the ball. He
 | | Little Mermaid II: Pinball Frenzy | The whole table |
 | Mega Drive | Psycho Pinball | The whole table, the score display above it |
 | | Devil Crash MD (Japan) | The whole table, the score above it |
+| Game Boy Advance | Pokémon Pinball: Ruby & Sapphire (US) | Each table whole, the score, timer, coins and balls in a bar under it |
 | Super Nintendo | Battle Pinball (Japan) | each stage's three boards stacked as one table, all alive; the enemy's board alone, at full width |
 
 Lights, creatures and flippers keep going on the parts of the table away from the ball. Bonus stages, boss floors and menus are the game's own screens, centred.
@@ -32,7 +33,7 @@ Lights, creatures and flippers keep going on the parts of the table away from th
    - **+ ADD FOLDER** adds every game in a folder. The app looks there again each time it starts.
 3. Pick a game and play.
 
-Files can be `.gb`, `.gbc`, `.md`, `.bin`, `.gen`, `.sfc`, `.smc` or `.zip`. Games are recognised by what is in the file, not by its name.
+Files can be `.gb`, `.gbc`, `.md`, `.bin`, `.gen`, `.sfc`, `.smc`, `.gba` or `.zip`. Games are recognised by what is in the file, not by its name.
 
 ### Colour patches
 
@@ -46,6 +47,8 @@ Kirby's Pinball Land DX (kkzero) and Revenge of the 'Gator Gold (IPS patches) ar
 | Right flipper | Bottom right of the screen | RB, RT, A |
 | Bump the table | The TILT pad | B, X, Y, d-pad down |
 | Plunger, on the Mega Drive and Super Nintendo | Hold the right flipper, let go | The same |
+
+In Pokémon Ruby & Sapphire the TILT pad's left and right are the console's L and R; up tilts with both.
 
 Revenge of the 'Gator has no tilt, so the TILT pad does nothing there.
 
@@ -67,7 +70,8 @@ Set **CONTROLS** to **FLIPPAD** and the game stays in the part of the screen abo
 
 Every game is tested in a simulated phone with scripted and random play, and the pictures are checked. What to know:
 
-- The Mega Drive and Super Nintendo games run several copies of the console at once to keep the whole table alive. On a phone too slow for that, the far parts of a table show as they were last seen, so that the game keeps its speed. How this runs on real phones has not been measured yet.
+- The Mega Drive, Super Nintendo and Game Boy Advance games run several copies of the console at once to keep the whole table alive. On a phone too slow for that, the far parts of a table show as they were last seen, so that the game keeps its speed. How this runs on real phones has not been measured yet.
+- Pokémon Ruby & Sapphire is new (4.2) and the heaviest game here: four consoles at once. Its bonus stages and menus are the console's own screen, centred. It has no vibration yet.
 - FLIPPAD's position was worked out for a Pixel 7a from its measurements, not with a pad on the phone.
 - Super Robot Pinball's cartridge save, its key mapping screen and some of its boss and bonus details have not been checked.
 
@@ -75,11 +79,9 @@ If something looks wrong, open an issue with the game's name and what was happen
 
 ## Next
 
-- The nine games above, made as good as they can be. Dragon's Revenge, Crüe Ball, Jaki Crush, Pinball Dreams and Pinball Fantasies were in version 3.7 and are put aside for now: their code is kept ([what is wrong with them](docs/GAMES.md#put-aside)).
+- The ten games above, made as good as they can be. Dragon's Revenge, Crüe Ball, Jaki Crush, Pinball Dreams and Pinball Fantasies were in version 3.7 and are put aside for now: their code is kept ([what is wrong with them](docs/GAMES.md#put-aside)).
 - Later, perhaps: Sonic Spinball (Mega Drive)
 - The PortMaster version: measured and tuned on a real device, then perhaps offered to PortMaster's catalogue
-
-The Game Boy Advance Pokémon pinball games are left out on purpose: another project covers them.
 
 ## PortMaster handhelds
 
@@ -104,11 +106,12 @@ There is code for Windows, macOS and Linux too. Those builds play the Game Boy g
 
 ## How it works
 
-This is a fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) by Reinhard Sharapov, which put the two halves of Pokémon Pinball's tables together. It is written in C, with three emulators inside:
+This is a fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS) by Reinhard Sharapov, which put the two halves of Pokémon Pinball's tables together. It is written in C, with four emulators inside:
 
 - **Game Boy:** Pinball NS's own.
 - **Mega Drive:** [Genesis Plus GX](https://github.com/ekeeke/Genesis-Plus-GX), in `src/md/gpgx`. Its changes: `cart_hw/yx5200.c` is an empty one, the Mega CD's processor is left out of the builds, and `sound/ym2612.c` has a silent mode.
 - **Super Nintendo:** [LakeSnes](https://github.com/dinkc64/LakeSnes), in `src/sn/lakesnes`. Its changes are in [`README-changes.md`](src/sn/lakesnes/README-changes.md).
+- **Game Boy Advance:** [mGBA](https://github.com/mgba-emu/mgba), in `src/ag/mgba`. Its changes are in [`README-changes.md`](src/ag/mgba/README-changes.md).
 
 To show the parts of a table the console is not drawing, the app runs silent copies of the game beside yours, each looking at another part. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains it.
 
@@ -125,7 +128,7 @@ Start with [AGENTS.md](AGENTS.md). It leads to:
 
 If you publish a fork:
 
-- **Licences.** Genesis Plus GX is under its own licence, which does not allow selling it or using it commercially, and asks that a modified version comes with its complete source (`src/md/gpgx/LICENSE.txt`). Neither Pinball NS nor this fork has a licence file for the rest of the code: ask their authors before using it beyond what GitHub's terms allow.
+- **Licences.** Genesis Plus GX is under its own licence, which does not allow selling it or using it commercially, and asks that a modified version comes with its complete source (`src/md/gpgx/LICENSE.txt`). mGBA is under the Mozilla Public License 2.0: its files keep that licence, and their source must be available with your changes (`src/ag/mgba/LICENSE.txt`). Neither Pinball NS nor this fork has a licence file for the rest of the code: ask their authors before using it beyond what GitHub's terms allow.
 - **Your own identity.** Change the package name (`com.znidz.srpns`, in `platform/android/AndroidManifest.xml`, the folder and first line of `MainActivity.java`, `main_android.c` and `build_apk.sh`) so that both apps can be installed together, and use your own signing key: a base64 keystore in the secret `ANDROID_KEYSTORE_B64`, its password in `ANDROID_KEYSTORE_PASS`. Without them each build gets a throwaway key and does not install over the one before.
 - **No ROMs**, in the repository or in its releases.
 
@@ -143,4 +146,8 @@ The screen filters come from public domain shaders of RetroArch's collection: th
 
 LakeSnes: Copyright 2021-2023 angelo_wf, 2024-2025 dinkc64 and contributors, MIT licence (`src/sn/lakesnes/LICENSE.txt`).
 
-Super Robot Pinball © 1999 Banpresto, developed by Jupiter. Psycho Pinball © 1994 Codemasters Software Co. Ltd. Devil Crash MD © 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge © 1993 Tengen, Inc. Crüe Ball © 1992 NuFX, Electronic Arts. Battle Pinball © 1995 Banpresto and the owners of its characters. Jaki Crush © 1992 Naxat Soft. Pinball Dreams and Pinball Fantasies © 21st Century Entertainment, Digital Illusions; Spidersoft, GameTek. Super Nintendo is a trademark of Nintendo. Mega Drive and Genesis are trademarks of Sega. Pokémon Pinball © 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. © 1999 HAL Laboratory, Inc., Jupiter Corp. Game Boy and Game Boy Color are trademarks of Nintendo. This project contains no part of any game.
+mGBA: Copyright 2013-2025 Jeffrey Pfau and contributors, Mozilla Public License 2.0 (`src/ag/mgba/LICENSE.txt`).
+
+Where Pokémon Ruby & Sapphire keeps its camera, ball and score was learnt from [pret's decompilation](https://github.com/pret/pokepinballrs) of the game and from JVPPBPort, a port made from it. None of their code is here.
+
+Super Robot Pinball © 1999 Banpresto, developed by Jupiter. Psycho Pinball © 1994 Codemasters Software Co. Ltd. Devil Crash MD © 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge © 1993 Tengen, Inc. Crüe Ball © 1992 NuFX, Electronic Arts. Battle Pinball © 1995 Banpresto and the owners of its characters. Jaki Crush © 1992 Naxat Soft. Pinball Dreams and Pinball Fantasies © 21st Century Entertainment, Digital Illusions; Spidersoft, GameTek. Super Nintendo is a trademark of Nintendo. Mega Drive and Genesis are trademarks of Sega. Pokémon Pinball © 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. © 1999 HAL Laboratory, Inc., Jupiter Corp. Pokémon Pinball: Ruby & Sapphire © 2003 Nintendo, Creatures Inc., GAME FREAK inc., Jupiter Corp. Game Boy, Game Boy Color and Game Boy Advance are trademarks of Nintendo. This project contains no part of any game.

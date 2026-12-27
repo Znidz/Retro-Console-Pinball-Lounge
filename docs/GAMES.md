@@ -156,3 +156,29 @@ The same engine. Mode 1; maps `$7000` and `$7800`, tiles `$0000` with `$2000` (D
 - BONUS, BALL and the score are background 3 from the screen's line 192: put under the tower.
 - **The ball**: y 8.8 at `$420` and its page at `$402`, x 8.8 at `$422`; speeds `$410`, `$412`. Its sprite's corner is 8 left and 12 above. Tile `$42`.
 - Keys: LEFT, A; B held 80 frames and let go is the plunger, and a flipper in play.
+
+## Pokémon Pinball: Ruby & Sapphire (`src/ag/agtall.c`)
+
+US ROM, 8 MB, code `BPPE` (SHA-1 `9fec81ce...`). Recognised by its header and its code. Names in brackets are those of pret's decompilation.
+
+A table is 256 x 436 pixels; the console shows 240 x 160 of it. Addresses in the work RAM (`$02000000`):
+
+| Address | What |
+|---|---|
+| `$0200B0C0` | the program (`gMain`): +2 its state (2 a game, 3 the demo), +3 a step of it, +4 the table (0 Ruby, 1 Sapphire, 2-7 the bonus stages), +$48 the number of chance, +$2F6 where the layers are scrolled to |
+| `$02000000` | the game (`gCurrentPinballGame`): |
+| +$13, +$16, +$17 | the board's state, its phase and its step |
+| +$38 to +$4B | points to be added, the score |
+| +$4C, +$4E; +$58, +$5A; +$68 | the camera: where it is held, where it is, the view of the frame before |
+| +$5FA | the camera does not follow the ball |
+| +$308, +$624, +$625 | the bumpers: hits, a hit in this frame, cells of a creature won |
+| +$6C5, +$6C6 | cells being shown, cells shown |
+| +$132C | the ball: its place in pixels at +$10 and +$12 |
+| `$0200FBB0`, `$020030A0` | the patterns of the table's rows of cells, 0-31 and 32-55, $400 bytes each |
+
+- **Video memory**: 22 of the 56 rows of patterns at a time, from `$06008000`; the row `r` is at `(r + 10) % 22`. The row under the screen may be half written.
+- **Layer 0** is over the table: the score in its rows 62-63, the timer in 11-12 (columns 25-28), the panels elsewhere. It is scrolled again on the way down the screen for a message's dark band.
+- **Rules that look at the camera**: the cells of a creature are shown once the view is under row 138; the bumpers, the caves and most creatures are worked out only near the view (110, 168, 220 from the top; 63, 115, 130, 168 from the bottom).
+- **Buttons**: LEFT and A the flippers, A the plunger, L and R the tilt (both: up). The app's DOWN is L, its B is R, its SELECT both.
+- **Seen**: both tables, catching, hatching, evolving, travelling, the slot, the end of a ball, Kecleon's stage. Not seen: the other bonus stages.
+- **Not done**: the cartridge's vibration; other countries' versions.

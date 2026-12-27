@@ -34,7 +34,7 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.1"
+#define VERSION      "4.2"
 
 static MobileApp app;
 static SDL_Window *win;
@@ -160,7 +160,7 @@ static uint8_t *read_file(const char *path, size_t *n)
 
 static bool known_ext(const char *name)
 {
-    static const char *const EXT[] = { ".gb", ".gbc", ".sgb", ".md", ".gen", ".bin", ".smd", ".sfc", ".smc", ".zip", ".ips", ".bps" };
+    static const char *const EXT[] = { ".gb", ".gbc", ".gba", ".sgb", ".md", ".gen", ".bin", ".smd", ".sfc", ".smc", ".zip", ".ips", ".bps" };
     const char *e = strrchr(name, '.');
     for (size_t i = 0; e && i < sizeof EXT / sizeof *EXT; i++) if (!strcasecmp(e, EXT[i])) return true;
     return false;
@@ -872,7 +872,7 @@ static uint8_t game_buttons(void)
 
 static const char *const GAMES[APP_GAMES] = { "Pokemon Pinball", "Pokemon Pinball Generations", "Super Robot Pinball", "Little Mermaid II",
     "Kirby's Pinball Land", "Revenge of the 'Gator", "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crue Ball", "Battle Pinball",
-    "Jaki Crush", "Pinball Dreams", "Pinball Fantasies" };
+    "Jaki Crush", "Pinball Dreams", "Pinball Fantasies", "Pokemon Ruby & Sapphire" };
 
 enum { M_RESUME, M_VIEW, M_WIDTH, M_LOOK, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_FPS, M_RESTART, M_QUIT, M_N };
 static int menu_at, list_at;
@@ -1289,9 +1289,11 @@ int main(int argc, char **argv)
     app.ui.flippad = false;
     app.ui.sound = true;                        /* the device has its own buttons for it */
     app.ui.vibration = true;
-    if (!(app.wide_set >> APP_GAME_GATOR & 1)) {    /* a tall one: CLOSE-UP at first */
-        app.wide |= 1u << APP_GAME_GATOR;
-        if (app.pb && app.game == APP_GAME_GATOR) { app.ui.full_width = true; pb_set_full_width(app.pb, true); }
+    static const int CLOSE[] = { APP_GAME_GATOR, APP_GAME_RUBY };       /* tall ones: CLOSE-UP at first (Ruby & Sapphire: it is quicker too) */
+    for (int i = 0; i < 2; i++) {
+        if (app.wide_set >> CLOSE[i] & 1) continue;
+        app.wide |= 1u << CLOSE[i];
+        if (app.pb && app.game == CLOSE[i]) { app.ui.full_width = true; pb_set_full_width(app.pb, true); }
     }
     port_load();
     if (!video_open(w, h)) return 1;

@@ -1,5 +1,5 @@
 /*
- * crew.h - a few jobs of a frame done at once: the calling thread and two others.
+ * crew.h - a few jobs of a frame done at once: the calling thread and two others (three: crew_open3).
  *
  *   crew_open(&c, fn)            the threads (none, if the system gives none: the caller then does it all)
  *   crew_job(&c, job)            before crew_start, for each
@@ -18,7 +18,7 @@
 
 typedef struct {
     void (*fn)(void *job);
-    pthread_t th[2];
+    pthread_t th[3];
     int threads;
     pthread_mutex_t m;
     pthread_cond_t go, done;
@@ -45,15 +45,17 @@ static inline void crew_work(Crew *c, bool wait)
 
 static void *crew_thread(void *arg) { crew_work((Crew *)arg, true); return NULL; }
 
-static inline void crew_open(Crew *c, void (*fn)(void *))
+static inline void crew_open_n(Crew *c, void (*fn)(void *), int most)
 {
     c->fn = fn;
     pthread_mutex_init(&c->m, NULL);
     pthread_cond_init(&c->go, NULL);
     pthread_cond_init(&c->done, NULL);
     c->open = true;
-    while (c->threads < 2 && pthread_create(&c->th[c->threads], NULL, crew_thread, c) == 0) c->threads++;
+    while (c->threads < most && pthread_create(&c->th[c->threads], NULL, crew_thread, c) == 0) c->threads++;
 }
+static inline void crew_open(Crew *c, void (*fn)(void *)) { crew_open_n(c, fn, 2); }
+static inline void crew_open3(Crew *c, void (*fn)(void *)) { crew_open_n(c, fn, 3); }
 
 static inline void crew_job(Crew *c, void *job) { if (c->n < CREW_JOBS) c->job[c->n++] = job; }
 

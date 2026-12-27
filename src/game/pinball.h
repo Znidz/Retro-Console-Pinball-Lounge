@@ -110,6 +110,7 @@ typedef struct {
     Backdrop *back;                      /* 3.9: the same for the Game Boy games (backdrop.h) */
     MdWall *wall;                        /* 3.8: the background of its title and menus (mdwall.h) */
     bool md_owner;                       /* this one opened the Mega Drive (and closes it) */
+    struct AgTall *ag;                   /* 4.2: a Game Boy Advance game (ag.h, agtall.h), else NULL; not in snapshots */
     SnTall *sn;                          /* 3.5: a Super Nintendo game (sn.h, sntall.h), else NULL; not in snapshots */
     /* 3.0: the flippers out of the console's view, as last seen up and down (pinball.c, flip_keep); not in snapshots */
     struct FlipKeep *fk;
@@ -131,6 +132,8 @@ int  pb_md_rom(const uint8_t *rom, size_t size);
 /* the same of the Super Nintendo's (Battle Pinball, Jaki Crush, Pinball Dreams, Pinball Fantasies: sntall.h): SNT_*, else 0 */
 int  pb_sn_game(const Pinball *pb);
 int  pb_sn_rom(const uint8_t *rom, size_t size);
+/* 4.2: the same for a Game Boy Advance ROM: AGT_POKEMON (agtall.h), 0: not one of the app's */
+int pb_ag_rom(const uint8_t *rom, size_t size);
 bool pb_is_gator(const Pinball *pb);            /* Revenge of the 'Gator (its whole table too: kirby.h) */
 /* the size the phone's layout is made for, whatever the picture of the moment (a game with a tall table: its menus and
  * screens get the same scale, the controls stay where they are); 0 x 0: the picture's own */
@@ -151,7 +154,7 @@ void pb_set_rows(Pinball *pb, int y0, int y1);
 bool pb_rows(Pinball *pb, int *y0, int *y1);
 void pb_more_rows(Pinball *pb, int y0, int y1);
 /* 4.1: one picture of two may be left out. Not where the game shows things in every second one (30 Hz flicker, deflicker.h: Devil Crash): they
- * would be there always, or never. Psycho Pinball has none */
+ * would be there always, or never. Psycho Pinball has none; Ruby & Sapphire, less than 20 pixels now and then */
 bool pb_may_skip(const Pinball *pb);
 /* 3.8: a title or a menu whose background goes on beyond the picture: *w columns by *h lines, repeated both ways from the
  * picture's corner, moving with it (NULL: none) */

@@ -50,6 +50,8 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 | `src/sn/snline.c` | a line of the Super Nintendo's picture, of any width |
 | `src/sn/battle.c` | Battle Pinball: the three boards of a stage as one tower, the others alive |
 | `src/sn/sntall.c` | Super Nintendo tables as one tall picture, their parts out of view alive (echoes) |
+| `src/ag/ag.c`, `ag.h` | the Game Boy Advance (mGBA, in `src/ag/mgba/`) behind a few calls; many machines at once |
+| `src/ag/agtall.c` | Pokémon Ruby & Sapphire: a table as one tall picture, its parts out of view shown by *twins* |
 | `src/game/pinball.c` | the `pb_*` interface, Pokémon Pinball, the flippers out of view (`flip_keep`) |
 | `src/game/srp.c`, `kirby.c`, `mermaid.c` | Super Robot Pinball; Kirby and Revenge of the 'Gator; Little Mermaid II |
 | `platform/mobile/app.c` | the app: ROMs, patches, saves, settings, menu actions |
@@ -96,4 +98,8 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - **A picture drawn by our own OpenGL into one of SDL's has red first**: an ARGB one came out with red and blue the wrong way round (the turned screen of a handheld).
 - **An SDL picture whose fourth byte is 0 adds no light** (`SDL_BLENDMODE_ADD` counts it): the looks were dim. Use a kind without that byte.
 - **A picture that is not shown can matter** (4.1): what flickers at 30 Hz is in every second one; left out, it is always there or never.
+- **A game's rules can look at the camera** (4.2: the cells of a creature to catch are shown when the camera is back under them): a copy whose camera is held elsewhere runs ahead. Look for every test of the camera in the rules, and carry over what a copy does not do.
+- **A sprite's place on the Game Boy Advance counts 256 rows**: what the game draws without looking at the camera is also on the screen of a copy 256 rows away (a second ball, a second EVOLUTION).
+- **Registers change on the way down the screen**: read at the end of a frame they are the last lines'. The dark behind "WAS CAUGHT" was missing.
+- **SDL's desktop OpenGL leaves its row length set** (`GL_UNPACK_ROW_LENGTH`): our own uploads came out scrambled. Check the handheld version with both `SDL_RENDER_DRIVER=opengl` and `opengles2`.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

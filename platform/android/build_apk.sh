@@ -127,6 +127,10 @@ build_lib() {
     for f in $(find src/sn -name '*.c' ! -name sn_none.c | sort); do
         "$CC" $SN_CFLAGS -c "$f" -o "$O/sn_$(basename "$f" .c).o"
     done
+    # the Game Boy Advance: mGBA (src/ag/mgba, MPL 2.0) and its front end
+    for f in $(find src/ag -name '*.c' ! -name ag_none.c | sort); do
+        "$CC" $SN_CFLAGS -include src/ag/ag_build.h -Isrc/ag/mgba/include -Isrc/ag/mgba/src -c "$f" -o "$O/ag_$(echo "${f%.c}" | tr / _).o"
+    done
     [ -z "$ASM" ] || "$CC" $CFLAGS -c "$ASM" -o "$O/$(basename "$ASM" .S).o"
 
     # stub system libraries: one empty function per symbol the code uses

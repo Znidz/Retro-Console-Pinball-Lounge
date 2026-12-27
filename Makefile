@@ -48,9 +48,17 @@ build/sn.a: $(SN_SRC) $(wildcard src/sn/*.h src/sn/lakesnes/*.h) src/core/crew.h
 	rm -rf build/snobj && mkdir -p build/snobj
 	for f in $(SN_SRC); do w=; case $$f in */lakesnes/*) w=-w ;; esac; $(CC) $(SN_CFLAGS) $$w -c $$f -o build/snobj/sn_$$(basename $$f .c).o || exit 1; done
 	ar rcs $@ build/snobj/*.o
-GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c src/game/backdrop.c build/md.a build/sn.a
+# the Game Boy Advance: mGBA (src/ag/mgba, MPL 2.0) and its front end; the options are in src/ag/ag_build.h
+AG_SRC := $(sort $(filter-out src/ag/ag_none.c,$(shell find src/ag -name '*.c')))
+AG_CFLAGS = -O2 -std=gnu11 -Wall -Wextra -include src/ag/ag_build.h -Isrc/ag/mgba/include -Isrc/ag/mgba/src
+build/ag.a: $(AG_SRC) $(wildcard src/ag/*.h) src/core/crew.h | build
+	rm -rf build/agobj && mkdir -p build/agobj
+	for f in $(AG_SRC); do w=; case $$f in */mgba/*) w=-w ;; esac; $(CC) $(AG_CFLAGS) $$w -c $$f -o build/agobj/$$(echo $${f%.c} | tr / _).o || exit 1; done
+	rm -f $@
+	ar rcs $@ build/agobj/*.o
+GAME   = src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c src/game/backdrop.c build/md.a build/sn.a build/ag.a
 MOBILE = platform/mobile/app.c platform/mobile/ui.c platform/mobile/design.c platform/mobile/screen.c
-HDRS   = $(wildcard src/core/*.h src/md/*.h src/sn/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
+HDRS   = $(wildcard src/core/*.h src/md/*.h src/sn/*.h src/ag/*.h src/game/*.h src/front/*.h platform/mobile/*.h)
 
 all: tools windows
 

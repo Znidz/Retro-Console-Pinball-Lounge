@@ -10,18 +10,18 @@ On the original consoles a small window scrolled after the ball. Here you see th
 
 > **You need your own ROMs.** No game is included here or in the app. Please don't add ROMs to this repository, its issues or its releases.
 
-## Ten reasons to play
+## What it does
 
-1. **The whole table on one screen.** No more scrolling after the ball. Prefer it close up? FULL WIDTH follows the ball.
-2. **Ten games from five consoles**: Game Boy, Game Boy Color, Game Boy Advance, Mega Drive and Super Nintendo.
-3. **Tables that stay alive.** Lights, creatures and flippers keep moving where the original console drew nothing.
-4. **The real games.** Physics, rules and scoring are untouched.
-5. **Vibration you can read**: it tells what the ball hit, and how hard.
-6. **Play your way**: buttons in the style of each console, a clear screen with taps and swipes, or a gamepad.
-7. **Retro screen filters**: Game Boy dots and LCDs, scanlines, S-Video and RF televisions.
-8. **Online leaderboards** for [today, this week, this month and all time](https://pinball-scores-7hz.pages.dev). No account, only a nickname.
-9. **Easy to set up.** Point it at a folder of your ROMs: games are recognised, colour patches applied, and each game goes on where you left it.
-10. **On handhelds too**: a PortMaster version for the R36S and others like it, which can be played upright.
+1. Shows the whole table at once, or a closer view that follows the ball.
+2. Plays ten games from the Game Boy, Game Boy Color, Game Boy Advance, Mega Drive and Super Nintendo.
+3. Keeps the rest of the table moving while the ball is elsewhere, which the consoles didn't.
+4. Leaves the physics, rules and scoring as they were.
+5. Vibrates according to what the ball hit, and how hard.
+6. Has buttons styled after each console. You can also hide them and tap the screen, or use a gamepad.
+7. Includes a few screen filters: Game Boy dots and LCDs, scanlines, and televisions on S-Video or RF.
+8. Has [online leaderboards](https://pinball-scores-7hz.pages.dev) for the day, week, month and all time, if you want them. There's no account, just a nickname.
+9. Finds the games in your ROM folder, applies colour patches, and picks up each game where you left off.
+10. Also runs on the R36S and similar handhelds through PortMaster, upright if you like. This one is still a test version.
 
 ## Screenshots
 

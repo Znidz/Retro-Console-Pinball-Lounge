@@ -42,7 +42,7 @@ Starts that work: `go:4000:sa` for Super Robot Pinball and Pokémon Pinball, `go
 | Tool | Checks |
 |---|---|
 | `make test ROM=...` | pacing, motion, the Android glue, long Pokémon games with consistency checks |
-| `build/androidmock ROM` | `main_android.c` on a fake Android (JNI, EGL, AAudio): lifecycle, files, threads, the size of the phone |
+| `build/androidmock ROM` | `main_android.c` on a fake Android (JNI, EGL, AAudio): lifecycle, files, threads, the size of the phone, the vibration (`MOCK_VIB=0`, `1` or `2`: a poorer or a better motor) |
 | `build/mdprobe` | looks inside a Mega Drive game (see its first comment) |
 | `srpscan`, `srptall`, `srpplay` | Super Robot Pinball's tall picture against the real screen |
 

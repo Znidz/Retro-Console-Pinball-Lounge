@@ -14,7 +14,7 @@ On the original consoles you saw a small window that scrolled after the ball. He
 |---|---|---|
 | Game Boy | Super Robot Pinball (English patch) | The whole table |
 | | Pokémon Pinball (US) | Both halves of each table together |
-| | Pokémon Pinball Generations 1.6 | Both halves of each table together |
+| | Pokémon Pinball Generations 1.6 | Both halves of each table together. Add your Pokémon Pinball ROM and the patch, in any order; it then takes the original's place in the list |
 | | Kirby's Pinball Land, original or DX | Three floors in one table |
 | | Revenge of the 'Gator, original or Gator Gold | Four floors in one table |
 | | Little Mermaid II: Pinball Frenzy | The whole table |

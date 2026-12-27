@@ -34,7 +34,7 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.5"
+#define VERSION      "4.6"
 
 static MobileApp app;
 static SDL_Window *win;
@@ -1117,7 +1117,7 @@ static void draw_menu(void)
 static int games_here(int *list)
 {
     int n = 0;
-    for (int g = 0; g < APP_GAMES; g++) if (app.installed[g]) list[n++] = g;
+    for (int g = 0; g < APP_GAMES; g++) if (app_shown(&app, g)) list[n++] = g;
     return n;
 }
 
@@ -1440,7 +1440,7 @@ int main(int argc, char **argv)
     pacer_reset(&pacer);
     bool was = false;
     double vsync = now_s();
-    for (int g = 0, n = 0; g < APP_GAMES; g++) if (app.installed[g]) { if (g == app.game) list_at = n; n++; }
+    for (int g = 0, n = 0; g < APP_GAMES; g++) if (app_shown(&app, g)) { if (g == app.game) list_at = n; n++; }
 
     while (!stop && !app.quit) {
         double t = now_s();

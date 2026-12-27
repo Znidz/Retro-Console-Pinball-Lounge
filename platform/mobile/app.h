@@ -77,6 +77,7 @@ typedef struct {
      * says what was added at the end. A game installed already is left as it is; a file that is no game is skipped. */
     bool batch, batch_auto;
     int batch_added;
+    bool batch_original;            /* Pokemon Pinball is one of them: not counted if Generations comes with it (app_shown) */
     bool sound_changed;             /* the platform must open/close its audio stream */
     NdScreen scr;                   /* the whole screen, one picture (screen.h) */
     uint32_t frame_seq;
@@ -105,6 +106,9 @@ bool app_has_rom(const MobileApp *a, const uint8_t *data, size_t size);
  * nothing when nothing is new) */
 void app_batch_begin(MobileApp *a, bool auto_scan);
 void app_batch_end(MobileApp *a);
+/* 4.6: the game is installed and offered to play: not Pokemon Pinball where Generations is, which has its two tables and two more (the
+ * user's wish). Its ROM and its saves stay: the patch of Generations is applied to that ROM */
+bool app_shown(const MobileApp *a, int game);
 bool app_has_game(const MobileApp *a);
 bool app_running(const MobileApp *a);           /* game loaded and not in the menu */
 void app_layout(MobileApp *a, int width, int height);

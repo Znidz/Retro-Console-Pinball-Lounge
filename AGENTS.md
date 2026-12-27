@@ -110,4 +110,5 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - **Measure before translating a ROM**: the games' own code was a small part of the frame; drawing, waiting loops and copies were the rest (4.3).
 - **A ball still for one frame may be a frame the game missed**, not a stop (Psycho Pinball, 4.5).
 - **Check what the code already does before saying a game lacks it**: the Little Mermaid's cartridge has a motor, and it was used (4.5).
+- **Files come in any order**: a patch before its ROM was kept and never applied, or thrown away with another game installed (Generations, 4.6). Try both orders, one by one and as a folder.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

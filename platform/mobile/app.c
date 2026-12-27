@@ -244,11 +244,14 @@ static bool state_load(MobileApp *a, const char *name)
 
 /* ------------------------------------------------------------------ the game */
 
+bool app_shown(const MobileApp *a, int g) { return a->installed[g] && !(g == APP_GAME_POKEMON && a->installed[APP_GAME_GENERATIONS]); }
+
 /* what the picker and the menu know of the games installed */
 static void sync_picker(MobileApp *a)
 {
     int n = 0;
-    for (int g = 0; g < APP_GAMES; g++) { a->ui.picker_installed[g] = a->installed[g]; n += a->installed[g]; }
+    for (int g = 0; g < APP_GAMES; g++) { a->ui.picker_installed[g] = app_shown(a, g); n += a->installed[g]; }
+    a->ui.picker_hidden[APP_GAME_POKEMON] = a->installed[APP_GAME_GENERATIONS];
     a->ui.other_game = n > 0;
 }
 
@@ -325,10 +328,10 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     for (int g = 0; g < APP_GAMES; g++) {
         game_path(a, g, "rom.gbc", p, sizeof p);
         a->installed[g] = !(APP_ASIDE >> g & 1) && file_exists(p);
-        if (a->installed[g]) { count++; only = g; }
     }
+    for (int g = 0; g < APP_GAMES; g++) if (app_shown(a, g)) { count++; only = g; }
     a->gen = a->game == APP_GAME_GENERATIONS;
-    a->ui.picker_current = a->installed[a->game] ? a->game : -1;
+    a->ui.picker_current = app_shown(a, a->game) ? a->game : -1;
     sync_picker(a);
     if (count == 1) {                                   /* one game only: nothing to choose */
         pick_game(a, only);
@@ -866,11 +869,14 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
         game_path(a, game, "base.gbc", p, sizeof p);
         if (base) write_all(p, base, base_n); else if (!patched && !(other && file_exists(p))) write_all(p, data, size);     /* (other: the original stays) */
     }
-    if (a->batch) {                                     /* installed, not started */
+    bool behind = game == APP_GAME_POKEMON && a->installed[APP_GAME_GENERATIONS];        /* (not shown: app_shown) */
+    if (a->batch || behind) {                           /* installed, not started */
         if (other) saves_to_original(a, game);
         free(copy);
         a->installed[game] = true;
-        a->batch_added++;
+        if (behind) say(a, "Pokémon Pinball kept. Pokémon Pinball Generations is shown in its place", 5);
+        else if (!(gen && a->batch_original)) a->batch_added++;
+        if (game == APP_GAME_POKEMON) a->batch_original = !behind;
         return true;
     }
     if (a->pb) app_suspend(a);                          /* the game played: kept to come back to */
@@ -893,10 +899,37 @@ static bool install_rom(MobileApp *a, const uint8_t *data, size_t size, bool pat
     return true;
 }
 
+/* Pokemon Pinball Generations (malloc) if this IPS patch makes it of this ROM, else NULL */
+static uint8_t *generations(const uint8_t *us, size_t n, const uint8_t *ips, size_t size, size_t *pn)
+{
+    *pn = 0;
+    uint8_t *gen = ips_apply(us, n, ips, size, pn);
+    if (!gen) return NULL;
+    char sha[41];
+    pb_sha1_hex(gen, *pn, sha);
+    const PbRom *r = pb_rom_profile(sha);
+    if (r && r->id == PB_ROM_GENERATIONS) return gen;
+    free(gen);
+    return NULL;
+}
+
 /* A patch file opened: for the game its name speaks of, or the one its checksum says, or the only one of the games it
  * can be for. Kept, and applied now when the original ROM is installed, else when it is added. */
 static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const char *name)
 {
+    /* the patch of Pokemon Pinball Generations (IPS, for the US ROM) */
+    if (is_ips(data, size) && a->installed[APP_GAME_POKEMON]) {
+        size_t n, pn;
+        char p[600];
+        game_path(a, APP_GAME_POKEMON, "rom.gbc", p, sizeof p);
+        uint8_t *us = read_all(p, &n, 8u << 20), *gen = us ? generations(us, n, data, size, &pn) : NULL;
+        free(us);
+        if (gen) {                                      /* (in a folder looked at again: installed already) */
+            bool ok = (a->batch && a->installed[APP_GAME_GENERATIONS]) || install_rom(a, gen, pn, true, NULL, 0);
+            free(gen);
+            return ok;
+        }
+    }
     if (a->batch)                                       /* a patch kept already (the folder looked at again): nothing to do */
         for (int k = 0; k < PATCH_SLOTS; k++) {
             int pg;
@@ -907,23 +940,6 @@ static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const c
             if (same) return true;
         }
     int want = name_hint(name);
-    /* the patch of Pokemon Pinball Generations (IPS, for the US ROM) */
-    if (want < 0 && is_ips(data, size) && a->installed[APP_GAME_POKEMON]) {
-        char p[600];
-        game_path(a, APP_GAME_POKEMON, "rom.gbc", p, sizeof p);
-        size_t n;
-        uint8_t *us = read_all(p, &n, 8u << 20);
-        size_t pn = 0;
-        uint8_t *gen = us ? ips_apply(us, n, data, size, &pn) : NULL;
-        free(us);
-        if (gen) {
-            char sha[41];
-            pb_sha1_hex(gen, pn, sha);
-            const PbRom *r = pb_rom_profile(sha);
-            if (r && r->id == PB_ROM_GENERATIONS) { bool ok = install_rom(a, gen, pn, true, NULL, 0); free(gen); return ok; }
-            free(gen);
-        }
-    }
     uint8_t *base[APP_GAMES] = { 0 };
     size_t bn[APP_GAMES] = { 0 };
     int pick = -1, tried = 0;
@@ -943,7 +959,10 @@ static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const c
     if (pick >= 0) {
         size_t on;
         uint8_t *r = patch_for_base(base[pick], bn[pick], pick, data, size, &on);
-        if (!r) {
+        if (!r && want < 0 && !a->installed[APP_GAME_POKEMON]) {        /* 4.6: Generations' maybe, its ROM still to come */
+            patch_store(a, data, size, -1);
+            say(a, "Patch kept. Now add the ROM of its game", 5);
+        } else if (!r) {
             say(a, "This patch does not fit the ROM of that game", 5);
             ok = false;
         } else {
@@ -958,7 +977,7 @@ static bool import_patch(MobileApp *a, const uint8_t *data, size_t size, const c
         say(a, msg, 5);
     } else {
         patch_store(a, data, size, -1);
-        say(a, "Patch kept. If it is for Kirby, Gator or Mermaid, add that ROM; or put the game's name in the file name", 6);
+        say(a, "Patch kept. Now add the ROM of its game: Pokémon Pinball, Kirby, Gator or Mermaid", 6);
     }
     for (int g = 0; g < APP_GAMES; g++) free(base[g]);
     return ok;
@@ -995,6 +1014,24 @@ bool app_import_rom_named(MobileApp *a, const uint8_t *data, size_t size, const 
             if (r) { bool ok = install_rom(a, r, on, true, data, size); free(r); return ok; }
         }
     }
+    char sha[41];
+    pb_sha1_hex(data, size, sha);
+    const PbRom *rom = pb_rom_profile(sha);
+    if (rom && rom->id != PB_ROM_GENERATIONS && !a->installed[APP_GAME_GENERATIONS])        /* 4.6: Generations' patch came before the ROM */
+        for (int k = PATCH_SLOTS - 1; k >= 0; k--) {
+            int pg;
+            size_t pn, gn;
+            uint8_t *pt = patch_load(a, k, &pg, &pn), *gen = pt && is_ips(pt, pn) ? generations(data, size, pt, pn, &gn) : NULL;
+            free(pt);
+            if (!gen) continue;
+            bool batch = a->batch, ok;
+            a->batch = true;                                        /* (the original: installed, not started) */
+            ok = install_rom(a, data, size, false, NULL, 0);
+            a->batch = batch;
+            ok = ok && install_rom(a, gen, gn, true, NULL, 0);
+            free(gen);
+            return ok;
+        }
     return install_rom(a, data, size, false, NULL, 0);
 }
 
@@ -1022,6 +1059,7 @@ void app_batch_begin(MobileApp *a, bool auto_scan)
     a->batch = true;
     a->batch_auto = auto_scan;
     a->batch_added = 0;
+    a->batch_original = false;
 }
 
 void app_batch_end(MobileApp *a)
@@ -1096,7 +1134,7 @@ static void open_picker(MobileApp *a)
     if (a->pb) { app_suspend(a); pb_free(a->pb); free(a->pb); a->pb = NULL; }
     ui_open_menu(&a->ui, false);
     sync_picker(a);
-    a->ui.picker_current = a->game;
+    a->ui.picker_current = app_shown(a, a->game) ? a->game : -1;
     a->ui.picker_hot = -1;
     a->ui.picker = true;
     a->ui.no_rom = false;

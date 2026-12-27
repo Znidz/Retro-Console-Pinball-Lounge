@@ -176,6 +176,7 @@ typedef struct {
     /* the game picker (start, and the menu entry GAME): the games, the ones installed tappable */
     bool picker;
     bool picker_installed[UI_GAMES];
+    bool picker_hidden[UI_GAMES];   /* 4.6: no row for this one (app_shown) */
     bool can_folder;                /* the platform can read a folder of games: ADD A FOLDER beside ADD GAMES */
     int picker_current;             /* the game played last, or -1 */
     int picker_hot;

@@ -664,6 +664,14 @@ static const struct { int game; const char *name; } PICK[UI_PICK_GAMES] = {
 #endif
 };
 
+/* the rows shown, as indexes in PICK (4.6: Pokemon Pinball has none where Generations is) */
+static int pick_rows(const Ui *ui, int *row)
+{
+    int n = 0;
+    for (int i = 0; i < UI_PICK_GAMES; i++) if (!ui->picker_hidden[PICK[i].game]) row[n++] = i;
+    return n;
+}
+
 /* the button of row i: x, y, w, h (the same for the drawing and the touches) */
 static UiRect pick_rect(const Ui *ui, int i)
 {
@@ -675,7 +683,8 @@ static UiRect pick_rect(const Ui *ui, int i)
     if (ui->W - 2 * m > px * 230) m = floorf((ui->W - px * 230) / 2);           /* a tablet: no wider than the menu's box */
     float top = (float)ui->inset_t + ui->H * 0.04f + px * 46;                   /* under CHOOSE A GAME (draw_picker) */
     float bottom = ui->H - ui->inset_b - ui->H * 0.02f - px * 52;               /* over the help */
-    float row = fminf(px * 38, (bottom - top) / (UI_PICK_GAMES + 1));
+    int rows[UI_PICK_GAMES];
+    float row = fminf(px * 38, (bottom - top) / (pick_rows(ui, rows) + 1));
     float w = ui->W - 2 * m, h = floorf(row * 0.84f), gap = row - h;
     UiRect r = { m, top + i * (h + gap), w, h };
     return r;
@@ -684,7 +693,8 @@ static UiRect pick_rect(const Ui *ui, int i)
 /* the buttons under the games: ADD A GAME, or ADD GAMES and ADD A FOLDER side by side (k: 0, 1) */
 static UiRect add_rect(const Ui *ui, int k)
 {
-    UiRect r = pick_rect(ui, UI_PICK_GAMES);
+    int rows[UI_PICK_GAMES];
+    UiRect r = pick_rect(ui, pick_rows(ui, rows));
     r.h *= 0.72f;
     if (!ui->can_folder) return r;
     float gap = r.w * 0.04f;
@@ -693,12 +703,13 @@ static UiRect add_rect(const Ui *ui, int k)
     return r;
 }
 
-/* the game under (x, y), UI_PICK_GAMES: ADD A GAME (or ADD GAMES), UI_PICK_GAMES + 1: ADD A FOLDER, -1: none */
+/* the game under (x, y): its index in PICK; UI_PICK_GAMES: ADD A GAME (or ADD GAMES), UI_PICK_GAMES + 1: ADD A FOLDER, -1: none */
 static int pick_hit(const Ui *ui, float x, float y)
 {
-    for (int i = 0; i < UI_PICK_GAMES; i++) {
+    int rows[UI_PICK_GAMES], n = pick_rows(ui, rows);
+    for (int i = 0; i < n; i++) {
         UiRect r = pick_rect(ui, i);
-        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return i;
+        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return rows[i];
     }
     for (int k = 0; k < (ui->can_folder ? 2 : 1); k++) {
         UiRect r = add_rect(ui, k);
@@ -721,8 +732,10 @@ static void draw_picker(const Ui *ui, UiList *l)
     for (int i = 0; i < UI_PICK_GAMES; i++) while (big > px && text_w(PICK[i].name, big) > inner) big -= 1;
     if (r0.h < (FONT_H * big + FONT_H * px + px * 9)) big = px;                 /* short rows: a name and its line under it */
     bool line = r0.h < 2 * FONT_H * px + px * 9;                                /* shorter: both on one line, at its two ends (3.5) */
-    for (int i = 0; i < UI_PICK_GAMES; i++) {
-        UiRect r = pick_rect(ui, i);
+    int rows[UI_PICK_GAMES], n = pick_rows(ui, rows);
+    for (int k = 0; k < n; k++) {
+        int i = rows[k];
+        UiRect r = pick_rect(ui, k);
         bool on = ui->picker_installed[PICK[i].game], hot = ui->picker_hot == i, last = on && PICK[i].game == ui->picker_current;
         push_box(l, r, px * 5, !on ? COL_PANEL : hot ? COL_HOT : COL_ROW, !on ? COL_LINE : last ? COL_ACCENT : COL_EDGE, px);
         const char *sub = !on ? "NOT ADDED" : last ? "LAST PLAYED" : NULL;

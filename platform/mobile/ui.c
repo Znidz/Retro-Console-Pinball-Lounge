@@ -9,6 +9,7 @@
  * screen under the game plays the flippers (B and A in the game's menus) and the game is touched as
  * GAME TOUCH says (in the game's menus, its thirds are the left arrow, up and the right arrow).
  */
+#include "version.h"
 #include "ui.h"
 #include "../../src/front/font5x7.h"
 #include "../../src/game/pinball.h"
@@ -228,7 +229,7 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     case UI_ENTRY_VIBRATION: *value = ui->vibration == UI_VIBRATION_FULL ? "FULL" : ui->vibration ? "LIGHT" : "OFF"; return "VIBRATION";
     case UI_ENTRY_SOUND: *value = ui->sound ? "ON" : "OFF"; return "SOUND";
     case UI_ENTRY_FILTER: *value = ui_filter_name(ui->filter); return "SCREEN FILTER";
-    case UI_ENTRY_ABOUT: return "ABOUT";
+    case UI_ENTRY_ABOUT: *value = "VERSION " LOUNGE_VERSION; return "ABOUT";
     default: return "QUIT";
     }
 }
@@ -749,7 +750,7 @@ static void draw_picker(const Ui *ui, UiList *l)
     push_text_c(l, cx, y + px * 9, ts, COL_ACCENT, "Retro Console Pinball Lounge");
     push_ball(l, cx - tw / 2 - d * 1.1f, y + px * 9, d);
     push_ball(l, cx + tw / 2 + d * 1.1f, y + px * 9, d);
-    push_text_c(l, cx, y + px * 32, px, COL_DIM, "CHOOSE A GAME");
+    push_text_c(l, cx, y + px * 32, px, COL_DIM, "CHOOSE A GAME  -  VERSION " LOUNGE_VERSION);
     /* one size for every name: whole pixels, the largest the longest one fits in */
     float inner = r0.w - 2 * px * 6, big = px * 2;
     for (int i = 0; i < UI_PICK_GAMES; i++) while (big > px && text_w(PICK[i].name, big) > inner) big -= 1;

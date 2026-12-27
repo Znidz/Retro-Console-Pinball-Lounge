@@ -19,6 +19,7 @@
 #include "crt_gl.h"
 #include "../mobile/shell.h"
 #include "../mobile/app.h"
+#include "../mobile/version.h"
 #include "../../src/front/pacing.h"
 #include "../../src/front/font5x7.h"
 #include <dirent.h>
@@ -34,7 +35,6 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.7"
 
 static MobileApp app;
 static SDL_Window *win;
@@ -43,8 +43,8 @@ static int out_w, out_h;                /* the screen */
 static int scr_w, scr_h;                /* the picture made for it: turned, its sides change places */
 static volatile sig_atomic_t stop;
 
-/* turn: 0, 1 (its top to the right), 2 (to the left). sides: 0 black, 1 filled, 2 a console, for the Game Boy's games. tv, stretch: WIDTH, a bit for each game (APP_GAME_*) */
-static struct { int turn, sides, swap_ab, fps; unsigned tv, stretch; } set = { .sides = 1, .fps = 1 };
+/* turn: 0, 1 (its top to the right), 2 (to the left). sides: 0 black, 1 filled, 2 a console, for the Game Boy's games. tv, stretch: WIDTH, a bit for each game (APP_GAME_*). soft: LOW PASS FILTER (4.9), 0 off, 1, 2 */
+static struct { int turn, sides, swap_ab, fps, soft; unsigned tv, stretch; } set = { .sides = 1, .fps = 1 };
 
 /* A clock in seconds */
 static double now_s(void)
@@ -73,6 +73,7 @@ static void port_load(void)
         if (!strcmp(k, "sides") && v >= 0 && v < 3) set.sides = v;
         if (!strcmp(k, "swap_ab")) set.swap_ab = v != 0;
         if (!strcmp(k, "fps")) set.fps = v != 0;
+        if (!strcmp(k, "soft") && v >= 0 && v < 3) set.soft = v;
         if (!strcmp(k, "tv")) set.tv = (unsigned)v;
         if (!strcmp(k, "stretch")) set.stretch = (unsigned)v;
     }
@@ -86,7 +87,7 @@ static void port_save(void)
     port_path(p, sizeof p);
     FILE *f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "turn %d\nsides %d\nswap_ab %d\nfps %d\ntv %d\nstretch %d\n", set.turn, set.sides, set.swap_ab, set.fps, (int)set.tv, (int)set.stretch);
+    fprintf(f, "turn %d\nsides %d\nswap_ab %d\nfps %d\nsoft %d\ntv %d\nstretch %d\n", set.turn, set.sides, set.swap_ab, set.fps, set.soft, (int)set.tv, (int)set.stretch);
     fclose(f);
 }
 
@@ -110,12 +111,30 @@ static atomic_bool playing;
 static SoundPacer sound;
 static Pacer pacer;
 
+/* LOW PASS FILTER (4.9, the user's wish): the highs softened, 6 dB an octave. It is the Mega Drive core's own (src/md/gpgx/system.c, off there: only that
+ * console would have it), on the sound of every game: LIGHT is its usual 60%, from about 4 kHz on, STRONG 80%, from about 1.7 kHz. What is under that
+ * keeps its loudness, and nothing can be louder than it was. On the sound card's thread */
+static atomic_int lpf;
+static void low_pass(int16_t *s, int n)
+{
+    static const int KEEP[3] = { 0, 19661, 26214 };                 /* of 32768: what stays of the sample before */
+    static int32_t y[2];                                            /* with 12 bits more, so that a quiet sound does not stick */
+    const int keep = KEEP[atomic_load_explicit(&lpf, memory_order_relaxed)];
+    if (!keep) { if (n > 0) for (int c = 0; c < 2; c++) y[c] = s[(n - 1) * 2 + c] * 4096; return; }     /* (turned on later: from where the sound is) */
+    for (int i = 0; i < n * 2; i++) {
+        int32_t x = s[i] * 4096;
+        y[i & 1] = (int32_t)(x + ((int64_t)y[i & 1] - x) * keep / 32768);
+        s[i] = (int16_t)((y[i & 1] + 2048) >> 12);
+    }
+}
+
 /* SDL asks for sound */
 static void audio_cb(void *u, Uint8 *out, int bytes)
 {
     (void)u;
     int n = bytes / 4;
     if (app_audio_pull(&app, (int16_t *)out, n) < n && atomic_load(&playing)) atomic_fetch_add(&gaps, 1);
+    low_pass((int16_t *)out, n);
     atomic_fetch_add(&pulled, (uint64_t)n);
 }
 
@@ -1027,7 +1046,7 @@ static const char *const GAMES[APP_GAMES] = { "Pokemon Pinball", "Pokemon Pinbal
     "Kirby's Pinball Land", "Revenge of the 'Gator", "Psycho Pinball", "Devil Crash MD", "Dragon's Revenge", "Crue Ball", "Battle Pinball",
     "Jaki Crush", "Pinball Dreams", "Pinball Fantasies", "Pokemon Ruby & Sapphire" };
 
-enum { M_RESUME, M_VIEW, M_WIDTH, M_LOOK, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_FPS, M_RESTART, M_QUIT, M_N };
+enum { M_RESUME, M_VIEW, M_WIDTH, M_LOOK, M_SAVE, M_LOAD, M_GAME, M_TURN, M_SIDES, M_SWAP, M_SOFT, M_FPS, M_RESTART, M_QUIT, M_N };
 static int menu_at, list_at;
 static bool sure;                       /* START AGAIN: chosen once, asked once more */
 
@@ -1067,7 +1086,7 @@ static void turn(int by)
 static void menu_row(int i, char *out, size_t n)
 {
     static const char *const TURN[] = { "OFF", "RIGHT", "LEFT" };
-    static const char *const NAME[M_N] = { "RESUME", NULL, NULL, NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, "QUIT" };
+    static const char *const NAME[M_N] = { "RESUME", NULL, NULL, NULL, "QUICK SAVE", "QUICK LOAD", "CHANGE GAME", NULL, NULL, NULL, NULL, NULL, NULL, "QUIT" };
     switch (i) {
     case M_VIEW: snprintf(out, n, "VIEW: %s", view_name()); break;
     case M_WIDTH: {
@@ -1089,6 +1108,7 @@ static void menu_row(int i, char *out, size_t n)
     case M_TURN: snprintf(out, n, "TURN THE PICTURE: %s", TURN[set.turn]); break;
     case M_SIDES: snprintf(out, n, "SIDES: %s", !set.sides ? "BLACK" : set.sides == 2 && !app.ui.tv ? "CONSOLE" : "FILLED"); break;
     case M_SWAP: snprintf(out, n, "SWAP A AND B: %s", set.swap_ab ? "ON" : "OFF"); break;
+    case M_SOFT: snprintf(out, n, "LOW PASS FILTER: %s", set.soft > 1 ? "STRONG" : set.soft ? "LIGHT" : "OFF"); break;
     case M_FPS: snprintf(out, n, "SPEED COUNTER: %s", set.fps ? "ON" : "OFF"); break;
     case M_RESTART: snprintf(out, n, "%s", sure ? "START AGAIN: PRESS A ONCE MORE" : "START AGAIN"); break;
     default: snprintf(out, n, "%s", NAME[i]); break;
@@ -1115,6 +1135,7 @@ static void menu_keys(double t)
     case M_TURN: turn(side ? side : 1); break;
     case M_SIDES: set.sides = app.ui.tv ? !set.sides : (set.sides + (side < 0 ? 2 : 1)) % 3; port_save(); break;
     case M_SWAP: set.swap_ab = !set.swap_ab; in.held = ~0u; port_save(); break;
+    case M_SOFT: set.soft = (set.soft + (side < 0 ? 2 : 1)) % 3; atomic_store(&lpf, set.soft); port_save(); break;
     case M_FPS: set.fps = !set.fps; port_save(); break;
     case M_RESTART: if (sure) act(UI_ACT_RESET); sure = !sure; break;
     case M_QUIT: act(UI_ACT_QUIT); break;
@@ -1149,6 +1170,8 @@ static void draw_menu(void)
         if (i == menu_at) text(x - 10, y + i * gap, ">", GOLD);
         text(x, y + i * gap, s, i == menu_at ? INK : DIM);
     }
+    const char *v = "V" LOUNGE_VERSION;                             /* on the last row, at its end */
+    text((ov_w + 186 + 28) / 2 - 12 - text_w(v), y + (M_N - 1) * gap, v, DIM);
 }
 
 /* The games to choose from */
@@ -1185,7 +1208,7 @@ static void draw_picker(void)
         if (i == list_at) text(x - 10, y + i * gap, ">", GOLD);
         text(x, y + i * gap, GAMES[list[i]], i == list_at ? INK : DIM);
     }
-    text(x, y + n * gap + 1, "A: play   SELECT: quit", DIM);
+    text(x, y + n * gap + 1, "A: play   SELECT: quit   V" LOUNGE_VERSION, DIM);
 }
 
 /* ------------------------------------------------------------------ what it takes, for the counter and for log.txt */
@@ -1462,7 +1485,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "-script")) script = fopen(argv[i + 1], "r");
     }
     mkdir(data, 0755);
-    printf("Retro Console Pinball Lounge " VERSION ", handheld\n");
+    printf("Retro Console Pinball Lounge " LOUNGE_VERSION ", handheld\n");
     if (!sdl_load()) return 1;
     SDL_version v;
     SDL_GetVersion(&v);
@@ -1489,6 +1512,7 @@ int main(int argc, char **argv)
         if (app.pb && app.game == CLOSE[i]) { app.ui.full_width = true; pb_set_full_width(app.pb, true); }
     }
     port_load();
+    atomic_store(&lpf, set.soft);
     if (!video_open(w, h)) return 1;
     for (int i = 0; i < SDL_NumJoysticks(); i++)
         if (!SDL_IsGameController(i)) printf("buttons: %s is not in the table of buttons\n", SDL_JoystickNameForIndex(i) ? SDL_JoystickNameForIndex(i) : "?");

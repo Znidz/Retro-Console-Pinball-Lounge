@@ -75,6 +75,8 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - Pictures are `uint32_t` `0x00RRGGBB`, with a stride in pixels.
 - Nothing slow on the game's thread: files are written by a writer thread, and a frame must stay well under 16 ms on a phone.
 
+The version is in `platform/mobile/version.h` and in `platform/android/AndroidManifest.xml` (with `versionCode`, which must go up): change both; `build_apk.sh` stops if they differ.
+
 ## Mistakes already made here (do not make them again)
 
 - **Out of the camera's view the game draws no sprites.** Keeping each line's last look smears whatever was moving when the camera left: flippers must be drawn from their tiles, or from whole looks recorded, in step with their keys.
@@ -116,4 +118,5 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - **Files come in any order**: a patch before its ROM was kept and never applied, or thrown away with another game installed (Generations, 4.6). Try both orders, one by one and as a folder.
 - **"The same sound as before" can be the same silence**: Ruby & Sapphire had none from 4.2 to 4.6 (mGBA's volume was 0) and every comparison passed. `build/uisim` ends with `loudest=`: 0 is a silent game (4.7).
 - **The graphics chip is a budget of its own**: Devil Crash was slow on a handheld with the processor two thirds idle. Count the shader's steps for a pixel and how many times each pixel is drawn; nothing goes under an opaque picture (4.8, `platform/portmaster/NOTES.md`).
+- **A change made by a script that finds nothing changes nothing, silently**: 4.8 went out calling itself 4.7. Look for what was meant to change in the thing that was built (4.9).
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

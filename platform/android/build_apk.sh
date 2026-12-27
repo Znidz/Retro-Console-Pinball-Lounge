@@ -26,6 +26,9 @@
 set -e
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
+# one version everywhere: the app's own and the one Android shows
+OWN=$(sed -n 's/^#define LOUNGE_VERSION "\(.*\)"/\1/p' platform/mobile/version.h)
+grep -q "android:versionName=\"$OWN\"" platform/android/AndroidManifest.xml || { echo "version.h says $OWN, AndroidManifest.xml does not"; exit 1; }
 EXE=
 BAT=
 if command -v cygpath >/dev/null 2>&1; then

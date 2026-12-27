@@ -2,7 +2,7 @@
 
 For Linux handhelds with buttons and a wide screen; the first one aimed at is the R36S (RK3326, 640 x 480). `main_sdl.c` is the whole front-end, on the phone's `app.c` (ROMs, saves, settings) and with its `ui.c`, `design.c` and `screen.c` for what they know of the games. SDL2 is the device's own, looked for as the program starts (`sdl_dyn.h`).
 
-**Run on an R36S by the user in 4.0**, where Psycho Pinball was slow; not measured on a device since the work on speed of 4.1, 4.3 and 4.8 (version 4.8, December 2026), but Devil Crash was still slow in 4.7, most of all with a filter (the user). Tested on a PC, and the ARM program in emulation (qemu).
+**Run on an R36S by the user in 4.0**, where Psycho Pinball was slow; not measured on a device since the work on speed of 4.1, 4.3 and 4.8 (version 4.9, December 2026), but Devil Crash was still slow in 4.7, most of all with a filter (the user). Tested on a PC, and the ARM program in emulation (qemu).
 
 ## Building
 
@@ -34,6 +34,8 @@ For Linux handhelds with buttons and a wide screen; the first one aimed at is th
 
 - **SIDES: CONSOLE** for the Game Boy games: the phone's (`shell.h`), around the picture, whatever its size.
 - **SCREEN** in the menu: the phone's looks. DOT and LCD are masks (a picture multiplied, one added). The television's and the two Game Boys' are the phone's shaders, drawn in SDL's own OpenGL ES 2 (`crt_gl.h`), what SDL had set put back after; where SDL draws without it, masks again, and the Game Boys' colours made on the processor. At 1x a dot or a line has no room: only colours and noise are left, and the menu says so.
+
+- **LOW PASS FILTER** in the menu (4.9): the sound of every game softened, for a small speaker (`low_pass`). The same one-pole filter as the Mega Drive core's own, which is off; LIGHT is that one's usual 60%. Measured on Devil Crash: LIGHT -4.6 dB from 4 to 8 kHz, STRONG -10.2 dB, nothing under 300 Hz. OFF at first.
 
 ## Controls
 

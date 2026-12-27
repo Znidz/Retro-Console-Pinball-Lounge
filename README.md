@@ -10,7 +10,7 @@ On the original consoles you saw a small window that scrolled after the ball. He
 
 ## Screenshots
 
-**VIEW: WHOLE TABLE** shows everything at once. **VIEW: FULL WIDTH** fills the width of the phone and follows the ball. The same moment in both:
+**VIEW: WHOLE TABLE** shows everything at once. **VIEW: FULL WIDTH** fills the width of the phone and follows the ball. The same game in both, a moment apart:
 
 <p>
 <a href="docs/images/kirby.png"><img src="docs/images/kirby.png" width="280" alt="Kirby's Pinball Land DX: the whole table, and full width"></a>

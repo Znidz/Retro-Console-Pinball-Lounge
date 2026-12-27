@@ -149,6 +149,7 @@ static void board_open(MobileApp *a)
 {
     if (!BOARD_GAME[a->game]) return;
     a->ui.board_open = true;
+    a->ui.board_tab = -1;
     a->ui.menu_hot = -1;
     snprintf(a->ui.board, sizeof a->ui.board, "?Asking the leaderboard...");
     a->look = true;
@@ -164,7 +165,7 @@ bool app_take_net(MobileApp *a, char *url, size_t un, char *body, size_t bn)
         a->look = false;
         a->net = NET_LOOK;
         a->net_game = a->game;
-        snprintf(url, un, BOARD_SITE "/top?g=%s&n=%s", BOARD_GAME[a->game], name);
+        snprintf(url, un, BOARD_SITE "/boards?g=%s&n=%s", BOARD_GAME[a->game], name);
         body[0] = 0;
         return true;
     }
@@ -188,13 +189,12 @@ void app_net_done(MobileApp *a, int status, const char *text)
     long long best = 0;
     a->net = NET_NONE;
     if (what == NET_NONE) return;
-    bool good = status == 200 && sscanf(text, "%d %d %lld", &rank, &all, &best) == 3;
     if (what == NET_LOOK) {
-        if (good) snprintf(a->ui.board, sizeof a->ui.board, "%s", text);
+        if (status == 200 && text[0] == '#') snprintf(a->ui.board, sizeof a->ui.board, "%s", text);
         else snprintf(a->ui.board, sizeof a->ui.board, "?The leaderboard did not answer. Is the phone online?");
         return;
     }
-    if (!good) {
+    if (status != 200 || sscanf(text, "%d %d %lld", &rank, &all, &best) != 3) {
         if (status == 400) {                            /* it will not be taken later either, but under another name */
             char m[120];
             snprintf(m, sizeof m, "Leaderboard: %.80s", text);
@@ -206,8 +206,12 @@ void app_net_done(MobileApp *a, int status, const char *text)
     if (a->unsent[g] == a->net_score) a->unsent[g] = 0;
     board_save(a);
     char m[120];
-    if (rank && best == a->net_score) snprintf(m, sizeof m, "%s: number %d on the leaderboard!", a->ui.name, rank);
-    else if (rank) snprintf(m, sizeof m, "Score sent. Your best is still number %d", rank);
+    int today = 0;
+    const char *t = strstr(text, "today ");
+    if (t) today = atoi(t + 6);
+    if (rank && best == a->net_score && today == rank) snprintf(m, sizeof m, "%s: number %d today, and of all time!", a->ui.name, rank);
+    else if (rank && best == a->net_score) snprintf(m, sizeof m, "%s: number %d today, %d of all time!", a->ui.name, today, rank);
+    else if (today) snprintf(m, sizeof m, "%s: number %d today", a->ui.name, today);
     else snprintf(m, sizeof m, "Score sent: not in the first 100 yet");
     ui_toast(&a->ui, m, 4);
 }

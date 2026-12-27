@@ -85,7 +85,7 @@ Games are recognised by what is in the file, not by its name. A **colour patch**
 
 ### Leaderboard
 
-Set a **NAME** in the menu and your scores are sent as each game ends; **LEADERBOARD** shows the ten best. Without a name nothing is sent. Only the name, the game and the score are, and everyone can see them, so a nickname is best. A game continued from a quick save does not count.
+Set a **NAME** in the menu and your scores are sent as each game ends; **LEADERBOARD** shows the ten best of today, this week, this month and all time. Without a name nothing is sent. Only the name, the game and the score are, and everyone can see them, so a nickname is best. A game continued from a quick save does not count.
 
 On a handheld, **LEADERBOARD** shows a QR code: scan it with a phone to send your best score.
 

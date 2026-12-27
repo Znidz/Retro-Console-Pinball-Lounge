@@ -1043,7 +1043,7 @@ __attribute__((visibility("default")))
 void Java_com_znidz_srpns_MainActivity_nativeNet(JNIEnv *env, jclass cls, jint status, jbyteArray arr)
 {
     (void)cls;
-    char text[1024];
+    char text[sizeof g_app.ui.board];
     jsize n = arr ? (*env)->GetArrayLength(env, arr) : 0;
     if (n > (jsize)sizeof text - 1) n = (jsize)sizeof text - 1;
     if (n > 0) (*env)->GetByteArrayRegion(env, arr, 0, n, (jbyte *)text);

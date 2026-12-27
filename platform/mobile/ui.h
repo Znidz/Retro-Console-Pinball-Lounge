@@ -174,8 +174,9 @@ typedef struct {
     bool can_board;                 /* the platform can ask the server: LEADERBOARD and NAME in the menu */
     char name[11];                  /* the player's, "" : none */
     bool board_open;                /* the menu shows the board; a tap goes back */
+    int board_tab;                  /* today, this week, this month, all time; -1: the first with a score */
     const char *board_title;        /* its game's name */
-    char board[512];                /* the server's answer (worker.js), or '?' and what to say */
+    char board[2560];               /* the server's answer (worker.js), or '?' and what to say */
     char info[256];                 /* what the platform measured, shown on the page ABOUT */
     /* messages */
     char toast[160];

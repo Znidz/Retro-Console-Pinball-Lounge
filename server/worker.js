@@ -1,12 +1,13 @@
 /*
  * worker.js - the leaderboard: scores sent by the app, and a page to look at them. Cloudflare Pages with a D1 database (README.md).
  *
- *   GET  /                    the page: the ten best of each game
- *   GET  /top?g=GAME&n=NAME   the same as text, for the app
+ *   GET  /?t=SPAN             the page: the ten best of each game, of today, this week, this month or all time
+ *   GET  /boards?g=GAME&n=NAME   all four boards of a game as text, for the app
  *   GET  /add?g=&n=&s=&k=     what the QR code of a handheld opens: the score, and a button to send it (a link alone sends nothing)
- *   POST /score  g n s k      a score. Answers as /top; from the page, goes back to it
+ *   POST /score  g n s k      a score. Answers with the name's place in each board; from the page, goes back to it
  *
- * The text: "RANK HOWMANY BEST" (RANK 0: not among the first hundred), then a line each, name, tab, score.
+ * The text of a board: "#SPAN RANK HOWMANY BEST" (RANK 0: not among the first hundred), then a line each, name, tab, score.
+ * The answer to a score: "RANK HOWMANY BEST" of all time, then "today RANK week RANK month RANK".
  *
  * Nothing is kept of who sends: no address, no account. `k` only keeps a score from being changed by a slip or for fun; it is no secret (the app's code
  * is public), so a false score can be sent by who wants to, and is taken out by hand.
@@ -26,7 +27,8 @@ const GAMES = {
   battle: ["Battle Pinball", 10, 9999999990],
 };
 const KEPT = 100;          /* of each game */
-const HOURLY = 600;        /* scores taken in an hour, all together: far under the day's free writes, which other sites of the account need too */
+const HOURLY = 250;        /* scores taken in an hour, all together: ten writes each, well under the day's free ones, which other sites of the account need too */
+const SPANS = { today: "Today", week: "This week", month: "This month", all: "All time" };
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const say = (s, status = 200) => new Response(s, { status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
@@ -39,6 +41,14 @@ export function check(g, n, s) {
   let h = 0x811c9dc5;
   for (const c of new TextEncoder().encode(`${g}|${n}|${s}|pinball-lounge`)) h = Math.imul(h ^ c, 0x01000193) >>> 0;
   return h.toString(16).padStart(8, "0");
+}
+
+/* the spans of a moment, as the database names them: the day is London's, the week starts on Monday */
+export function spans(ms) {
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  return { today: `d${day}`, week: `w${d.toISOString().slice(0, 10)}`, month: `m${day.slice(0, 7)}`, all: "all" };
 }
 
 /* What was sent, looked at: { g, n, s } or a string that says what is wrong */
@@ -59,25 +69,30 @@ async function rude(db, n) {
   return !!(await db.prepare("SELECT 1 FROM blocked WHERE instr(?1, word) > 0 OR instr(?2, word) > 0 LIMIT 1").bind(plain, n.replace(/[^A-Z]/g, "")).first());
 }
 
-/* the ten best of a game, and where `n` is */
-async function top(db, g, n) {
-  const all = (await db.prepare("SELECT name, score FROM scores WHERE game = ?1 ORDER BY score DESC, at LIMIT ?2").bind(g, KEPT).all()).results;
-  const i = n ? all.findIndex((r) => r.name === n) : -1;
-  return `${i + 1} ${all.length} ${i < 0 ? 0 : all[i].score}\n` + all.slice(0, 10).map((r) => `${r.name}\t${r.score}\n`).join("");
+/* the four boards of a game, the first hundred of each: { today: [...], ... } */
+async function boards(db, g) {
+  const at = spans(Date.now()), names = Object.keys(SPANS);
+  const all = await db.batch(names.map((t) => db.prepare("SELECT name, score FROM boards WHERE game = ?1 AND span = ?2 ORDER BY score DESC, at LIMIT ?3").bind(g, at[t], KEPT)));
+  return Object.fromEntries(names.map((t, i) => [t, all[i].results]));
 }
+const place = (rows, n) => (n ? rows.findIndex((r) => r.name === n) + 1 : 0);
+const line = (rows, n) => { const i = place(rows, n); return `${i} ${rows.length} ${i ? rows[i - 1].score : 0}`; };
 
-/* A score kept, if it is the name's best and among the first hundred */
+/* A score kept, in each span if it is the name's best there and among the first hundred */
 async function keep(db, { g, n, s }) {
-  const now = Math.floor(Date.now() / 1000), hour = Math.floor(now / 3600);
+  const ms = Date.now(), now = Math.floor(ms / 1000), hour = Math.floor(now / 3600), at = Object.values(spans(ms));
   const h = await db.prepare("INSERT INTO hours (hour, n) VALUES (?1, 1) ON CONFLICT (hour) DO UPDATE SET n = n + 1 RETURNING n").bind(hour).first();
   if (h.n > HOURLY) return "Too many scores just now: try later";
   if (await rude(db, n)) return "Please choose another name";
-  const last = await db.prepare("SELECT score FROM scores WHERE game = ?1 ORDER BY score DESC, at LIMIT 1 OFFSET ?2").bind(g, KEPT - 1).first();
-  if (last && s <= last.score) return "";
-  await db.prepare("INSERT INTO scores (game, name, score, at) VALUES (?1, ?2, ?3, ?4) " +
-    "ON CONFLICT (game, name) DO UPDATE SET score = excluded.score, at = excluded.at WHERE excluded.score > scores.score").bind(g, n, s, now).run();
-  if (last) await db.prepare("DELETE FROM scores WHERE game = ?1 AND score < ?2").bind(g, last.score).run();
-  if (h.n === 1) await db.prepare("DELETE FROM hours WHERE hour < ?1").bind(hour).run();
+  await db.batch(at.flatMap((span) => [
+    db.prepare("INSERT INTO boards (game, span, name, score, at) VALUES (?1, ?2, ?3, ?4, ?5) " +
+      "ON CONFLICT (game, span, name) DO UPDATE SET score = excluded.score, at = excluded.at WHERE excluded.score > boards.score").bind(g, span, n, s, now),
+    db.prepare("DELETE FROM boards WHERE game = ?1 AND span = ?2 AND score < (SELECT score FROM boards WHERE game = ?1 AND span = ?2 ORDER BY score DESC, at LIMIT 1 OFFSET ?3)").bind(g, span, KEPT - 1),
+  ]));
+  if (h.n === 1) await db.batch([
+    db.prepare("DELETE FROM hours WHERE hour < ?1").bind(hour),
+    db.prepare("DELETE FROM boards WHERE span NOT IN (?1, ?2, ?3, ?4)").bind(...at),
+  ]);
   return "";
 }
 
@@ -86,6 +101,8 @@ const PAGE = (title, body) => new Response(`<!DOCTYPE html><html lang="en"><head
 :root{color-scheme:dark}*{box-sizing:border-box}
 body{margin:0;background:#0d1117;color:#e8e6df;font:16px/1.45 ui-monospace,Menlo,Consolas,monospace;padding:24px 16px 48px}
 main{max-width:1060px;margin:0 auto}h1{color:#f5c04a;font-size:1.35rem;margin:0 0 4px}p{color:#9aa3b2;margin:0 0 22px;max-width:62ch}a{color:#f5c04a}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}nav a{padding:8px 14px;border:1px solid #333d4d;border-radius:8px;text-decoration:none;color:#c9d1dc}
+nav a[aria-current]{background:#f5c04a;border-color:#f5c04a;color:#1a1300;font-weight:700}
 .all{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:16px}
 section{background:#161c26;border:1px solid #333d4d;border-radius:10px;padding:12px 14px;scroll-margin:12px}section:target{border-color:#f5c04a}
 h2{font-size:1rem;margin:0 0 8px;color:#f5c04a;font-weight:600}table{width:100%;border-collapse:collapse}td{padding:3px 0;white-space:nowrap}
@@ -98,14 +115,21 @@ button{margin-top:14px;width:100%;font:inherit;font-weight:700;padding:13px;bord
   "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'", "referrer-policy": "no-referrer" } });
 const wrong = (text) => PAGE("Pinball Lounge", `<h1>Retro Console Pinball Lounge</h1><p>${esc(text)}.</p><p><a href="/">The leaderboards</a></p>`);
 
-/* The boards */
-async function home(db) {
-  const rows = (await db.prepare("SELECT game, name, score FROM (SELECT game, name, score, at, row_number() OVER (PARTITION BY game ORDER BY score DESC, at) AS r FROM scores) " +
-    "WHERE r <= 10 ORDER BY game, r").all()).results;
+/* The boards of a span; none asked for: the shortest that has a score */
+async function home(db, asked) {
+  const at = spans(Date.now()), names = Object.keys(SPANS);
+  let t = Object.hasOwn(SPANS, asked) ? asked : "";
+  if (!t) {
+    const some = new Set((await db.prepare("SELECT DISTINCT span FROM boards").all()).results.map((r) => r.span));
+    t = names.find((k) => some.has(at[k])) ?? "all";
+  }
+  const rows = (await db.prepare("SELECT game, name, score FROM (SELECT game, name, score, row_number() OVER (PARTITION BY game ORDER BY score DESC, at) AS r FROM boards WHERE span = ?1) " +
+    "WHERE r <= 10 ORDER BY game, r").bind(at[t]).all()).results;
   return PAGE("Pinball Lounge: the leaderboards", `<h1>Retro Console Pinball Lounge</h1>
-<p>The best scores sent by players. Set a NAME in the app's menu to be here.</p><div class="all">` + Object.entries(GAMES).map(([g, [title]]) => {
-    const t = rows.filter((r) => r.game === g);
-    return `<section id="${g}"><h2>${esc(title)}</h2>` + (t.length ? `<table>` + t.map((r, i) =>
+<p>The best scores sent by players. Set a NAME in the app's menu to be here.</p><nav>` + names.map((k) => `<a href="/?t=${k}"${k === t ? ' aria-current="page"' : ""}>${SPANS[k]}</a>`).join("") +
+    `</nav><div class="all">` + Object.entries(GAMES).map(([g, [title]]) => {
+    const l = rows.filter((r) => r.game === g);
+    return `<section id="${g}"><h2>${esc(title)}</h2>` + (l.length ? `<table>` + l.map((r, i) =>
       `<tr><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.score.toLocaleString("en-GB")}</td></tr>`).join("") + `</table>` : `<p class="none">No scores yet</p>`) + `</section>`;
   }).join("") + `</div>`);
 }
@@ -129,14 +153,18 @@ export default {
         const p = new URLSearchParams((await request.text()).slice(0, 1000)), page = p.get("page") === "1";
         const v = read(p), bad = typeof v === "string" ? v : await keep(db, v);
         if (bad) return page ? wrong(bad) : say(bad, 400);
-        return page ? Response.redirect(`${url.origin}/#${v.g}`, 303) : say(await top(db, v.g, v.n));
+        if (page) return Response.redirect(`${url.origin}/?t=today#${v.g}`, 303);
+        const b = await boards(db, v.g);
+        return say(`${line(b.all, v.n)}\n` + ["today", "week", "month"].map((t) => `${t} ${place(b[t], v.n)}`).join(" ") + "\n");
       }
       if (request.method !== "GET") return say("No", 405);
-      if (url.pathname === "/") return await home(db);
+      if (url.pathname === "/") return await home(db, url.searchParams.get("t"));
       if (url.pathname === "/add") return add(url.searchParams);
-      if (url.pathname === "/top") {
-        const g = url.searchParams.get("g") ?? "";
-        return Object.hasOwn(GAMES, g) ? say(await top(db, g, clean(url.searchParams.get("n")))) : say("No such game", 400);
+      if (url.pathname === "/boards" || url.pathname === "/top") {        /* (/top: version 5.0 of the app, all time only) */
+        const g = url.searchParams.get("g") ?? "", n = clean(url.searchParams.get("n"));
+        if (!Object.hasOwn(GAMES, g)) return say("No such game", 400);
+        const b = await boards(db, g), ten = (l) => l.slice(0, 10).map((r) => `${r.name}\t${r.score}\n`).join("");
+        return say(url.pathname === "/top" ? `${line(b.all, n)}\n${ten(b.all)}` : Object.keys(SPANS).map((t) => `#${t} ${line(b[t], n)}\n${ten(b[t])}`).join(""));
       }
       return say("Nothing here", 404);
     } catch (e) {

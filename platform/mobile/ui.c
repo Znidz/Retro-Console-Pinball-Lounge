@@ -527,27 +527,75 @@ static void draw_about(const Ui *ui, UiList *l)
     push_text_c(l, b.x + b.w / 2, b.y + b.h - foot / 2, px, COL_DIM, page + 1 < pages ? "TAP FOR MORE" : "TAP TO GO BACK");
 }
 
-/* 5.0: the ten best of the game played, and the player's place */
-static void draw_board(const Ui *ui, UiList *l)
+/* 5.0: the leaderboard's page: its box, its letters' size, its rows (5.1: under four tabs) */
+typedef struct { UiRect box; float px, row, head; } BoardBox;
+static void board_layout(const Ui *ui, BoardBox *m)
 {
-    float px = ui_px(ui), top = ui->inset_t + ui->H * (ui->flippad ? 0.005f : 0.02f), room = free_bottom(ui) - top, w, row, head, foot, h;
+    float px = ui_px(ui), top = ui->inset_t + ui->H * (ui->flippad ? 0.005f : 0.02f), room = free_bottom(ui) - top, w, h;
     for (;; px -= 1) {
-        w = panel_w(ui, px); row = px * 15; head = px * 40; foot = px * 40;
-        h = head + 10 * row + foot;
+        w = panel_w(ui, px); m->row = px * 15; m->head = px * 62;
+        h = m->head + 10 * m->row + px * 40;
         if (h <= room || px <= 1) break;
     }
-    UiRect b = { floorf((ui->W - w) / 2), floorf(top + (room - h) / 2), w, h };
+    m->px = px;
+    m->box = (UiRect){ floorf((ui->W - w) / 2), floorf(top + (room - h) / 2), w, h };
+}
+
+static const char *const BOARD_TAB[4] = { "TODAY", "WEEK", "MONTH", "ALL TIME" }, *const BOARD_KEY[4] = { "#today ", "#week ", "#month ", "#all " };
+
+/* a tab: as wide as its word asks, all of them filling the box */
+static UiRect board_tab_rect(const BoardBox *m, int k)
+{
+    float px = m->px, all = 0, x = m->box.x + px * 8, w = 0, gap = px * 3, words = 0;
+    for (int i = 0; i < 4; i++) words += text_w(BOARD_TAB[i], px);
+    all = m->box.w - px * 16 - 3 * gap;
+    for (int i = 0; i <= k; i++) { if (i) x += w + gap; w = text_w(BOARD_TAB[i], px) + (all - words) / 4; }
+    return (UiRect){ x, m->box.y + px * 40, w, px * 16 };
+}
+
+/* the tab shown, and what the server said of it: rank, how many, the best score; its lines. NULL: no answer yet */
+static const char *board_of(const Ui *ui, int k, int *rank, int *all, long long *best)
+{
+    const char *p = ui->board[0] == '#' ? strstr(ui->board, BOARD_KEY[k]) : NULL;
+    if (!p || sscanf(p + strlen(BOARD_KEY[k]), "%d %d %lld", rank, all, best) != 3) return NULL;
+    p = strchr(p, '\n');
+    return p ? p + 1 : "";
+}
+
+static int board_shown(const Ui *ui)
+{
+    int rank, all;
+    long long best;
+    if (ui->board_tab >= 0) return ui->board_tab;
+    for (int k = 0; k < 4; k++) if (board_of(ui, k, &rank, &all, &best) && all) return k;
+    return 0;
+}
+
+/* The ten best of the game played, and the player's place */
+static void draw_board(const Ui *ui, UiList *l)
+{
+    static const char *const NONE[4] = { "No scores today yet. Yours could be the first!", "No scores this week yet. Yours could be the first!",
+                                         "No scores this month yet. Yours could be the first!", "No scores yet. Yours could be the first!" };
+    static const char *const WHEN[4] = { "today", "this week", "this month", "of all time" };
+    BoardBox m;
+    board_layout(ui, &m);
+    const UiRect b = m.box;
+    const float px = m.px, w = b.w;
     push_panel(ui, l, b, px, px * 26, px, "LEADERBOARD");
-    push_text_c(l, b.x + w / 2, b.y + px * 34, px, COL_DIM, ui->board_title);
-    float y = b.y + head + px * 4, x0 = b.x + px * 10, x1 = b.x + w - px * 10;
-    int rank = 0, all = 0;
+    push_text_c(l, b.x + w / 2, b.y + px * 33, px, COL_DIM, ui->board_title);
+    int k = board_shown(ui), rank = 0, all = 0;
+    for (int i = 0; i < 4; i++) {
+        UiRect r = board_tab_rect(&m, i);
+        push_box(l, r, px * 3, i == k ? COL_HOT : COL_ROW, i == k ? COL_ACCENT : COL_EDGE, px);
+        push_text_c(l, r.x + r.w / 2, r.y + r.h / 2, px, i == k ? COL_ACCENT : COL_DIM, BOARD_TAB[i]);
+    }
+    float y = b.y + m.head + px * 4, x0 = b.x + px * 10, x1 = b.x + w - px * 10;
     long long best = 0;
-    char s[64];
-    if (ui->board[0] == '?') push_para(l, b.x + w / 2, y + 3 * row, w - px * 30, px, COL_TEXT, ui->board + 1);
-    else if (sscanf(ui->board, "%d %d %lld", &rank, &all, &best) == 3) {
-        const char *p = strchr(ui->board, '\n');
-        int i = 0;
-        for (p = p ? p + 1 : ""; *p && i < 10; i++, y += row) {
+    char s[80], n[32];
+    const char *p = board_of(ui, k, &rank, &all, &best);
+    if (!p) push_para(l, b.x + w / 2, y + 3 * m.row, w - px * 30, px, COL_TEXT, ui->board[0] == '?' ? ui->board + 1 : "");
+    else {
+        for (int i = 0; *p && *p != '#' && i < 10; i++, y += m.row) {
             char name[24] = "";
             long long score = 0;
             if (sscanf(p, "%23[^\t]\t%lld", name, &score) != 2) break;
@@ -560,15 +608,26 @@ static void draw_board(const Ui *ui, UiList *l)
             if (!(p = strchr(p, '\n'))) break;
             p++;
         }
-        if (!all) push_para(l, b.x + w / 2, b.y + head + 3 * row, w - px * 30, px, COL_TEXT, "No scores yet. Yours could be the first!");
-        char n[32];
+        if (!all) push_para(l, b.x + w / 2, b.y + m.head + 3 * m.row, w - px * 30, px, COL_TEXT, NONE[k]);
         score_text(n, sizeof n, best);
         if (!ui->name[0]) snprintf(s, sizeof s, "Set your NAME to be here");
-        else if (rank) snprintf(s, sizeof s, "%s: number %d, %s", ui->name, rank, n);
+        else if (rank) snprintf(s, sizeof s, "%s: number %d %s", ui->name, rank, WHEN[k]);
         else snprintf(s, sizeof s, "%s: no score here yet", ui->name);
-        push_text_c(l, b.x + w / 2, b.y + h - px * 27, px, COL_ACCENT, s);
+        push_text_c(l, b.x + w / 2, b.y + b.h - px * 27, px, COL_ACCENT, s);
     }
-    push_text_c(l, b.x + w / 2, b.y + h - px * 11, px, COL_DIM, "TAP TO GO BACK");
+    push_text_c(l, b.x + w / 2, b.y + b.h - px * 11, px, COL_DIM, "TAP TO GO BACK");
+}
+
+/* A tap on the page: a tab, or back to the menu */
+static void board_tap(Ui *ui, float x, float y)
+{
+    BoardBox m;
+    board_layout(ui, &m);
+    for (int k = 0; k < 4; k++) {
+        UiRect r = board_tab_rect(&m, k);
+        if (x >= r.x - m.px * 1.5f && x < r.x + r.w + m.px * 1.5f && y >= r.y - m.px * 6 && y < r.y + r.h + m.px * 6) { ui->board_tab = k; return; }
+    }
+    ui->board_open = false;
 }
 
 /* The next page, or back to the menu after the last */
@@ -871,7 +930,7 @@ void ui_touch(Ui *ui, int action, int id, float x, float y)
     }
     nd_update(ui, ui->nd_fw, ui->nd_fh);
     if (ui->menu_open && ui->board_open) {
-        if (action == UI_UP) { ui->board_open = false; haptic(ui, UI_HAPTIC_TICK); }
+        if (action == UI_UP) { board_tap(ui, x, y); haptic(ui, UI_HAPTIC_TICK); }
         return;
     }
     if (ui->menu_open && ui->about_open) {
@@ -976,7 +1035,11 @@ void ui_set_external_buttons(Ui *ui, uint8_t b)
     uint8_t flip = (uint8_t)(GBC_LEFT | GBC_A | (ui->kirby || ui->gator ? GBC_DOWN : 0) | (ui->gator ? GBC_B | GBC_UP | GBC_RIGHT : 0));
     if (!ui->menu_open && ui->field && (pressed & flip)) haptic(ui, UI_HAPTIC_CLICK);
     if (!ui->menu_open || !pressed) return;
-    if (ui->board_open) { ui->board_open = false; return; }
+    if (ui->board_open) {
+        if (pressed & (GBC_LEFT | GBC_RIGHT)) ui->board_tab = (board_shown(ui) + (pressed & GBC_LEFT ? 3 : 1)) % 4;
+        else ui->board_open = false;
+        return;
+    }
     if (ui->about_open) {                               /* A, START: its next page, then the menu; B: the menu */
         if (pressed & (GBC_A | GBC_START)) about_next(ui);
         else if (pressed & GBC_B) { ui->about_open = false; ui->about_page = 0; }

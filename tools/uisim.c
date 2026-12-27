@@ -588,7 +588,7 @@ int main(int argc, char **argv)
                                            app.run.spoiled ? ", from a quick save" : "", (long long)app.unsent[app.game]);
         else if (!strncmp(a, "net:", 4)) {
             /* net:COMMAND (5.0): what the app asks the leaderboard, until it asks no more: COMMAND URL BODY prints the status, a new line and the answer */
-            char url[256], body[256], cmd[1200], ans[2048];
+            char url[256], body[256], cmd[1200], ans[4096];
             for (int k = 0; k < 20; k++) {
                 frame();
                 if (!app_take_net(&app, url, sizeof url, body, sizeof body)) continue;

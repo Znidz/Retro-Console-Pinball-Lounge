@@ -4,6 +4,8 @@
 *.gba
 *.gen
 *.smd
+*.sfc
+*.smc
 *.bps
 # Mega Drive ROMs are often named .md, like these documents: only these are text
 /*.md
@@ -28,6 +30,8 @@ build/
 *.jpeg
 *.png
 *.bmp
+# but the screenshots of the README
+!/docs/images/*.png
 Buglist*.txt
 conversation.md
 # the files of Pokemon Pinball Generations (its ROM, its patch, its disassembly): not ours to publish

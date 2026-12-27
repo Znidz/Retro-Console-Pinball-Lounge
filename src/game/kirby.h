@@ -30,6 +30,7 @@
 #ifndef KIRBY_H
 #define KIRBY_H
 
+#include "../core/crew.h"
 #include "../core/gbc.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -62,7 +63,8 @@ typedef struct { int16_t x, wy; uint8_t h; uint32_t px[16][8]; } KbObj;
 typedef struct { int32_t x, y, vx, vy; int left, h; uint32_t px[16][8]; } KbStar;
 
 /* 3.4: a floor out of the view, going on by itself */
-typedef struct { GBC *g; bool live; int off, behind, seek, still, wait; uint32_t frames; uint8_t ball[16], ball_w[16], place[16], place_w[16]; bool has_place; } KbEcho;
+struct Kirby;
+typedef struct { struct Kirby *k; GBC *g; bool live; int off, behind, seek, still, wait; uint32_t frames; uint8_t ball[16], ball_w[16], place[16], place_w[16]; bool has_place; } KbEcho;
 
 typedef struct Kirby {
     GBC *g;
@@ -107,7 +109,9 @@ typedef struct Kirby {
     int waited;                       /* pictures of a table just come without its sprites, not shown */
     GBCState *tmp;                    /* the saved state during a ride */
     uint32_t *tmp_fb;                 /* and the screen's picture (it is not in the state) */
+    Crew crew;                        /* 4.3: the floors out of the view, on the other processors */
     int entering;                    /* frames on a table not gathered yet */
+    bool loaded;                    /* 4.3: a snapshot was loaded: its game is shown at once, not blank until the floors are seen */
 } Kirby;
 
 void kirby_free(Kirby *k);

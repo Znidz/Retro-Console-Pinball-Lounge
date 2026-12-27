@@ -8,6 +8,7 @@
 
 #include "cpu.h"
 #include "statehandler.h"
+#include "fast.h"
 
 static uint8_t cpu_read(Cpu* cpu, uint32_t adr);
 static void cpu_write(Cpu* cpu, uint32_t adr, uint8_t val);
@@ -136,22 +137,58 @@ void cpu_setIrq(Cpu* cpu, bool state) {
 
 static uint8_t cpu_read(Cpu* cpu, uint32_t adr) {
   cpu->intDelay = false;
-  return cpu->read(cpu->mem, adr);
+  return fast_read((Snes*) cpu->mem, adr);
 }
 
 static void cpu_write(Cpu* cpu, uint32_t adr, uint8_t val) {
   cpu->intDelay = false;
-  cpu->write(cpu->mem, adr, val);
+  fast_write((Snes*) cpu->mem, adr, val);
 }
 
 static void cpu_idle(Cpu* cpu) {
   cpu->intDelay = false;
-  cpu->idle(cpu->mem, false);
+  fast_idle((Snes*) cpu->mem);
 }
 
 static void cpu_idleWait(Cpu* cpu) {
   cpu->intDelay = false;
-  cpu->idle(cpu->mem, true);
+  Snes* snes = (Snes*) cpu->mem;
+  // 4.3: nothing but time until snes->fast: whole turns of the wait at once
+  if(!cpu->stopped && snes->hPos + 6u < snes->fast) {
+    int n = (snes->fast - 1 - snes->hPos) / 6;
+    snes->hPos += 6 * n;
+    snes->cycles += 6 * n;
+  } else cpu->idle(cpu->mem, true);
+}
+
+/* 4.3: a short branch back, taken. A loop that has gone round with the same registers, that wrote nothing and read nothing but plain memory,
+ * will do so until something else happens: an interrupt, a DMA, all of them after snes->fast. As many whole turns as go before it are
+ * passed at once: the cycles are those of the turns, the state after them is this one */
+static void cpu_loop(Cpu* cpu) {
+  Snes* snes = (Snes*) cpu->mem;
+  uint32_t pc = cpu->k << 16 | cpu->pc;
+  uint64_t regs = (uint64_t) cpu->a | (uint64_t) cpu->x << 16 | (uint64_t) cpu->y << 32 | (uint64_t) cpu_getFlags(cpu) << 48;
+  bool same = cpu->loop.pc == pc && cpu->loop.regs == regs && cpu->loop.sp == cpu->sp && cpu->loop.dp == cpu->dp && cpu->loop.db == cpu->db &&
+              !snes->loopBroken;
+  if(!same) cpu->loop.turn = 0;
+  else if(cpu->loop.turn == 0 && cpu->loop.fast == snes->fast && snes->fast && cpu->loop.vPos == snes->vPos) {
+    uint64_t d = snes->cycles - cpu->loop.cycles; // (within one stretch without events: its true length)
+    if(d < 1000) cpu->loop.turn = d;
+  }
+  if(same && cpu->loop.turn && !cpu->intWanted && !cpu->intDelay && !cpu->nmiWanted && !cpu->irqWanted && snes->hPos + (unsigned) cpu->loop.turn < snes->fast) {
+    unsigned n = (snes->fast - 1u - snes->hPos) / cpu->loop.turn * cpu->loop.turn;
+    snes->hPos += n;
+    snes->cycles += n;
+  }
+  cpu->loop.pc = pc;
+  cpu->loop.regs = regs;
+  cpu->loop.sp = cpu->sp;
+  cpu->loop.dp = cpu->dp;
+  cpu->loop.db = cpu->db;
+  cpu->loop.fast = snes->fast;
+  cpu->loop.vPos = snes->vPos;
+  cpu->loop.cycles = snes->cycles;
+  snes->loopBroken = false;
 }
 
 static void cpu_checkInt(Cpu* cpu) {
@@ -218,6 +255,7 @@ static void cpu_doBranch(Cpu* cpu, bool check) {
     cpu_checkInt(cpu);
     cpu_idle(cpu); // taken branch: 1 extra cycle
     cpu->pc += (int8_t) value;
+    if(value >= 0xe8) cpu_loop(cpu);
   }
 }
 

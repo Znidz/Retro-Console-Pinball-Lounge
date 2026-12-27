@@ -19,7 +19,9 @@
 #define cart_load ls_cart_load
 #define cart_read ls_cart_read
 #define cart_reset ls_cart_reset
+#define cart_shareRom ls_cart_shareRom
 #define cart_write ls_cart_write
+#define snes_pages ls_snes_pages
 #define cpu_free ls_cpu_free
 #define cpu_handleState ls_cpu_handleState
 #define cpu_init ls_cpu_init

@@ -29,7 +29,7 @@ cp "$OUT/pinball-ns" "$PKG/"
 cp platform/linux/README.md "$PKG/README.md"
 cp platform/linux/pinball-ns.desktop "$PKG/"
 if [ -x build/linux/ndicon ] || $CC -O2 -std=c11 -o build/linux/ndicon tools/ndicon.c platform/mobile/design.c src/game/pinball.c src/game/srp.c src/game/kirby.c src/game/mermaid.c src/game/backdrop.c src/md/md_none.c src/sn/sn_none.c src/ag/ag_none.c \
-        src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c src/core/gbc_apu.c -lm 2>/dev/null; then
+        src/core/gbc.c src/core/gbc_exec.c src/core/gbc_ppu.c src/core/gbc_apu.c -lpthread -lm 2>/dev/null; then
     build/linux/ndicon -key 256 8 "$PKG/pinball-ns.png" >/dev/null 2>&1 || true
 fi
 chmod 755 "$PKG" "$PKG/pinball-ns"

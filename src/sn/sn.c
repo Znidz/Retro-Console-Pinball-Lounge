@@ -3,6 +3,7 @@
 #include "lakesnes/snes.h"
 #include "lakesnes/spc.h"
 #include "lakesnes/dsp.h"
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -97,6 +98,7 @@ bool sn_state_load(Sn *s, const uint8_t *src, size_t size)
 {
     bool ok = snes_loadState(s->m, (uint8_t *)src, (int)size);
     s->m->ppu->palDirty = true;
+    s->m->ppu->changes++;
     return ok;
 }
 
@@ -106,19 +108,27 @@ void sn_copy(Sn *to, const Sn *from)
     const Snes *b = from->m;
     Snes keep = { 0 };
     /* each part, but its pointers to the others */
+    keep.page = a->page;
     keep.cpu = a->cpu; keep.apu = a->apu; keep.ppu = a->ppu; keep.dma = a->dma; keep.cart = a->cart; keep.input1 = a->input1; keep.input2 = a->input2;
-    *a = *b;
+    memcpy(a, b, a->fastMem == b->fastMem ? offsetof(Snes, access) : sizeof *a);        /* (the table of access times: the same) */
+    a->page = keep.page;
     a->cpu = keep.cpu; a->apu = keep.apu; a->ppu = keep.ppu; a->dma = keep.dma; a->cart = keep.cart; a->input1 = keep.input1; a->input2 = keep.input2;
     { void *m = a->cpu->mem; *a->cpu = *b->cpu; a->cpu->mem = m; }
     { Snes *p = a->dma->snes; *a->dma = *b->dma; a->dma->snes = p; }
     { Snes *p = a->input1->snes; *a->input1 = *b->input1; a->input1->snes = p; }
     { Snes *p = a->input2->snes; *a->input2 = *b->input2; a->input2->snes = p; }
     { Ppu *p = a->ppu; Snes *m = p->snes; bool (*fn)(void *, Ppu *, int) = p->lineFn; void *arg = p->lineArg;
-      memcpy(p, b->ppu, offsetof(Ppu, frame)); p->snes = m; p->lineFn = fn; p->lineArg = arg; p->palDirty = true; }
+      memcpy(p, b->ppu, offsetof(Ppu, frame)); p->snes = m; p->lineFn = fn; p->lineArg = arg; p->palDirty = true; p->changes++; }
     { Apu *p = a->apu; Snes *m = p->snes; Spc *spc = p->spc; Dsp *dsp = p->dsp; *p = *b->apu; p->snes = m; p->spc = spc; p->dsp = dsp;
       void *mem = spc->mem; *spc = *b->apu->spc; spc->mem = mem;
       bool silent = dsp->silent; *dsp = *b->apu->dsp; dsp->apu = p; dsp->silent = silent; }
     if (a->cart->ram && b->cart->ram && a->cart->ramSize == b->cart->ramSize) memcpy(a->cart->ram, b->cart->ram, a->cart->ramSize);
 }
 
-Sn *sn_twin(const Sn *s) { return sn_open(s->m->cart->rom, s->m->cart->romSize, (uint32_t)s->rate); }
+/* the ROM is in memory once for all of them (4.3: a handheld's cache is small) */
+Sn *sn_twin(const Sn *s)
+{
+    Sn *n = sn_open(s->m->cart->rom, s->m->cart->romSize, (uint32_t)s->rate);
+    if (n && n->m->cart->romSize == s->m->cart->romSize) cart_shareRom(n->m->cart, s->m->cart);
+    return n;
+}

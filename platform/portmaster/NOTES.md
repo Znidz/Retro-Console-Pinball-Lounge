@@ -2,7 +2,7 @@
 
 For Linux handhelds with buttons and a wide screen; the first one aimed at is the R36S (RK3326, 640 x 480). `main_sdl.c` is the whole front-end, on the phone's `app.c` (ROMs, saves, settings) and with its `ui.c`, `design.c` and `screen.c` for what they know of the games. SDL2 is the device's own, looked for as the program starts (`sdl_dyn.h`).
 
-**Not yet run on a real device** (version 4.0, December 2026). Tested on a PC, and the ARM program in emulation (qemu).
+**Not yet run on a real device** (version 4.3, December 2026). Tested on a PC, and the ARM program in emulation (qemu).
 
 ## Building
 
@@ -53,11 +53,34 @@ The main thread's work for a frame of Psycho in CLOSE-UP: 11.4 million instructi
 
 Pokémon Ruby & Sapphire (4.2) is the heaviest: in CLOSE-UP three Game Boy Advances and the drawing, about 22 million instructions a frame over four cores, 6 of them in the longest thread; WHOLE TABLE has a fourth. So it starts in CLOSE-UP (`CLOSE` in `main_sdl.c`), and late it shows every second picture. Not measured on a device yet.
 
+### 4.3: every game, for 60 pictures a second
+
+**Not measured on a device.** The numbers are the main thread's work for a frame at 640x480, in millions of cycles, of a model: the ARM program in qemu with a plugin that counts its instructions and the misses of an R36S's caches (0.72 an instruction, 9 an L1 miss, 45 or 150 an L2 one). Psycho Pinball in 4.0, slow on the user's R36S, is 15 to 16 on that scale. Average of 300 frames of play, and the 95th in a hundred:
+
+| Game | First view, 4.2 | 4.3 | Other view, 4.2 | 4.3 |
+|---|---|---|---|---|
+| Pokémon Pinball | 4.3 / 4.5 | 4.0 / 4.2 | 4.6 / 4.7 | 4.2 / 4.4 |
+| Super Robot | 5.2 / 5.3 | 4.2 / 4.7 | 5.4 / 5.5 | 4.4 / 4.9 |
+| Little Mermaid II | 10.4 / 11.7 | 4.5 / 5.6 | 10.6 / 11.9 | 4.7 / 6.0 |
+| Kirby | 2.9 / 3.4 | 2.8 / 3.3 | 2.9 / 3.4 | 2.7 / 3.3 |
+| Revenge of the 'Gator | 8.8 / 12.5 | 4.8 / 6.3 | 11.3 / 25.0 | 5.6 / 7.8 |
+| Psycho Pinball | 7.5 / 9.9 | 6.5 / 9.2 | 10.3 / 13.4 | 7.7 / 10.2 |
+| Devil Crash | 10.6 / 11.3 | 6.4 / 8.0 | 15.7 / 17.2 | 7.7 / 9.3 |
+| Battle Pinball | 22.1 / 22.6 | 8.2 / 8.6 | 22.6 / 23.0 | 9.8 / 10.8 |
+| Pokémon Ruby & Sapphire | 7.5 / 8.6 | 6.6 / 8.0 | 8.5 / 10.4 | 7.1 / 9.0 |
+
+- **Super Nintendo**: a loop that only waits is jumped over, to the cycle (`cpu_loop`); reads through a table of pages (`fast.h`); one ROM for all the machines; lines drawn 16 pixels at once (`snline.c`); only the rows shown, and a line whose sources did not change is not drawn again (`battle.c`); boards out of the view once in four frames.
+- **Mega Drive**: Devil Crash's table goes through the same lines, three threads, as Psycho's; of the console's own picture only the lines used are made; smaller tables for the sound chip.
+- **Game Boy**: Kirby's and the Little Mermaid's echoes run on other threads.
+- **All**: the flicker filter leaves out rows that have not changed for a while, and shares a tall table between three threads (`filtered` in `screen.c`); four walls beside the table are kept, and one is not made again for a light that blinks (`WALLS_WAIT`).
+
+**Translating the ROMs to C or ARM beforehand (a recompilation, a decompilation) was looked at and not done**: running the games' own code is the small part of a frame, about 3 million ARM instructions for a whole Game Boy Advance. The rest is drawing, sound, waiting and copies, which would all stay.
+
 A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, gaps in the sound, the look chosen.
 
 ## Tests on a PC
 
-`-size WxH -script FILE`: orders by the frame, listed above `script_run` (buttons, sticks, pictures, snapshots; `trace 1` prints what the game gets). Under Xvfb with `SDL_AUDIODRIVER=dummy`; the ARM program under `qemu-aarch64-static` with an ARM SDL2 and `SDL_VIDEODRIVER=dummy`.
+`-size WxH -script FILE`: orders by the frame, listed above `script_run` (buttons, sticks, pictures, snapshots; `trace 1` prints what the game gets; `step N`: N frames for each picture whatever the clock says; `mark`: calls `bench_mark`, for a counter to start and stop at). Under Xvfb with `SDL_AUDIODRIVER=dummy`; the ARM program under `qemu-aarch64-static` with an ARM SDL2 and `SDL_VIDEODRIVER=dummy`.
 
 ## Before PortMaster's catalogue
 

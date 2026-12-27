@@ -29,9 +29,16 @@ Cart* cart_init(Snes* snes) {
 }
 
 void cart_free(Cart* cart) {
-  if(cart->rom != NULL) free(cart->rom);
+  if(cart->rom != NULL && !cart->romShared) free(cart->rom);
   if(cart->ram != NULL) free(cart->ram);
   free(cart);
+}
+
+void cart_shareRom(Cart* cart, const Cart* from) {
+  if(cart->rom != NULL && !cart->romShared) free(cart->rom);
+  cart->rom = from->rom;
+  cart->romShared = true;
+  snes_pages(cart->snes);
 }
 
 void cart_reset(Cart* cart) {
@@ -62,8 +69,9 @@ void cart_handleState(Cart* cart, StateHandler* sh) {
 void cart_load(Cart* cart, int type, uint8_t* rom, int romSize, int ramSize, bool hasBattery) {
   cart->type = type;
   cart->hasBattery = hasBattery;
-  if(cart->rom != NULL) free(cart->rom);
+  if(cart->rom != NULL && !cart->romShared) free(cart->rom);
   if(cart->ram != NULL) free(cart->ram);
+  cart->romShared = false;
   cart->rom = malloc(romSize);
   cart->romSize = romSize;
   if(ramSize > 0) {

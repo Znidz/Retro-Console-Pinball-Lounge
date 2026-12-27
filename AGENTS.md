@@ -102,4 +102,9 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - **A sprite's place on the Game Boy Advance counts 256 rows**: what the game draws without looking at the camera is also on the screen of a copy 256 rows away (a second ball, a second EVOLUTION).
 - **Registers change on the way down the screen**: read at the end of a frame they are the last lines'. The dark behind "WAS CAUGHT" was missing.
 - **SDL's desktop OpenGL leaves its row length set** (`GL_UNPACK_ROW_LENGTH`): our own uploads came out scrambled. Check the handheld version with both `SDL_RENDER_DRIVER=opengl` and `opengles2`.
+- **`memcmp(a, b, n) == 0` on rows of pixels is slow in the handheld's program**: zig's own `bcmp` goes a byte at a time. Compare 64 bytes at once with a loop the compiler can turn to NEON (`deflicker_same`) (4.3).
+- **A picture beside the table made again for each light that blinks** is a hitch of 10 ms several times a second ('Gator's bricks). Keep a few, and wait before making a new one (4.3).
+- **A line marked "the same as before" must have been taken before**: Battle Pinball's echoes draw while they travel, and those lines are never copied. Forget the marks whenever a picture is not used (4.3).
+- **Check a game quit and come back to, in the middle of a ball**: Kirby's and 'Gator's stayed blank for up to a second and a half after a load, with the ball in play, while the floors were gathered (4.3).
+- **Measure before translating a ROM**: the games' own code was a small part of the frame; drawing, waiting loops and copies were the rest (4.3).
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

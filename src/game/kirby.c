@@ -79,6 +79,7 @@ void kirby_init(Kirby *k, GBC *g)
 
 void kirby_free(Kirby *k)
 {
+    crew_close(&k->crew);
     free(k->tmp);
     free(k->tmp_fb);
     free(k->kept);
@@ -114,6 +115,7 @@ void kirby_reset(Kirby *k)
     k->canvas_scr = -1;
     k->id = -1;
     k->on = 8;                                          /* no wait: the screen may stay on */
+    k->loaded = true;
     k->nobj = 0;
     k->stale = k->waited = k->nlast = 0;
     k->trail_there = 0;
@@ -419,6 +421,21 @@ static void echo_seek(Kirby *k, int f)
 #define ECHO_CATCH 8
 static int e_y(const GBCState *st) { return st->hram[H_BALL_Y]; }
 
+/* 4.3: a floor's own: each on a processor. The game's frame is over, and what it left is only read; a floor writes its machine and its rows */
+static void floor_run(void *job)
+{
+    KbEcho *e = (KbEcho *)job;
+    Kirby *k = e->k;
+    int f = (int)(e - k->echo);
+    if (!e->live) { echo_seek(k, f); return; }
+    /* 3.13: a few frames at a time, the floor as last seen meanwhile (all at once, up to 24: a third of a frame's time) */
+    if (e->behind > 60) e->behind = 60;
+    for (int n = 0; n < ECHO_CATCH && e->behind > 0 && e->live; n++, e->behind--) echo_frame(k, f);
+    if (e->behind > 0) { e->behind++; return; }
+    if (e->live) echo_frame(k, f);
+    if (e->live && !e->off) capture(k, e->g, f * 144);
+}
+
 static void echoes_run(Kirby *k, int vt)
 {
     int stop = (vt + 36) / 72, here = !(stop & 1) && vt == 72 * stop ? stop / 2 : -1;
@@ -448,14 +465,13 @@ static void echoes_run(Kirby *k, int vt)
     for (int f = 0; f < 4; f++) {
         KbEcho *e = &k->echo[f];
         if (f == here) { e->seek = 0; continue; }
-        if (!e->live) { if (72 * 2 * f >= 72 * k->p->stop_lo) echo_seek(k, f); continue; }
-        /* 3.13: a few frames at a time, the floor as last seen meanwhile (all at once, up to 24: a third of a frame's time) */
-        if (e->behind > 60) e->behind = 60;
-        for (int n = 0; n < ECHO_CATCH && e->behind > 0 && e->live; n++, e->behind--) echo_frame(k, f);
-        if (e->behind > 0) { e->behind++; continue; }
-        if (e->live) echo_frame(k, f);
-        if (e->live && !e->off) capture(k, e->g, f * 144);
+        if (!e->live && 72 * 2 * f < 72 * k->p->stop_lo) continue;
+        e->k = k;
+        if (!k->crew.open) crew_open(&k->crew, floor_run);
+        crew_job(&k->crew, e);
     }
+    crew_start(&k->crew);
+    crew_finish(&k->crew);
 }
 
 /* The ride: on a copy of the game, the ball held at the bottom floor, then pushed up through every stop; each one
@@ -615,6 +631,7 @@ void kirby_run_frame(Kirby *k)
     if (k->on == 2 && tab && !flippers_there(g) && k->waited < 6) { k->on = 1; k->waited++; return; }   /* 3.13: its sprites are still to come */
     k->waited = 0;
     k->entering = tab && !k->table ? k->entering + 1 : 0;
+    if (!tab || k->table) k->loaded = false;
     if (!tab && (k->table || k->settle)) leave_table(k);   /* another screen */
     int stop = g->s.hram[k->p->stop_h];                 /* Gator's bonus stages: stops 7 to 15 (8: the first) */
     k->field = tab || (k->p->id == KB_KIRBY ? flippers_screen(g->s.wram[W_MUSIC]) : g->s.hram[0x57] == 0 && stop > k->p->stop_hi && stop < 16);
@@ -739,8 +756,8 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
     /* the screen off, or just on (kirby_run_frame): the last picture, if there is one */
     if (k->on < 2 && *w == KB_W && (*h == 144 || *h == k->h)) return;
     /* 3.4: on a table whose floors are still being seen (kirby_run_frame): blank, not one of its screens for a moment
-     * (nor the last picture, whose tiles are being replaced) */
-    if (!k->table && k->entering > 0 && k->entering < 90 && *w == KB_W && *h > 0) {
+     * (nor the last picture, whose tiles are being replaced). But a game come back to is played at once: its own screen (4.3) */
+    if (!k->loaded && !k->table && k->entering > 0 && k->entering < 90 && *w == KB_W && *h > 0) {
         for (int y = 0; y < *h; y++) for (int x = 0; x < KB_W; x++) dst[(size_t)y * stride + x] = dst[0];
         return;
     }

@@ -20,12 +20,14 @@ struct Cart {
   uint32_t romSize;
   uint8_t* ram;
   uint32_t ramSize;
+  bool romShared; // 4.3: another machine's: not this one's to free
 };
 
 // TODO: how to handle reset & load?
 
 Cart* cart_init(Snes* snes);
 void cart_free(Cart* cart);
+void cart_shareRom(Cart* cart, const Cart* from); // the same ROM, one copy of it in memory
 void cart_reset(Cart* cart); // will reset special chips etc, general reading is set up in load
 bool cart_handleTypeState(Cart* cart, StateHandler* sh);
 void cart_handleState(Cart* cart, StateHandler* sh);

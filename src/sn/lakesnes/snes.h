@@ -62,12 +62,17 @@ struct Snes {
   // misc
   bool fastMem;
   uint8_t openBus;
+  // 4.3: see fast.h
+  uint16_t fast;
+  bool loopBroken; // since cpu->loop was noted: something was written, or read that is not plain memory
+  const uint8_t** page;
   uint8_t access[0x10000]; // cycles of an access, by the 256 bytes of its address (was one table of 16 MB for all machines)
 };
 
 Snes* snes_init(void);
 void snes_free(Snes* snes);
 void snes_reset(Snes* snes, bool hard);
+void snes_pages(Snes* snes); // after its ROM changes
 void snes_handleState(Snes* snes, StateHandler* sh);
 void snes_runFrame(Snes* snes);
 // used by dma, cpu

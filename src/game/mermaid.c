@@ -44,6 +44,8 @@ typedef struct MerEcho {
     Mermaid m;                  /* what it has recorded of its part */
     int part, age;
     bool on, there;
+    uint8_t keys;
+    bool at;                    /* this frame: its camera is at its place */
 } MerEcho;
 static const uint8_t PART_Y[MER_PARTS] = { 0, 88, 176 };
 
@@ -54,6 +56,7 @@ static void echoes_off(Mermaid *m)
 
 void mer_free(Mermaid *m)
 {
+    crew_close(&m->crew);
     for (int i = 0; i <= MER_PARTS; i++) {
         if (m->echo[i]) free(m->echo[i]->g);
         free(m->echo[i]);
@@ -127,6 +130,34 @@ static void sprite_pixels(const GBC *g, const uint8_t *o, uint32_t px[16][8])
     }
 }
 
+/* 4.3: an echo's frame, on any thread: only its own machine and its own record */
+static void echo_job(void *job)
+{
+    MerEcho *e = (MerEcho *)job;
+    int tx = 16, ty = PART_Y[e->part];                  /* its camera goes to its place, 6 lines a frame at most */
+    e->m.force_x += e->m.force_x < tx ? 1 : e->m.force_x > tx ? -1 : 0;
+    e->m.force_y += ty - e->m.force_y > 6 ? 6 : ty - e->m.force_y < -6 ? -6 : ty - e->m.force_y;
+    gbc_set_buttons(e->g, e->keys);
+    gbc_run_frame(e->g);
+    e->g->s.apu.ring_r = e->g->s.apu.ring_w;            /* its sound: not heard */
+    e->at = e->g->s.io[0x42] == ty;
+    e->m.hold = !e->at;
+    frame(&e->m);
+}
+
+void mer_start(Mermaid *m)
+{
+    if (!m->table || m->forced) return;
+    for (int i = 0; i <= MER_PARTS; i++) {
+        MerEcho *e = m->echo[i];
+        if (!e || !e->on) continue;
+        if (!m->crew.open) crew_open(&m->crew, echo_job);
+        e->keys = m->g->s.buttons;
+        crew_job(&m->crew, e);
+    }
+    crew_start(&m->crew);
+}
+
 static void echoes_run(Mermaid *m)
 {
     if (!m->table || m->forced) { if (!m->table) echoes_off(m); return; }
@@ -135,15 +166,8 @@ static void echoes_run(Mermaid *m)
         if (!m->echo[i] && (m->settle < 30 || !(m->echo[i] = (MerEcho *)calloc(1, sizeof(MerEcho))))) return;
         MerEcho *e = m->echo[i];
         if (!e->on) continue;
-        int tx = 16, ty = PART_Y[e->part];                  /* its camera goes to its place, 6 lines a frame at most */
-        e->m.force_x += e->m.force_x < tx ? 1 : e->m.force_x > tx ? -1 : 0;
-        e->m.force_y += ty - e->m.force_y > 6 ? 6 : ty - e->m.force_y < -6 ? -6 : ty - e->m.force_y;
-        gbc_set_buttons(e->g, m->g->s.buttons);
-        gbc_run_frame(e->g);
-        e->g->s.apu.ring_r = e->g->s.apu.ring_w;            /* its sound: not heard */
-        bool at = e->g->s.io[0x42] == ty;
-        e->m.hold = !at;
-        frame(&e->m);
+        int ty = PART_Y[e->part];
+        bool at = e->at;
         e->age++;
         if (!e->m.table || e->age > 4 * ECHO_LIFE) { e->on = false; continue; }
         if (e->there && e->age < ECHO_LIFE && astray(m, e->g)) e->age = ECHO_LIFE;
@@ -292,6 +316,7 @@ static void sweep(Mermaid *m);
 
 void mer_frame(Mermaid *m)
 {
+    crew_finish(&m->crew);
     frame(m);
     for (int i = 0; i < 2; i++) {
         memcpy(m->was[i], m->at[i], sizeof m->at[i]);
@@ -340,17 +365,13 @@ static void frame(Mermaid *m)
         int diff = 0;
         for (int x = 0; x < 160; x++) diff += (fb[x] & 0xFFFFFF) != (line[x] & 0xFFFFFF);
         bool raster = diff > 96;                         /* not the background redrawn: an effect of the scroll in the line */
-        for (int x = 0; x < 160; x++) {
-            int wx = sx + x - MER_X0;
-            if (wx < 0 || wx >= MER_W) continue;
-            if (m->no_spr) { m->bg[wy][wx] = line[x]; m->spr[wy][wx] = MER_NONE; }
-            else if (raster) { m->bg[wy][wx] = fb[x]; m->spr[wy][wx] = MER_NONE; }
-            else {
-                m->bg[wy][wx] = line[x];
-                m->spr[wy][wx] = (fb[x] & 0xFFFFFF) != (line[x] & 0xFFFFFF) ? fb[x] : MER_NONE;
-            }
-            m->known[wy][wx] = 1;
-        }
+        int at = sx - MER_X0, x0 = at < 0 ? -at : 0, x1 = at + 160 > MER_W ? MER_W - at : 160, n = x1 - x0;      /* (4.3: a row at once) */
+        if (n <= 0) continue;
+        uint32_t *bg = &m->bg[wy][at + x0], *spr = &m->spr[wy][at + x0];
+        memcpy(bg, (raster && !m->no_spr ? fb : line) + x0, (size_t)n * sizeof *bg);
+        if (m->no_spr || raster) for (int i = 0; i < n; i++) spr[i] = MER_NONE;
+        else for (int i = 0; i < n; i++) spr[i] = ((fb[x0 + i] ^ line[x0 + i]) & 0xFFFFFF) != 0 ? fb[x0 + i] : MER_NONE;
+        memset(&m->known[wy][at + x0], 1, (size_t)n);
     }
     const uint8_t *oam = g->s.page[g->s.cpu_page].oam;      /* not the balls (draw_still) */
     for (int i = 0; i < 40; i++) {
@@ -441,18 +462,32 @@ void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h)
         bool live_row = ly >= 0 && ly < MER_VIEW_H;
         const MerEcho *e = live_row ? NULL : echo_of(m, y);
         int ex = e ? e->g->s.io[0x43] - MER_X0 : 0;     /* the columns it sees */
-        for (int x = 0; x < MER_W; x++) {
-            int lx = x + MER_X0 - sx;
-            m->still[y][x] = 0;
-            if (live_row && lx >= 0 && lx < 160) o[x] = g->fb[ly][lx];        /* the screen, as it is */
-            else if (e && x >= ex && x < ex + 160 && e->m.known[y][x]) {
-                o[x] = e->m.spr[y][x] != MER_NONE ? e->m.spr[y][x] : e->m.bg[y][x];
-                m->still[y][x] = 2;
+        const uint32_t *bg = m->bg[y];
+        const uint8_t *known = m->known[y];
+        uint8_t *still = m->still[y];
+        int x0 = live_row ? sx - MER_X0 : ex, x1 = x0 + 160;          /* the columns of the screen, or of the echo (4.3: a stretch at a time) */
+        if (x0 < 0) x0 = 0;
+        if (x0 > MER_W) x0 = MER_W;
+        if (x1 > MER_W) x1 = MER_W;
+        if (!live_row && !e) x0 = x1 = MER_W;
+        if (x1 < x0) x1 = x0;
+        const size_t wide = x1 > x0 ? (size_t)(x1 - x0) : 0;
+        for (int side = 0; side < 2; side++)
+            for (int x = side ? x1 : 0; x < (side ? MER_W : x0); x++) {
+                o[x] = known[x] ? bg[x] : e && e->m.known[y][x] ? e->m.bg[y][x] : 0;
+                still[x] = 1;
             }
-            else {
-                o[x] = m->known[y][x] ? m->bg[y][x] : e && e->m.known[y][x] ? e->m.bg[y][x] : 0;
-                m->still[y][x] = 1;
-            }
+        if (live_row) {                                                /* the screen, as it is */
+            memcpy(o + x0, &g->fb[ly][x0 + MER_X0 - sx], wide * sizeof *o);
+            memset(still + x0, 0, wide);
+        } else if (e) {
+            const uint32_t *es = e->m.spr[y], *eb = e->m.bg[y];
+            const uint8_t *ek = e->m.known[y];
+            bool all = true;
+            for (int x = x0; x < x1; x++) o[x] = es[x] != MER_NONE ? es[x] : eb[x];
+            for (int x = x0; x < x1; x++) all &= ek[x] != 0;
+            memset(still + x0, 2, wide);
+            for (int x = x0; x < x1 && !all; x++) if (!ek[x]) { o[x] = known[x] ? bg[x] : 0; still[x] = 1; }
         }
     }
     draw_still(m, dst, stride);

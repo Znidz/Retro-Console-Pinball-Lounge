@@ -34,7 +34,7 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.2"
+#define VERSION      "4.3"
 
 static MobileApp app;
 static SDL_Window *win;
@@ -331,31 +331,62 @@ static const char *view_name(void)
     return s;
 }
 
+static long tick;                       /* frames of the program */
+
 /* the walls of a table (Kirby, 'Gator) as wide as the screen, of the whole of it: chosen in the part that CLOSE-UP shows, the bricks changed
  * as it moved. Made again only when the table's own edges change (its colours, a creature against a wall). The rows shown are cut from it */
+#define WALLS_KEPT 4                    /* 4.3: a light that blinks at the edge makes two of them in turn */
+#define WALLS_WAIT 10                   /* frames before they are made again for something that passes there, in the same light */
 static uint32_t *walls;
-static unsigned walls_made;             /* how many times */
+static unsigned walls_made;             /* which they are: another number for each */
 static bool walls_of(int cw, int gx)
 {
     enum { EDGE = 32 };                     /* the columns that nd_render_game looks at */
-    static int was_w, was_h;
-    static uint64_t was;
+    static struct { uint32_t *px; size_t room; int w, h, light; uint64_t sum; unsigned id; long used; } kept[WALLS_KEPT], *now;
+    static long made_at;
+    static unsigned ids;
     const NdScreen *s = &app.scr;
     int w = s->src_w, h = s->src_h;
     if (!s->src_px || w < 2 * EDGE || h > ND_MAX_H) return false;
     uint64_t sum = 14695981039346656037u;
+    int bright = 0;
     for (int y = 0; y < h; y++) {
         const uint32_t *p = s->src_px + (size_t)y * s->src_stride;
-        for (int x = 0; x < EDGE; x++) sum = (sum ^ ((uint64_t)(p[x] & 0xFFFFFFu) << 24 ^ (p[w - 1 - x] & 0xFFFFFFu))) * 1099511628211u;
+        uint64_t a[4], b[4];
+        for (int x = 0; x < EDGE; x += 8) {             /* two pixels a number, the sides together */
+            memcpy(a, p + x, 32);
+            memcpy(b, p + w - EDGE + x, 32);
+            for (int k = 0; k < 4; k++) sum = (sum ^ a[k] ^ (b[k] << 7 | b[k] >> 57)) * 1099511628211u;
+        }
+        bright += (int)((p[0] >> 8 & 255) + (p[7] >> 8 & 255) + (p[w - 1] >> 8 & 255) + (p[w - 4] >> 8 & 255));
     }
-    if (walls && was_w == cw && was_h == h && was == sum) return true;
-    uint32_t *n = realloc(walls, (size_t)cw * h * 4);
-    if (!n) return false;
-    walls = n;
-    was_w = cw;
-    was_h = h;
-    was = sum;
-    walls_made++;
+    bright /= h;
+    if (now && now->w == cw && now->h == h && (now->sum == sum || (tick - made_at < WALLS_WAIT && abs(bright - now->light) < 24))) return true;
+    int at = 0;
+    for (int i = 0; i < WALLS_KEPT; i++) {
+        if (kept[i].px && kept[i].w == cw && kept[i].h == h && kept[i].sum == sum) {
+            now = &kept[i];
+            now->used = tick;
+            walls = now->px;
+            walls_made = now->id;
+            return true;
+        }
+        if (kept[i].used < kept[at].used) at = i;
+    }
+    if (kept[at].room < (size_t)cw * h) {
+        uint32_t *n = realloc(kept[at].px, (size_t)cw * h * 4);
+        if (!n) return false;
+        kept[at].px = n;
+        kept[at].room = (size_t)cw * h;
+    }
+    now = &kept[at];
+    now->w = cw;
+    now->h = h;
+    now->sum = sum;
+    now->light = bright;
+    now->used = made_at = tick;
+    now->id = walls_made = ++ids;
+    walls = now->px;
     NdLayout L;
     memset(&L, 0, sizeof L);
     L.cw = cw; L.ch = h; L.play_h = h;
@@ -365,6 +396,12 @@ static bool walls_of(int cw, int gx)
     int fade[2];
     nd_render_game(&L, app.pb, s->src_px, s->src_stride, walls, fade);
     return true;
+}
+
+/* what is wall, opaque; a hole, clear */
+static void solid(uint32_t *o, const uint32_t *s, int n)
+{
+    for (int x = 0; x < n; x++) o[x] = s[x] & 0xFF000000u ? 0 : s[x] | 0xFF000000u;
 }
 
 /* what continues the picture up to the screen's edges, in its own pixels (the user's wish: the pattern goes on where there is one, else
@@ -408,6 +445,7 @@ static bool continued(const uint32_t *px, int w, int h, int stride, float zx, in
         if (cam > y1 - y0 - mid) cam = y1 - y0 - mid;
         if (cam < 0) cam = 0;
         if (key[0] == cw && key[1] == ch && key[2] == cam && key[3] == (int)walls_made && key[4] == h && key[5] == y0) return around_same = true;
+        bool sides = key[0] == cw && key[1] == ch && key[4] == h && key[5] == y0;        /* (4.3) under the picture nothing changes but its edges */
         key[0] = cw; key[1] = ch; key[2] = cam; key[3] = (int)walls_made; key[4] = h; key[5] = y0;
         for (int y = 0; y < ch; y++) {
             int v = y - around_y, from = v + cam;                       /* (full_width_view, screen.c) */
@@ -416,6 +454,12 @@ static bool continued(const uint32_t *px, int w, int h, int stride, float zx, in
             else if (v >= y0 + mid) { int d = v - y0 - mid; from = y1 - 8 + d % 8 - 8 * (d / 8 % 4); }
             const uint32_t *line = walls + (size_t)from * ww;
             uint32_t *o = around + (size_t)y * cw;
+            if (v >= 0 && v < h && side == around_x) {                  /* beside the picture, all of it made (4.3) */
+                solid(o, line, side + 2);
+                solid(o + side + w - 2, line + side + w - 2, side + 2);
+                if (!sides) for (int x = side + 2; x < side + w - 2; x++) o[x] = 0xFF000000u;
+                continue;
+            }
             for (int x = 0; x < cw; x++) {
                 int u = x - around_x;                                   /* from the picture's left */
                 if (u >= 0 && u < w && v >= 0 && v < h) {               /* under the picture: its edges only, for a width between two sizes */
@@ -427,7 +471,9 @@ static bool continued(const uint32_t *px, int w, int h, int stride, float zx, in
                 else if (u >= 0 && u < w) u = -tiles + u % tiles;       /* over and under it: the left side's */
                 o[x] = line[side + u];
             }
+            solid(o, o, cw);
         }
+        return true;
     } else if (!back || !pb_backdrop_beside(app.pb, around, cw, ch, around_x, around_y)) {
         if (back) {                         /* above and below it only */
             for (int y = 0; y < ch; y++) {
@@ -769,7 +815,6 @@ enum { K_UP = 1, K_DOWN = 2, K_LEFT = 4, K_RIGHT = 8, K_A = 16, K_B = 32, K_X = 
 
 static SDL_GameController *pads[4];
 static uint32_t keyboard, scripted;     /* K_*, of the tests on a PC */
-static long tick;                       /* frames of the program */
 static bool trace;                      /* tests: what the game gets, printed as it changes */
 static float script_lx, script_ly, script_ry, key_lx, key_ly, key_ry;
 
@@ -1112,8 +1157,13 @@ static void draw_over(double t)
  *   F game N     the game N (APP_GAME_*); F state FILE   a snapshot of it (pb_snapshot_load); F act N   a menu's action (UI_ACT_*)
  *   F turn N
  *   F width N    WIDTH, N further   F sides N   SIDES
+ *   F step N     from here N frames of the game a picture, whatever the clock (0: the clock again): two runs do the same
+ *   F mark       a call of bench_mark, for a tool that counts between two of them
  *   F quit */
 static FILE *script;
+static int steps;
+
+__attribute__((noinline)) void bench_mark(void) { __asm__ volatile(""); }
 static char shot[300];
 
 static void script_run(void)
@@ -1151,6 +1201,8 @@ static void script_run(void)
             free(d);
             if (f) fclose(f);
         }
+        if (!strcmp(cmd, "step")) steps = atoi(arg);
+        if (!strcmp(cmd, "mark")) bench_mark();
         if (!strcmp(cmd, "trace")) trace = atoi(arg) != 0;
         if (!strcmp(cmd, "quit")) stop = 1;
     }
@@ -1338,9 +1390,10 @@ int main(int argc, char **argv)
         if (run) {
             if (!was) { pacer_restart(&pacer); if (card) sound_restart(&sound, t); }
             n = pacer_frames(&pacer, vsync, 2);
+            if (steps) n = steps;
             bool extra = false;
             for (int i = 0; i < n; i++) {
-                if (audio_pace(t, n - i) == SOUND_EXTRA && !extra) { extra = true; n++; }
+                if (audio_pace(t, n - i) == SOUND_EXTRA && !extra && !steps) { extra = true; n++; }
                 game_ready();
                 app_set_pad(&app, game_buttons());
                 app.ui.unseen = i + 1 < n;      /* (late: the first of two is not shown) */
@@ -1369,7 +1422,7 @@ int main(int argc, char **argv)
         measure(t, now_s() - t, run ? n : -1);
         SDL_RenderPresent(ren);
         vsync = now_s();
-        if (vsync - t < 0.004) {                                    /* no refresh to wait for: 60 a second by the clock */
+        if (vsync - t < 0.004 && !steps) {                                    /* no refresh to wait for: 60 a second by the clock */
             double left = 1.0 / 60 - (vsync - t);
             struct timespec ts = { 0, (long)(left * 1e9) };
             nanosleep(&ts, NULL);

@@ -21,13 +21,32 @@
 
 typedef uint32_t DeflickerV __attribute__((vector_size(16)));
 
+#define DEFLICKER_ROWS 2048
 #define DEFLICKER_PREV 5                 /* previous frames compared with the new one */
 
 typedef struct {
     uint32_t *prev[DEFLICKER_PREV], *out; /* the previous frames (newest first), the filtered one */
     int w, h, frames;                    /* size, frames kept at that size */
     size_t cap;
+    uint8_t still[DEFLICKER_ROWS];       /* 4.3: for how many frames each row has been the same: from DEFLICKER_PREV + 1 on, all that is kept of it is */
 } Deflicker;
+
+/* n pixels alike (not memcmp: some compilers put a slow one of their own in the program, a byte at a time) */
+static inline bool deflicker_same(const uint32_t *a, const uint32_t *b, int n)
+{
+    int x = 0;
+    for (; x + 16 <= n; x += 16) {
+        DeflickerV p[4], q[4];
+        uint64_t d[2];
+        memcpy(p, a + x, 64);
+        memcpy(q, b + x, 64);
+        DeflickerV v = (p[0] ^ q[0]) | (p[1] ^ q[1]) | (p[2] ^ q[2]) | (p[3] ^ q[3]);
+        memcpy(d, &v, 16);
+        if (d[0] | d[1]) return false;
+    }
+    for (; x < n; x++) if (a[x] != b[x]) return false;
+    return true;
+}
 
 static inline void deflicker_free(Deflicker *d)
 {
@@ -44,8 +63,8 @@ static inline const uint32_t *deflicker_frame(Deflicker *d, const uint32_t *px, 
     return deflicker_rows(d, px, w, h, stride, 0, h, 0, h);
 }
 
-/* 4.1: the rows from y0 to y1 alone, and those above `top` and from `end` on; the others are not looked at */
-static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, int w, int h, int stride, int y0, int y1, int top, int end)
+/* 4.3: in three steps, for a front-end that shares the rows between processors: ready; any part of the rows (from a to b), on any thread; done */
+static inline bool deflicker_ready(Deflicker *d, int w, int h)
 {
     size_t n = (size_t)w * (size_t)h;
     if (n > d->cap) {
@@ -53,17 +72,29 @@ static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, i
         bool ok = true;
         for (int i = 0; i < DEFLICKER_PREV; i++) ok = (d->prev[i] = (uint32_t *)malloc(n * 4)) != NULL && ok;
         d->out = (uint32_t *)malloc(n * 4);
-        if (!ok || !d->out) { deflicker_free(d); return NULL; }
+        if (!ok || !d->out) { deflicker_free(d); return false; }
         d->cap = n;
     }
     if (w != d->w || h != d->h) { d->w = w; d->h = h; d->frames = 0; }
+    if (!d->frames) memset(d->still, 0, sizeof d->still);
+    return true;
+}
+
+static inline void deflicker_part(Deflicker *d, const uint32_t *px, int stride, int y0, int y1, int top, int end, int a, int b)
+{
+    const int w = d->w;
     uint32_t *oldest = d->prev[DEFLICKER_PREV - 1];             /* becomes the newest */
-    for (int y = 0; y < h; y++) {
-        if (y >= top && y < end && (y < y0 || y >= y1)) continue;
+    for (int y = a; y < b; y++) {
+        if (y >= top && y < end && (y < y0 || y >= y1)) { if (y < DEFLICKER_ROWS) d->still[y] = 0; continue; }
         const uint32_t *c = px + (size_t)y * stride;
         size_t r = (size_t)y * w;
         const uint32_t *p1 = d->prev[0] + r, *p2 = d->prev[1] + r, *p3 = d->prev[2] + r, *p4 = d->prev[3] + r, *p5 = d->prev[4] + r;
         uint32_t *o = d->out + r, *keep = oldest + r;              /* keep: p5, read before it is written */
+        if (y < DEFLICKER_ROWS && d->frames) {                      /* most rows do not change: nothing to write (4.3) */
+            if (!deflicker_same(c, p1, w)) d->still[y] = 0;
+            else if (d->still[y] > DEFLICKER_PREV) continue;
+            else d->still[y]++;
+        }
         if (d->frames < DEFLICKER_PREV) {
             memcpy(o, c, (size_t)w * 4);
             memcpy(keep, c, (size_t)w * 4);
@@ -75,7 +106,10 @@ static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, i
                 DeflickerV a[2], b[2], q[2];
                 memcpy(a, c + x, 32);
                 memcpy(b, p1 + x, 32);
-                if (memcmp(a, b, 32) != 0) {
+                DeflickerV dv = (a[0] ^ b[0]) | (a[1] ^ b[1]);
+                uint64_t dd[2];
+                memcpy(dd, &dv, 16);
+                if (dd[0] | dd[1]) {
                     DeflickerV r[2], t[2], u[2];
                     memcpy(q, p2 + x, 32);
                     memcpy(r, p3 + x, 32);
@@ -98,10 +132,23 @@ static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, i
             }
         }
     }
+}
+
+static inline const uint32_t *deflicker_done(Deflicker *d)
+{
+    uint32_t *oldest = d->prev[DEFLICKER_PREV - 1];
     memmove(&d->prev[1], &d->prev[0], sizeof d->prev[0] * (DEFLICKER_PREV - 1));
     d->prev[0] = oldest;
     if (d->frames < DEFLICKER_PREV) d->frames++;
     return d->out;
+}
+
+/* 4.1: the rows from y0 to y1 alone, and those above `top` and from `end` on; the others are not looked at */
+static inline const uint32_t *deflicker_rows(Deflicker *d, const uint32_t *px, int w, int h, int stride, int y0, int y1, int top, int end)
+{
+    if (!deflicker_ready(d, w, h)) return NULL;
+    deflicker_part(d, px, stride, y0, y1, top, end, 0, h);
+    return deflicker_done(d);
 }
 
 #endif

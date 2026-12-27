@@ -130,6 +130,7 @@ struct Ppu {
   // 0x00rrggbb of each colour at the brightness of now, made again when palDirty
   uint32_t pal[256];
   bool palDirty;
+  uint32_t changes; // 4.3: goes up when the patterns, the maps or the colours become others (not when the same is written again)
   // called for each line instead of drawing it: true, it is done with (../snline.h)
   bool (*lineFn)(void* arg, Ppu* ppu, int line);
   void* lineArg;

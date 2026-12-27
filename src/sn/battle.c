@@ -3,6 +3,7 @@
 #include "snline.h"
 #include "lakesnes/ppu.h"
 #include "../core/crew.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,11 +39,14 @@ typedef struct {
     int state, board, age;
     int hold_y;                     /* the ball's line there */
     bool now;                       /* this frame shows its board */
+    bool far;                       /* 4.3: out of the part shown: it takes its turn, and is then drawn whole */
     bool over;                      /* on its way: it has been on the board above */
     int cam;
     uint16_t pad;
     uint32_t *rgb;                  /* its lines */
     bool ok[SCR];
+    uint64_t was[SCR + 1];          /* 4.3: what each line was made of (draw_line) */
+    bool same[SCR];                 /* it is as the frame before */
     SnlRow row;
 } Echo;
 
@@ -70,8 +74,11 @@ struct Bat {
     bool stack;                     /* the picture is the tower */
     bool tired;
     int took;
+    uint64_t was[SCR + 1];
+    int was_seen;
     SnlRow row;
     Crew crew;
+    int shown;                      /* the light the picture was made with */
 };
 
 static bool in_tower(int board) { return board >= 0 && board < STAGES * 4 && board % 4 < FLOORS; }
@@ -94,12 +101,35 @@ static bool is_board(const Ppu *u)
            u->bgLayer[2].tilemapAdr == 0x5C00 && u->bgLayer[0].tilemapHigher && v >= 56 && v <= 300;
 }
 
+/* 4.3: the picture's row is one of those to show */
+static bool wanted(const Bat *b, int row) { return b->t->row1 == 0 || (row >= b->t->row0 && row < b->t->row1); }
+/* a board (its first screen, Gundam's second too) has rows to show */
+static bool wanted_any(const Bat *b, int row, int n) { return b->t->row1 == 0 || (row < b->t->row1 && row + n > b->t->row0); }
+
 /* the board's row that the screen's line shows: a board that sways does so in its own place, as on the console */
 static int board_row(int board, int cam, int line) { return screens(board) == 2 ? cam - 64 + line - 1 : line - 1; }
 
 /* a line of the board as the console draws it, at full light; the display (the third background's last lines) left out */
-static void draw_line(Ppu *u, SnlRow *r, int line, bool tall, bool third, uint32_t *out)
+/* 4.3: a line without sprites whose registers, patterns, maps and colours are those of the last time is there already: *was. True: so it was */
+static uint64_t mixed(uint64_t h, const void *d, size_t n)
 {
+    const uint8_t *p = (const uint8_t *)d;
+    for (; n >= 8; p += 8, n -= 8) { uint64_t w; memcpy(&w, p, 8); h = (h ^ w) * 1099511628211u; h ^= h >> 29; }
+    uint64_t w = 0;
+    memcpy(&w, p, n);
+    return (h ^ w) * 1099511628211u;
+}
+
+static bool draw_line(Ppu *u, SnlRow *r, int line, bool tall, bool third, uint32_t *out, uint64_t *was)
+{
+    if (!snl_obj(u, line - 1, 0, 256, r->ob, r->op, false)) {
+        uint64_t k = mixed((uint64_t)(uintptr_t)out, &u->bgLayer, sizeof u->bgLayer);
+        k = mixed(k, &u->layer, sizeof u->layer);
+        k = mixed(k, &u->windowLayer, offsetof(Ppu, evenFrame) - offsetof(Ppu, windowLayer));
+        k = ((k ^ u->changes) * 1099511628211u ^ (uint64_t)(line * 4 + tall * 2 + third)) | 1;
+        if (*was == k) return true;
+        *was = k;
+    } else *was = 0;
     int light = u->brightness;
     if (light != 15) { u->brightness = 15; u->palDirty = true; }
     for (int k = 0; k < (third ? 3 : 2); k++) {
@@ -110,9 +140,9 @@ static void draw_line(Ppu *u, SnlRow *r, int line, bool tall, bool third, uint32
         if (k < 2 && y < 289 && y > 280 && !tall) y = 577 - y;
         snl_bg(u, k, k < 2 ? 0 : u->bgLayer[k].hScroll, y, 256, r->px[k], r->pr[k]);
     }
-    snl_obj(u, line - 1, 0, 256, r->ob, r->op, false);
     snl_mix(u, r, 0, 256, third ? 8u : 12u, out);
     if (light != 15) { u->brightness = (uint8_t)light; u->palDirty = true; }
+    return false;
 }
 
 /* ---- the ball between two boards */
@@ -215,7 +245,10 @@ static bool on_line(void *arg, Ppu *u, int line)
     if (!in_tower(b->seen)) return false;                   /* the enemy's, a bonus: the screen's own */
     uint32_t *f = b->floor[b->seen / 4][b->seen % 4], none[256];
     int r = board_row(b->seen, b->cam, line);
-    draw_line(u, &b->row, line, screens(b->seen) == 2, line < HUD_LINE, r >= 0 && r < screens(b->seen) * SCR ? f + (size_t)r * 256 : none);
+    if (line == 1 && b->was_seen != b->seen) { memset(b->was, 0, sizeof b->was); b->was_seen = b->seen; }
+    if (r < 0 || r >= screens(b->seen) * SCR) b->was[line <= SCR ? line : 0] = 0;
+    if (line <= SCR && b->stack && r >= 0 && r < screens(b->seen) * SCR && !wanted(b, row_of(b->seen) + r)) b->was[line] = 0;
+    else draw_line(u, &b->row, line, screens(b->seen) == 2, line < HUD_LINE, r >= 0 && r < screens(b->seen) * SCR ? f + (size_t)r * 256 : none, &b->was[line <= SCR ? line : 0]);
     if (line >= HUD_LINE && line < HUD_LINE + HUD) {
         snl_bg(u, 2, u->bgLayer[2].hScroll, line + u->bgLayer[2].vScroll, 256, b->row.px[2], b->row.pr[2]);
         const uint8_t *q = b->row.px[2];
@@ -254,7 +287,9 @@ static bool echo_line(void *arg, Ppu *u, int line)
             if ((u->oam[i + 1] & 0xFF) == 0x42 && (e->age < 5 || (abs((u->oam[i] & 0xFF) - bx) < 12 && abs((u->oam[i] >> 8) - by) < 12))) u->oam[i] = (uint16_t)(240 << 8 | (u->oam[i] & 0xFF));
     }
     if (!e->now || line > SCR) return true;
-    draw_line(u, &e->row, line, screens(e->board) == 2, false, e->rgb + (size_t)(line - 1) * 256);
+    int at = board_row(e->board, e->cam, line);
+    if (at < 0 || at >= screens(e->board) * SCR || (!e->far && !wanted(e->b, row_of(e->board) + at))) return true;       /* 4.3 */
+    e->same[line - 1] = draw_line(u, &e->row, line, screens(e->board) == 2, false, e->rgb + (size_t)(line - 1) * 256, &e->was[line]);
     e->ok[line - 1] = true;
     return true;
 }
@@ -266,6 +301,7 @@ static void echo_run(void *job)
     uint8_t *r = sn_ram(e->sn);
     int board = r[0x431];
     memset(e->ok, 0, sizeof e->ok);
+    if (e->state != E_LIVES) memset(e->was, 0, sizeof e->was);         /* (its lines were not taken) */
     e->now = false;
     e->age++;
     if (board / 4 != e->board / 4 || !in_tower(board)) { e->state = E_OFF; return; }
@@ -315,6 +351,10 @@ static void echoes_start(Bat *b)
                 b->wait = 4;
             }
         }
+        /* 4.3: what is far from the part shown, once in four frames: nobody sees it, and it is there when the view comes */
+        int at = row_of(board) + (i == 3 || screens(board) == 1 ? 0 : SCR);
+        e->far = !wanted_any(b, at - 40, SCR + 80);
+        if (e->far && e->state == E_LIVES && (b->settle + i) % 4) { e->now = false; continue; }
         sn_ppu(e->sn)->lineArg = e;
         e->pad = sn_pad(b->t->sn) & (SN_LEFT | SN_A | SN_X | SN_Y | SN_START);          /* (a pause: theirs too) */
         crew_job(&b->crew, e);
@@ -348,7 +388,7 @@ static void echoes_end(Bat *b)
         if (e->state != E_LIVES || !e->now || e->board / 4 != b->stage) continue;
         for (int l = 0; l < SCR; l++) {
             int r = board_row(e->board, e->cam, l + 1);
-            if (!e->ok[l] || r < 0 || r >= screens(e->board) * SCR) continue;
+            if (!e->ok[l] || (e->same[l] && e->board != b->board) || r < 0 || r >= screens(e->board) * SCR) continue;
             if (e->board == b->seen && r >= board_row(b->seen, b->cam, 1) && r <= board_row(b->seen, b->cam, SCR)) continue;     /* the game's own */
             memcpy(b->floor[b->stage][e->board % 4] + (size_t)r * 256, e->rgb + (size_t)l * 256, 256 * sizeof(uint32_t));
         }
@@ -371,6 +411,28 @@ static void rows_out(uint32_t *o, const uint32_t *s, int rows, int light)
         uint32_t c = s[i];
         o[i] = ((c >> 16 & 255) * (uint32_t)light / 15) << 16 | ((c >> 8 & 255) * (uint32_t)light / 15) << 8 | (c & 255) * (uint32_t)light / 15;
     }
+}
+
+/* rows of the tower, from y0 to y1, and the ball that is drawn here */
+static void rows_made(Bat *b, int y0, int y1)
+{
+    SnTall *t = b->t;
+    for (int f = 0; f < FLOORS; f++) {
+        int at = row_of(b->stage * 4 + f), n = screens(b->stage * 4 + f) * SCR, a = y0 > at ? y0 - at : 0, e = y1 < at + n ? y1 - at : n;
+        if (a < e) rows_out(t->pic + (size_t)(at + a) * 256, b->floor[b->stage][f] + (size_t)a * 256, e - a, b->shown);
+    }
+    if (b->ball_ok && (b->mine || (b->seen < 0 && in_tower(b->ball_board)))) ball_draw(b, b->shown);
+}
+
+void bat_more_rows(Bat *b, int y0, int y1)
+{
+    if (!b->stack) return;
+    int top = stage_rows(b->stage);
+    if (y0 < 0) y0 = 0;
+    if (y1 > top) y1 = top;
+    rows_made(b, y0, y1);
+    b->t->drawn0 = y0;
+    b->t->drawn1 = y1;
 }
 
 void bat_run_frame(Bat *b)
@@ -419,9 +481,11 @@ void bat_run_frame(Bat *b)
     if (b->stage != board / 4) for (int i = 0; i < PLACES; i++) b->e[i].state = E_OFF;
     b->stage = board / 4;
     int light = b->quiet < 12 ? 15 : b->light;
-    for (int f = 0; f < FLOORS; f++) rows_out(t->pic + (size_t)row_of(b->stage * 4 + f) * 256, b->floor[b->stage][f], screens(b->stage * 4 + f) * SCR, light);
     t->h = stage_rows(b->stage) + HUD;
-    if (b->ball_ok && (b->mine || (b->seen < 0 && in_tower(b->ball_board)))) ball_draw(b, light);
+    b->shown = light;
+    if (t->row1 == 0) bat_more_rows(b, 0, t->h);
+    else if (t->row1 > 0) bat_more_rows(b, t->row0, t->row1);
+    else t->drawn0 = t->drawn1 = 0;
     rows_out(t->pic + (size_t)(t->h - HUD) * 256, b->hud, HUD, light);
     if (b->seen >= 0 && b->quiet > 20 && b->settle % 4 == 0 && !b->tired) {
         sn_copy(b->snap[b->snap_at], t->sn);

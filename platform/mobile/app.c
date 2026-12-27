@@ -198,7 +198,7 @@ static void sram_flush(MobileApp *a)
     size_t n;
     const uint8_t *s = pb_sram(a->pb, &n);
     if (n == 0 || n > sizeof a->sav_last) return;
-    if (a->io[0].failed) { a->io[0].failed = false; a->sav_last_size = 0; }   /* written again */
+    if (!atomic_load_explicit(&a->io[0].state, memory_order_acquire) && a->io[0].failed) { a->io[0].failed = false; a->sav_last_size = 0; }   /* written again */
     if (n == a->sav_last_size && memcmp(s, a->sav_last, n) == 0) return;
     char p[600];
     game_path(a, a->game, "pinball.sav", p, sizeof p);

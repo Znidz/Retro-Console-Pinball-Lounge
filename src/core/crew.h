@@ -7,14 +7,25 @@
  *   crew_finish(&c)              the caller helps with those left, and waits for all
  *   crew_close(&c)
  *
- * The echoes run on it (sntall.c, mdecho.c): other machines beside the one played.
+ * The echoes run on it (sntall.c, mdecho.c, 4.3 kirby.c, mermaid.c): other machines beside the one played. On Windows, no threads: the caller
+ * does it all.
  */
 #ifndef CREW_H
 #define CREW_H
-#include <pthread.h>
 #include <stdbool.h>
 
 #define CREW_JOBS 8
+
+#ifdef _WIN32
+typedef struct { void (*fn)(void *job); void *job[CREW_JOBS]; int n; bool open; } Crew;
+static inline void crew_open(Crew *c, void (*fn)(void *)) { c->fn = fn; c->open = true; }
+static inline void crew_open3(Crew *c, void (*fn)(void *)) { crew_open(c, fn); }
+static inline void crew_job(Crew *c, void *job) { if (c->n < CREW_JOBS) c->job[c->n++] = job; }
+static inline void crew_start(Crew *c) { (void)c; }
+static inline bool crew_finish(Crew *c) { int n = c->n; for (int i = 0; i < n; i++) c->fn(c->job[i]); c->n = 0; return n > 0; }
+static inline void crew_close(Crew *c) { c->open = false; }
+#else
+#include <pthread.h>
 
 typedef struct {
     void (*fn)(void *job);
@@ -94,5 +105,6 @@ static inline void crew_close(Crew *c)
     c->open = c->quit = false;
     c->threads = 0;
 }
+#endif
 
 #endif

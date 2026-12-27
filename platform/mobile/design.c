@@ -1347,22 +1347,27 @@ static bool wall_bricks(Canvas *c, const NdLayout *L, const uint32_t *game, int 
     if (most * 8 < bands) return false;
     int from = side ? L->gx + L->gw : 0, to = side ? c->w : L->gx, tiles = (to - from + 7) / 8;
     for (int b = -1; b <= bands; b++) {
-        for (int n = 1; n <= tiles; n++) {
-            /* the tiles to choose from: those of the row, or of the nearest rows that have some */
-            int cy[WALL_COLS * 2], ck[WALL_COLS * 2], cn = 0;
-            for (int d = 0; d <= bands + 1 && !cn; d++)
-                for (int s = 0; s < (d ? 2 : 1); s++) {
-                    int t = s ? b + d : b - d;
-                    if (t < 0 || t >= bands) continue;
-                    for (int k = 0; k < WALL_COLS; k++) if (shape[t][k] == wall) { cy[cn] = t; ck[cn++] = k; }
-                }
-            if (!cn) continue;
+        /* the tiles to choose from: those of the row, or of the nearest rows that have some */
+        int cy[WALL_COLS * 2], ck[WALL_COLS * 2], cn = 0;
+        for (int d = 0; d <= bands + 1 && !cn; d++)
+            for (int s = 0; s < (d ? 2 : 1); s++) {
+                int t = s ? b + d : b - d;
+                if (t < 0 || t >= bands) continue;
+                for (int k = 0; k < WALL_COLS; k++) if (shape[t][k] == wall) { cy[cn] = t; ck[cn++] = k; }
+            }
+        for (int n = 1; n <= tiles && cn; n++) {
             uint32_t h = (uint32_t)(b + 2) * 2654435761u ^ (uint32_t)n * 40503u;
             int i = (int)((h >> 13) % (uint32_t)cn);
             int sx = side ? L->gw - 8 - 8 * ck[i] : 8 * ck[i], sy = y0 + phase + cy[i] * 8;
             int dx = side ? from + (n - 1) * 8 : to - n * 8, dy = L->gy + y0 + phase + b * 8;
             for (int y = 0; y < 8; y++) {
                 if (dy + y < L->gy + y0 || dy + y >= L->gy + y1 || dy + y < 0 || dy + y >= c->h) continue;
+                if (dx >= from && dx + 8 <= to && dx >= 0 && dx + 8 <= c->w) {          /* a whole row of it (4.3) */
+                    const uint32_t *s = game + (size_t)(sy + y) * stride + sx;
+                    uint32_t *o = c->p + (size_t)(dy + y) * c->w + dx;
+                    for (int x = 0; x < 8; x++) o[x] = s[x] & 0xFFFFFFu;
+                    continue;
+                }
                 for (int x = 0; x < 8; x++)
                     if (dx + x >= from && dx + x < to && dx + x >= 0 && dx + x < c->w)
                         c->p[(size_t)(dy + y) * c->w + dx + x] = game[(size_t)(sy + y) * stride + sx + x] & 0xFFFFFFu;

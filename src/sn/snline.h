@@ -24,7 +24,7 @@ bool snl_can(const struct Ppu *ppu);
 void snl_bg(const struct Ppu *ppu, int bg, int x0, int y, int w, uint8_t *px, uint8_t *pr);
 /* the sprites on the screen's line y (0 the first), the screen's column 0 put at dx, w pixels. `limits`: 32 of them a line
  * and 34 tiles, as the console; false: all */
-void snl_obj(struct Ppu *ppu, int y, int dx, int w, uint8_t *ob, uint8_t *op, bool limits);
+int  snl_obj(struct Ppu *ppu, int y, int dx, int w, uint8_t *ob, uint8_t *op, bool limits);       /* how many are on the line */
 /* the layers put together, 0x00RRGGBB; sx: the screen's column of the first pixel (for the windows). skip: a bit for each
  * background left out (a fixed display over the table) */
 void snl_mix(struct Ppu *ppu, const SnlRow *r, int sx, int w, unsigned skip, uint32_t *out);

@@ -307,6 +307,7 @@ void srp_run_frame(Srp *srp)
             srp->table = srp->kirby->table;
             srp->field = srp->kirby->field;
         } else if (srp->mer) {
+            mer_start(srp->mer);
             gbc_run_frame(g);
             mer_frame(srp->mer);
             srp->table = srp->field = srp->mer->table;      /* on its table: the pinball controls (the d-pad and A) */

@@ -28,6 +28,10 @@ exec > >(tee "$GAMEDIR/log.txt") 2>&1
 
 echo "${CFW_NAME} ${CFW_VERSION}, ${DEVICE_NAME}, ${DEVICE_ARCH}, ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}, sticks: ${ANALOG_STICKS}"
 uname -a
+# only read: how the processor is set, to make sense of the speeds in this log
+for f in scaling_governor scaling_cur_freq scaling_max_freq; do
+  [ -r /sys/devices/system/cpu/cpu0/cpufreq/$f ] && echo "$f: $(cat /sys/devices/system/cpu/cpu0/cpufreq/$f)"
+done
 
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 $ESUDO chmod +x "$GAMEDIR/pinball-lounge.${DEVICE_ARCH:-aarch64}"

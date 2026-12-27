@@ -15,6 +15,7 @@
 #include "cart.h"
 #include "input.h"
 #include "statehandler.h"
+#include "fast.h"
 
 static void snes_runCycle(Snes* snes);
 static void snes_catchupApu(Snes* snes);
@@ -35,6 +36,7 @@ Snes* snes_init(void) {
   snes->input1 = input_init(snes);
   snes->input2 = input_init(snes);
   snes->palTiming = false;
+  snes->page = calloc(0x800, sizeof *snes->page);
   return snes;
 }
 
@@ -46,7 +48,24 @@ void snes_free(Snes* snes) {
   cart_free(snes->cart);
   input_free(snes->input1);
   input_free(snes->input2);
+  free(snes->page);
   free(snes);
+}
+
+// where each 8 KB can be read as it is: the work RAM, the ROM (as cart_readLorom has it)
+void snes_pages(Snes* snes) {
+  const Cart* cart = snes->cart;
+  for(int i = 0; i < 0x800; i++) {
+    int bank = i >> 3, part = i & 7;
+    snes->page[i] = NULL;
+    if((bank & 0xfe) == 0x7e) snes->page[i] = snes->ram + ((bank & 1) << 16 | part << 13);
+    else if((bank & 0x40) == 0 && part < 4) { if(part == 0) snes->page[i] = snes->ram; }
+    else if(cart->type == 1 && cart->rom != NULL && cart->romSize >= 0x8000 && (part >= 4 || (bank & 0x40))) {
+      if(((bank >= 0x70 && bank < 0x7e) || bank >= 0xf0) && cart->ramSize > 0 && (part < 4 || cart->romSize < 0x200000)) continue; // its RAM
+      snes->page[i] = cart->rom + ((((bank & 0x7f) << 15) | (part & 3) << 13) & (cart->romSize - 1));
+    }
+  }
+  snes->fast = 0;
 }
 
 void snes_reset(Snes* snes, bool hard) {
@@ -86,6 +105,8 @@ void snes_reset(Snes* snes, bool hard) {
   snes->openBus = 0;
   snes->nextHoriEvent = 16;
   build_accesstime(snes, false);
+  snes_pages(snes);
+  snes->cpu->loop.pc = ~0u;
 }
 
 void snes_handleState(Snes* snes, StateHandler* sh) {
@@ -110,6 +131,7 @@ void snes_handleState(Snes* snes, StateHandler* sh) {
   input_handleState(snes->input1, sh);
   input_handleState(snes->input2, sh);
   cart_handleState(snes->cart, sh);
+  if(!sh->saving) { snes->fast = 0; snes->cpu->loop.pc = ~0u; }
 }
 
 void snes_runFrame(Snes* snes) {
@@ -151,6 +173,14 @@ void snes_runCycles(Snes* snes, int cycles) {
     snes_runCycle(snes);
     cycles -= 2;
   }
+  // how far nothing can happen from here (fast.h)
+  snes->fast = 0;
+  if(snes->hvTimer || snes->autoJoyTimer || (snes->hPos & 1) || snes->hIrqEnabled) return;
+  if(snes->dma->hdmaInitRequested || snes->dma->hdmaRunRequested || snes->dma->dmaState) return;
+  if(snes->vIrqEnabled) {
+    if(snes->irqCondition != (snes->vPos == snes->vTimer)) return;
+  } else snes->irqCondition = false;
+  snes->fast = snes->hPos < 536 && snes->nextHoriEvent > 536 ? 536 : snes->nextHoriEvent - 1;
 }
 
 void snes_syncCycles(Snes* snes, bool start, int syncCycles) {
@@ -322,6 +352,7 @@ void snes_writeBBus(Snes* snes, uint8_t adr, uint8_t val) {
   }
   switch(adr) {
     case 0x80: {
+      snes->loopBroken = true;
       snes->ram[snes->ramAdr++] = val;
       snes->ramAdr &= 0x1ffff;
       break;
@@ -395,6 +426,7 @@ static uint8_t snes_readReg(Snes* snes, uint16_t adr) {
 }
 
 static void snes_writeReg(Snes* snes, uint16_t adr, uint8_t val) {
+  snes->fast = 0; // the timers, a DMA
   switch(adr) {
     case 0x4200: {
       snes->autoJoyRead = val & 0x1;
@@ -485,6 +517,7 @@ static void snes_writeReg(Snes* snes, uint16_t adr, uint8_t val) {
 }
 
 static uint8_t snes_rread(Snes* snes, uint32_t adr) {
+  if(snes->page[adr >> 13 & 0x7ff] == NULL) snes->loopBroken = true;
   uint8_t bank = adr >> 16;
   adr &= 0xffff;
   if(bank == 0x7e || bank == 0x7f) {
@@ -515,6 +548,7 @@ static uint8_t snes_rread(Snes* snes, uint32_t adr) {
 }
 
 void snes_write(Snes* snes, uint32_t adr, uint8_t val) {
+  snes->loopBroken = true;
   snes->openBus = val;
   uint8_t bank = adr >> 16;
   adr &= 0xffff;

@@ -10,12 +10,14 @@
 #include "ui.h"
 #include "../../src/game/pinball.h"
 #include "../../src/front/deflicker.h"
+#include "../../src/core/crew.h"
 
 typedef struct {
     uint32_t *canvas;               /* the picture of the whole screen (ND_MAX_W x ND_MAX_H) */
     /* the game's picture as shown: its 30 Hz flicker mixed (deflicker.h), made again only when
      * the game has made a new frame */
     Deflicker defl;
+    Crew crew;                      /* 4.3: its rows on a handheld (screen.c, filtered) */
     const uint32_t *shown;
     int shown_w, shown_h;
     /* what comes with each picture of the game (pb_set_hold): made just after it, while the game's

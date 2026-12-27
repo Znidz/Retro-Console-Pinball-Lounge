@@ -36,6 +36,7 @@
  */
 #include "pinball.h"
 #include "../ag/agtall.h"
+#include "../sn/battle.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1948,6 +1949,7 @@ void pb_set_hold(Pinball *pb, bool on)
 void pb_set_rows(Pinball *pb, int y0, int y1)
 {
     if (pb->ag) { pb->ag->row0 = y0; pb->ag->row1 = y1; }
+    if (pb->sn) { pb->sn->row0 = y0; pb->sn->row1 = y1; }
     if (!pb->md) return;
     pb->md->row0 = y0;
     pb->md->row1 = y1;
@@ -1956,6 +1958,7 @@ void pb_set_rows(Pinball *pb, int y0, int y1)
 bool pb_rows(Pinball *pb, int *y0, int *y1)
 {
     if (pb->ag && pb->ag->table && pb->ag->row1 != 0) { *y0 = pb->ag->drawn0; *y1 = pb->ag->drawn1; return true; }
+    if (pb->sn && pb->sn->bat && pb->sn->row1 != 0 && bat_rows(pb->sn->bat) > 224) { *y0 = pb->sn->drawn0; *y1 = pb->sn->drawn1; return true; }
     if (!pb->md || !pb->md->table || pb->md->row1 == 0) return false;
     *y0 = pb->md->drawn0;
     *y1 = pb->md->drawn1;
@@ -1964,7 +1967,7 @@ bool pb_rows(Pinball *pb, int *y0, int *y1)
 
 bool pb_may_skip(const Pinball *pb) { return pb->ag ? pb->ag->table : pb->md && pb->md->table && mdt_id(pb->md->p) == MDT_PSYCHO; }
 
-void pb_more_rows(Pinball *pb, int y0, int y1) { if (pb->md) mdt_rows(pb->md, y0, y1); if (pb->ag) agt_rows(pb->ag, y0, y1); }
+void pb_more_rows(Pinball *pb, int y0, int y1) { if (pb->md) mdt_rows(pb->md, y0, y1); if (pb->ag) agt_rows(pb->ag, y0, y1); if (pb->sn && pb->sn->bat) bat_more_rows(pb->sn->bat, y0, y1); }
 
 uint32_t pb_picture_seq(const Pinball *pb) { return pb->hold ? pb->held_seq : (uint32_t)pb->st.frame; }
 
@@ -2140,6 +2143,7 @@ void pb_run_frame(Pinball *pb, uint8_t buttons)
         md_set_pad(pad);
         mde_start(pb->md, pad);
         int lines = mdt_unseen(pb->md);
+        pb->md->made = lines + 1;
         if (lines < 0) md_run_frame(); else md_run_unseen(lines);
         mde_end(pb->md);
         pb->md->key[0] = (buttons & GBC_LEFT) != 0;

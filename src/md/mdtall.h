@@ -84,6 +84,7 @@ typedef struct {
     /* 4.1: the rows of the picture that will be shown (row0 = row1 = 0: all; row1 < 0: none, this picture is not shown), for a front-end
      * that shows a part of a table; and those of the table drawn in this one. The fixed displays always are */
     int row0, row1, drawn0, drawn1;
+    int made;                       /* 4.3: the lines of the console's own picture made in this frame (mdt_unseen), and 1; 0: all of them */
     bool left;                      /* the console's picture was not made, and the table is gone: the last picture once more */
     bool key[2];                    /* the flippers' keys now, left and right (pb_run_frame) */
     int flip[2];                    /* how far the flippers are up (draw_flip_set) */

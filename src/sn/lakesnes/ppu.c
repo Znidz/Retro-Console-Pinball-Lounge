@@ -1028,6 +1028,7 @@ void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val) {
     case 0x18: {
       uint16_t vramAdr = ppu_getVramRemap(ppu);
 	  if (ppu->forcedBlank || ppu->snes->inVblank) { // TODO: also cgram and oam?
+		ppu->changes += (ppu->vram[vramAdr & 0x7fff] & 0x00ff) != val;
 		ppu->vram[vramAdr & 0x7fff] = (ppu->vram[vramAdr & 0x7fff] & 0xff00) | val;
 	  }
       if(!ppu->vramIncrementOnHigh) ppu->vramPointer += ppu->vramIncrement;
@@ -1036,6 +1037,7 @@ void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val) {
     case 0x19: {
       uint16_t vramAdr = ppu_getVramRemap(ppu);
 	  if (ppu->forcedBlank || ppu->snes->inVblank) {
+		ppu->changes += ppu->vram[vramAdr & 0x7fff] >> 8 != val;
 		ppu->vram[vramAdr & 0x7fff] = (ppu->vram[vramAdr & 0x7fff] & 0x00ff) | (val << 8);
 	  }
       if(ppu->vramIncrementOnHigh) ppu->vramPointer += ppu->vramIncrement;
@@ -1071,6 +1073,7 @@ void ppu_write(Ppu* ppu, uint8_t adr, uint8_t val) {
       if(!ppu->cgramSecondWrite) {
         ppu->cgramBuffer = val;
       } else {
+        ppu->changes += ppu->cgram[ppu->cgramPointer] != (uint16_t) ((val << 8) | ppu->cgramBuffer);
         ppu->cgram[ppu->cgramPointer++] = (val << 8) | ppu->cgramBuffer;
         ppu->palDirty = true;
       }

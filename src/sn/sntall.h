@@ -38,6 +38,7 @@ typedef struct {
     int flip[2];
     int w, h;                       /* the picture */
     uint32_t *pic;
+    int row0, row1, drawn0, drawn1; /* 4.3, Battle Pinball: the rows of the picture to show (0, 0: all; row1 < 0: none), those drawn */
     SntWork *k;
     Bat *bat;                       /* Battle Pinball: all of it but the picture is there */
 } SnTall;

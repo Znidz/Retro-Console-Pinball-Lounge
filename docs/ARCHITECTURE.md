@@ -75,6 +75,8 @@ The lines near the edges of the console's own view come from an echo too, away f
 
 **Genesis Plus GX has one machine, in global variables.** So it is in the program six times: `src/md/copies.sh` copies its object files with every name changed (`mc1_`, `mc2_`...), and each copy is reached through a table of calls (`MdCopy`). An echo there makes no picture and no sound (`md_run_silent`): its lines are read from its video memory as colour numbers (`mdt_lines`) and go in the table's record, drawn with the game's own colours.
 
+**What is not shown costs less** (4.3). With `pb_set_rows`, Battle Pinball's boards out of the rows shown run once in four frames and only the rows asked for are drawn; `pb_more_rows` brings the others when a view jumps. The echoes of Kirby and the Little Mermaid run on two other threads (`crew.h`): the Mermaid's beside the game's frame, Kirby's after it.
+
 ## Twins (Pokémon Ruby & Sapphire)
 
 An echo has a ball of its own; a twin is the same game. It gets the same buttons at the same frame, and only its camera is held at another place (`hold` in `agtall.c`), so its ball, its lights and its creatures are the game's.

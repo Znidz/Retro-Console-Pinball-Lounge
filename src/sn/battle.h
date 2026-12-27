@@ -16,6 +16,7 @@ Bat *bat_init(SnTall *t);           /* NULL: no memory */
 void bat_free(Bat *b);
 void bat_reset(Bat *b);             /* after a snapshot is loaded */
 void bat_run_frame(Bat *b);         /* a frame of the machine and its picture (t->pic, t->w, t->h, t->table) */
+void bat_more_rows(Bat *b, int y0, int y1);     /* these rows of the picture too (SnTall: row0, row1) */
 int  bat_rows(const Bat *b);        /* the rows of the table in the picture, the display under it left out */
 int  bat_height(const Bat *b);      /* the picture's, of the stage played last */
 int  bat_focus_y(const Bat *b);

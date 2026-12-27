@@ -20,6 +20,7 @@ void screen_free(NdScreen *s)
     free(s->bg);
     s->bg = NULL;
     s->canvas = NULL;
+    crew_close(&s->crew);
     deflicker_free(&s->defl);
     s->shown = NULL;
 }
@@ -173,6 +174,31 @@ static void compose_game(NdScreen *s, Pinball *pb, Ui *ui)
     s->bg_ok = true;
 }
 
+/* 4.3: the flicker filter of a tall table, on a handheld: its rows shared by three threads (each has its own) */
+typedef struct { Deflicker *d; const uint32_t *px; int stride, y0, y1, top, end, a, b; } FilterPart;
+static void filter_part(void *job)
+{
+    const FilterPart *p = (const FilterPart *)job;
+    deflicker_part(p->d, p->px, p->stride, p->y0, p->y1, p->top, p->end, p->a, p->b);
+}
+
+static const uint32_t *filtered(NdScreen *s, const uint32_t *px, int w, int h, int stride, int y0, int y1, int top, int end)
+{
+    if (s->canvas || h < 300) return deflicker_rows(&s->defl, px, w, h, stride, y0, y1, top, end);
+    if (!deflicker_ready(&s->defl, w, h)) return NULL;
+    static FilterPart part[3];
+    if (!s->crew.open) crew_open(&s->crew, filter_part);
+    int a = y0 < 0 ? 0 : y0, b = y1 > h ? h : y1;           /* the rows shown in equal parts; what is above and under them with the first and the last */
+    for (int i = 0; i < 3; i++) {
+        part[i] = (FilterPart){ &s->defl, px, stride, y0, y1, top, end, i ? a + (b - a) * i / 3 : 0, i < 2 ? a + (b - a) * (i + 1) / 3 : h };
+        if (i) crew_job(&s->crew, &part[i]);
+    }
+    crew_start(&s->crew);
+    filter_part(&part[0]);
+    crew_finish(&s->crew);
+    return deflicker_done(&s->defl);
+}
+
 /* after each frame of the game: a new picture comes with what continues it, made now (the state
  * of the game is the one of the picture: its video memory for the stages); the screen off, the
  * last picture and its parts stay as they were */
@@ -185,8 +211,8 @@ void screen_new_picture(NdScreen *s, Pinball *pb, Ui *ui)
     const uint32_t *px = pb_frame(pb, &w, &h, &stride);
     int d0, d1, y0, y1;
     bool l, r;
-    if (!pb_rows(pb, &d0, &d1) || !pb_table_edges(pb, &y0, &y1, &l, &r)) s->shown = deflicker_frame(&s->defl, px, w, h, stride);
-    else if (!ui->unseen) s->shown = deflicker_rows(&s->defl, px, w, h, stride, d0, d1, y0, y1);     /* 4.1 */
+    if (!pb_rows(pb, &d0, &d1) || !pb_table_edges(pb, &y0, &y1, &l, &r)) s->shown = filtered(s, px, w, h, stride, 0, h, 0, h);
+    else if (!ui->unseen) s->shown = filtered(s, px, w, h, stride, d0, d1, y0, y1);     /* 4.1 */
     s->shown_w = w;
     s->shown_h = h;
     compose_game(s, pb, ui);

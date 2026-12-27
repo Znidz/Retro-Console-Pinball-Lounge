@@ -306,7 +306,7 @@ static void dsp_cycleChannel(Dsp* dsp, int ch) {
   if(dsp->channel[ch].useNoise) {
     sample = clip16(dsp->noiseSample * 2);
   } else {
-    sample = dsp_getSample(dsp, ch);
+    if(dsp->channel[ch].gain != 0) sample = dsp_getSample(dsp, ch); // 4.3: silent: 0 below, whatever it is
   }
   sample = ((sample * dsp->channel[ch].gain) >> 11) & ~1;
   // handle reset and release

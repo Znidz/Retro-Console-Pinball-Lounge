@@ -4,6 +4,7 @@
  */
 #include "sn.h"
 #include "sntall.h"
+#include "battle.h"
 #include <string.h>
 
 bool sn_is_rom(const uint8_t *rom, size_t size, char *title) { (void)rom; (void)size; (void)title; return false; }
@@ -27,3 +28,6 @@ bool snt_edges(const SnTall *t, int *y0, int *y1, bool *left, bool *right) { (vo
 int  snt_focus_y(const SnTall *t) { (void)t; return -1; }
 uint8_t *snt_memo_save(SnTall *t, size_t *size, bool always) { (void)t; (void)size; (void)always; return NULL; }
 void snt_memo_load(SnTall *t, const uint8_t *d, size_t size) { (void)t; (void)d; (void)size; }
+
+void bat_more_rows(Bat *b, int y0, int y1) { (void)b; (void)y0; (void)y1; }
+int  bat_rows(const Bat *b) { (void)b; return 0; }

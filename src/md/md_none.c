@@ -46,6 +46,7 @@ int  md_state_load(const uint8_t *src) { (void)src; return -1; }
 bool mdw_frame(MdWall **w, const MdTall *t) { (void)w; (void)t; return false; }
 const uint32_t *mdw_picture(const MdWall *w, int *pw, int *ph) { (void)w; (void)pw; (void)ph; return NULL; }
 void mdw_free(MdWall **w) { (void)w; }
+bool mdw_beside(const MdWall *w, uint32_t *out, int ow, int oh, int gx, int gy) { (void)w; (void)out; (void)ow; (void)oh; (void)gx; (void)gy; return false; }
 
 const MdtProfile *mdt_profile(const uint8_t *rom, size_t size) { (void)rom; (void)size; return NULL; }
 int  mdt_id(const MdtProfile *p) { (void)p; return MDT_NONE; }

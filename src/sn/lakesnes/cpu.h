@@ -48,6 +48,8 @@ struct Cpu {
   bool intWanted;
   bool intDelay;
   bool resetWanted;
+  // 4.3: a loop that waits (cpu_loop): what it was as it last went back, how long a turn takes (0: not known)
+  struct { uint64_t cycles, regs; uint32_t pc; uint16_t sp, dp, fast, vPos; uint8_t db; uint16_t turn; } loop;
 };
 
 Cpu* cpu_init(void* mem, CpuReadHandler read, CpuWriteHandler write, CpuIdleHandler idle);

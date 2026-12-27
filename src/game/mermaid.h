@@ -12,6 +12,7 @@
 #ifndef MERMAID_H
 #define MERMAID_H
 
+#include "../core/crew.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include "../core/gbc.h"
@@ -46,6 +47,7 @@ typedef struct {
     int force_x, force_y;
     struct MerEcho *echo[4];    /* 3.6: the parts out of the view, alive (mermaid.c), and one on its way; NULL: not yet */
     int echo_wait;
+    Crew crew;                  /* 4.3: they run while the game does, on the other processors */
     MerObj obj[MER_MAX_OBJ];
     uint32_t ball[16][16];      /* a ball, as last seen */
     uint8_t at[2][6], was[2][6], rest[2];  /* the two balls of the game's memory now and the frame before; frames at rest */
@@ -58,6 +60,7 @@ bool mer_is_rom(const uint8_t *rom, size_t size);
 void mer_init(Mermaid *m, GBC *g);
 void mer_free(Mermaid *m);
 void mer_reset(Mermaid *m);                 /* a snapshot loaded: all to be seen again */
+void mer_start(Mermaid *m);                 /* 4.3: before the game's frame, its buttons set: the echoes' */
 void mer_frame(Mermaid *m);                 /* after the game's frame: what it showed of the table */
 void mer_compose(Mermaid *m, uint32_t *dst, int stride, int *w, int *h);
 int  mer_focus_y(const Mermaid *m);         /* the middle of the game's view on the picture (its camera follows the ball) */

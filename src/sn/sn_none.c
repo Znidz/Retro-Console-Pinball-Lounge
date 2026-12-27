@@ -10,6 +10,7 @@
 bool sn_is_rom(const uint8_t *rom, size_t size, char *title) { (void)rom; (void)size; (void)title; return false; }
 Sn  *sn_open(const uint8_t *rom, size_t size, uint32_t sample_rate) { (void)rom; (void)size; (void)sample_rate; return NULL; }
 void sn_close(Sn *s) { (void)s; }
+uint8_t *sn_ram(Sn *s) { (void)s; return NULL; }
 void sn_set_pad(Sn *s, uint16_t buttons) { (void)s; (void)buttons; }
 int  sn_audio_read(Sn *s, int16_t *out, int max_frames) { (void)s; (void)out; (void)max_frames; return 0; }
 void sn_set_audio_rate(Sn *s, double rate) { (void)s; (void)rate; }

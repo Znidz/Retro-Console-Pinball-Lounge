@@ -185,4 +185,86 @@ static inline void crt_pixel(const CrtLook *L, CrtFetch *fetch, const void *of, 
     }
 }
 
+/* The same look for a graphics chip as small as a handheld's (4.8): a third to a half of the work for each pixel (the Mali-G31's compiler: 249 steps
+ * before; see NOTES.md of platform/portmaster), at most a few levels of 255 beside the one above. For a whole zoom of 2 or more, and a texture that is
+ * all picture. What is around the dot is fetched at places worked out at the corners (CRT_LEAN_VS), the noise is a texture of random numbers moved
+ * about (u_grain: L for the line, A for the one below), the line's roundness is a cubic, not a cosine. NOISE: S-VIDEO and RF; WAVES: RF; KEYED: seen
+ * through where the fourth byte is 0. u_texsize: 1 / the picture's size; u_time: a place in the noise, 0 to 1, and u_wave: the wave's, 0 to 1 */
+#define CRT_GRAIN 128               /* the noise is this wide and high */
+#define CRT_LEAN_HEAD \
+    "#ifdef GL_ES\n#ifdef GL_FRAGMENT_PRECISION_HIGH\n#define HP highp\n#else\n#define HP mediump\n#endif\nprecision mediump float;\n#else\n#define HP\n#endif\n" \
+    "varying HP vec2 v_uv, v_l, v_r, v_u, v_d;\n" \
+    "#ifdef NOISE\nvarying HP vec2 v_n;\n#endif\n" \
+    "#ifdef WAVES\nvarying HP vec2 v_k;\nvarying HP float v_w;\n#endif\n"
+#define CRT_LEAN_VS \
+    "#ifdef GL_ES\nprecision highp float;\n#define HP highp\n#else\n#define HP\n#endif\n" \
+    "attribute vec2 a_pos, a_uv;\n" \
+    "uniform HP vec2 u_texsize, u_time;\n" \
+    "uniform HP float u_wide, u_wave;\n" \
+    "varying HP vec2 v_uv, v_l, v_r, v_u, v_d;\n" \
+    "#ifdef NOISE\nvarying HP vec2 v_n;\n#endif\n" \
+    "#ifdef WAVES\nvarying HP vec2 v_k;\nvarying HP float v_w;\n#endif\n" \
+    "void main() {\n" \
+    "  v_uv = a_uv + vec2(0.5, -0.5);\n" \
+    "  v_l = (a_uv - vec2(u_wide, 0.0)) * u_texsize; v_r = (a_uv + vec2(u_wide, 0.0)) * u_texsize;\n" \
+    "  v_u = (a_uv - vec2(0.0, 2.0)) * u_texsize; v_d = (a_uv + vec2(0.0, 2.0)) * u_texsize;\n" \
+    "#ifdef NOISE\n  v_n = v_uv * 0.0078125 + u_time;\n#endif\n" \
+    "#ifdef WAVES\n  v_k = vec2(a_uv.x * 0.2, v_uv.y) * 0.0078125 + u_time.yx; v_w = a_uv.x * 0.36606 + u_wave;\n#endif\n" \
+    "  gl_Position = vec4(a_pos, 0.0, 1.0);\n" \
+    "}\n"
+#define CRT_LEAN_GLSL CRT_LEAN_HEAD \
+    "uniform sampler2D u_tex, u_grain;\n" \
+    "uniform HP vec2 u_texsize;\n" \
+    "uniform vec4 u_sig, u_crt, u_mask;\n" \
+    "const vec3 Y = vec3(0.299, 0.587, 0.114);\n" \
+    "void main() {\n" \
+    "  HP vec2 i = floor(v_uv);\n" \
+    "  vec2 o = v_uv - i;\n" \
+    "  float xf = o.x;\n" \
+    "#ifndef WAVES\n" \
+    "  xf = xf * xf * xf * (xf * (xf * 6.0 - 15.0) + 10.0);\n" \
+    "#ifdef NOISE\n  xf = mix(xf, o.x, u_mask.w);\n#endif\n" \
+    "#endif\n" \
+    "  HP vec2 p = (i + vec2(xf - 0.5, 0.5)) * u_texsize;\n" \
+    "#ifdef KEYED\n" \
+    "  vec4 t = texture2D(u_tex, p);\n  vec3 a = t.bgr;\n" \
+    "#else\n" \
+    "  vec3 a = texture2D(u_tex, p).bgr;\n" \
+    "#endif\n" \
+    "  vec3 b = texture2D(u_tex, vec2(p.x, p.y + u_texsize.y)).bgr;\n" \
+    "  vec3 l = texture2D(u_tex, v_l).bgr, r = texture2D(u_tex, v_r).bgr;\n" \
+    "  vec3 u = texture2D(u_tex, v_u).bgr, d = texture2D(u_tex, v_d).bgr;\n" \
+    "#ifdef NOISE\n" \
+    "  vec3 c = (l + r) * 0.3 + mix(a, b, o.y) * 0.4;\n" \
+    "  vec3 e = l + r + u + d;\n" \
+    "  float z = min(dot(e, Y) * 5.0, 1.0) * u_sig.z;\n" \
+    "  vec2 g = (texture2D(u_grain, v_n).ra - 0.5) * z;\n" \
+    "#ifdef WAVES\n" \
+    "  float k = (texture2D(u_grain, v_k).r - 0.5) * z;\n" \
+    "  float s = abs(fract(v_w + i.y * 0.27056) * 2.0 - 1.0);\n" \
+    "  g += (s * s * (6.0 - 4.0 * s) - 1.0) * z * u_mask.z;\n" \
+    "#endif\n" \
+    /* brightness of the dot + (its own colour, and that of those around) = the mix's brightness is as it was, its colour between the two */ \
+    "  vec3 ca = mix(a, c, u_sig.y), cb = mix(b, c, u_sig.y);\n" \
+    "#ifdef WAVES\n" \
+    "  vec3 q = vec3(k, -0.4 * k, 0.6 * k) * u_sig.y;\n" \
+    "  ca += q; cb += q;\n" \
+    "#endif\n" \
+    "  float yc = dot(c, Y);\n" \
+    "  a = max(ca + ((dot(a, Y) - yc) * u_sig.y + g.x), 0.0);\n" \
+    "  b = max(cb + ((dot(b, Y) - yc) * u_sig.y + g.y), 0.0);\n" \
+    "#endif\n" \
+    "  vec2 w = max(1.0 - 2.0 * u_crt.x * vec2(o.y, 1.0 - o.y), 0.0);\n" \
+    "  w *= w * (3.0 - 2.0 * w);\n" \
+    "  vec3 col = a * a * w.x + b * b * w.y + (l * l + r * r + u * u + d * d) * (0.25 * u_sig.w);\n" \
+    "  col = sqrt(min(col / (max(col.r, max(col.g, col.b)) * u_crt.z + u_crt.w), 1.0));\n" \
+    "  HP float m = fract(gl_FragCoord.x * u_mask.y);\n" \
+    "  if (m < 0.3333) col.r *= u_mask.x; else if (m < 0.6666) col.g *= u_mask.x; else col.b *= u_mask.x;\n" \
+    "#ifdef KEYED\n" \
+    "  gl_FragColor = vec4(col, t.a);\n" \
+    "#else\n" \
+    "  gl_FragColor = vec4(col, 1.0);\n" \
+    "#endif\n" \
+    "}\n"
+
 #endif

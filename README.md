@@ -65,6 +65,7 @@ Bonus stages, boss floors and menus are the game's own screens, centred.
 
 ## What's new
 
+- **4.8** Handhelds: the screen filters take a third to a sixth of the graphics chip's work they took, most of all in Devil Crash.
 - **4.7** Pokémon Ruby & Sapphire has its sound (it was silent before).
 - **4.6** Generations takes the original Pokémon Pinball's place in the list; its patch can be added before or after the ROM.
 - **4.5** Vibration in every game, different for a wall, a flipper, a bumper, a hole. FULL, LIGHT or OFF.

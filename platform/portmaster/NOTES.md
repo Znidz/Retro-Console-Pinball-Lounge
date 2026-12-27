@@ -2,7 +2,7 @@
 
 For Linux handhelds with buttons and a wide screen; the first one aimed at is the R36S (RK3326, 640 x 480). `main_sdl.c` is the whole front-end, on the phone's `app.c` (ROMs, saves, settings) and with its `ui.c`, `design.c` and `screen.c` for what they know of the games. SDL2 is the device's own, looked for as the program starts (`sdl_dyn.h`).
 
-**Run on an R36S by the user in 4.0**, where Psycho Pinball was slow; not measured on a device since the work on speed of 4.1 and 4.3 (version 4.7, December 2026). Tested on a PC, and the ARM program in emulation (qemu).
+**Run on an R36S by the user in 4.0**, where Psycho Pinball was slow; not measured on a device since the work on speed of 4.1, 4.3 and 4.8 (version 4.8, December 2026), but Devil Crash was still slow in 4.7, most of all with a filter (the user). Tested on a PC, and the ARM program in emulation (qemu).
 
 ## Building
 
@@ -78,7 +78,22 @@ Pokémon Ruby & Sapphire (4.2) is the heaviest: in CLOSE-UP three Game Boy Advan
 
 **The light beside the picture** (4.4, the user's wish) is in the picture's own pixels and in few colours (`light`, `nd_coarse`), and the filters go over it as over the picture: one part more for the shaders, and in the light added by SDL's own drawing. At 1x, where no filter is drawn, its pixels are as large as the console's own screen would have them. An eighth of its rows are made in a frame.
 
-A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, gaps in the sound, the look chosen.
+**The graphics chip** (4.8). Devil Crash was slow with a filter and its processor work was not the reason (5 to 6 ms of the 16.7 by the model above). Counted with the Mali-G31's own compiler (Mesa 24.0.5, `panfrost` on its `drm-shim`, `BIFROST_MESA_DEBUG=shaderdb`), in steps for a pixel:
+
+| | up to 4.7 | 4.8 |
+|---|---|---|
+| SCANLINES | 249 | 69 |
+| CRT S-VIDEO | 249 | 115 |
+| CRT RF | 249 | 135 |
+| GAME BOY COLOR | 126 | 72 |
+| GAME BOY GREEN | 126 | 43 |
+
+- `CRT_LEAN_GLSL` (`crt_look.h`): the same look for a small chip, each kind compiled with only what it needs; the phone keeps the full one. Its pictures are within 4 of 255 (SCANLINES), 11 (S-VIDEO, the noise) and, for RF, another draw of the same noise.
+- A game narrower than the screen had the light beside it drawn three times under it: by SDL, by the shaders over the whole screen, then the picture on top. For Devil Crash 1.75 screens of shader a frame, where Psycho has 1. Now only what is seen (`crt_gl_around`).
+- Together about 134 million steps a frame before, and 21 (SCANLINES), 35 (S-VIDEO), 41 (RF) now. The chip does 4 to 8 thousand million a second (one core or two, 520 MHz: not checked on the device), so 16 to 32 ms before, 5 to 10 at the most now.
+- A picture just sent is not written over while the chip may still read it: three by turns (`CG_RING`, `tex`).
+
+A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, the time the screen was waited for (long, with fewer than 60 pictures: the graphics chip is late), gaps in the sound, the look chosen, and the speed the system runs the processor and the graphics chip at.
 
 ## Tests on a PC
 

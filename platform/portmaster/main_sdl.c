@@ -248,8 +248,8 @@ static void text(int x, int y, const char *s, uint32_t c)
 
 /* ------------------------------------------------------------------ the picture */
 
-static SDL_Texture *tex, *glow, *page, *wide;                  /* the game's; the light beside it; the screen, to turn */
-static int tex_w, tex_h;
+static SDL_Texture *tex[3], *glow, *page, *wide;               /* the game's, by turns; the light beside it; the screen, to turn */
+static int tex_w, tex_h, tex_at;
 static bool shell_lost, lost;          /* lost: the graphics chip has forgotten its pictures */
 
 /* A picture for SDL; NULL: the graphics chip has no room for it */
@@ -548,8 +548,8 @@ static uint32_t *glow_px;               /* its picture, its size and its place o
 static int glow_w, glow_h;
 static SDL_Rect glow_at;
 static bool glow_new;
-/* The light the game's picture throws on what is beside it */
-static void light(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at)
+/* The light the game's picture throws on what is beside it. `shaded`: the shaders draw it, not SDL (4.8: up to 4.7 both did, one over the other) */
+static void light(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at, bool shaded)
 {
     static float was[GLOW_H][GLOW_W][3];
     for (int y = 0; y < GLOW_H; y++)
@@ -576,6 +576,7 @@ static void light(const uint32_t *px, int w, int h, int stride, int zoom, float 
     }
     static int gz, part;
     static SDL_Rect gat;
+    static bool sent;                       /* SDL has it as it is */
     const int left = (int)ceilf((float)at->x / zx - 0.01f), up = at->y > 0 ? (at->y + z - 1) / z : 0;
     const int nw = left + (int)ceilf((float)(scr_w - at->x) / zx - 0.01f), nh = up + (scr_h - at->y + z - 1) / z;
     bool all = false;
@@ -613,7 +614,10 @@ static void light(const uint32_t *px, int w, int h, int stride, int zoom, float 
     }
     if (!all) part = (part + 1) % GLOW_PARTS;
     glow_new = !part || all;
-    if (glow_new) SDL_UpdateTexture(glow, NULL, glow_px, glow_w * 4);
+    if (glow_new) sent = false;
+    if (shaded) return;
+    if (!sent) SDL_UpdateTexture(glow, NULL, glow_px, glow_w * 4);
+    sent = true;
     put_wide(glow, glow_w, glow_h, z, fabsf(zx - (float)z) > 0.001f, &glow_at);
 }
 
@@ -836,22 +840,24 @@ static void draw_game(void)
         }
         if (shell) SDL_RenderCopy(ren, shell, NULL, NULL);
     } else if (set.sides && (at.w < scr_w - 1 || at.h < scr_h - 1)) {
-        const uint32_t *tinted = ui_filter_lcd(app.ui.filter) && !shaded ? screen_colours(px, w, h, stride, 0) : NULL;
-        light(tinted ? tinted : px, w, h, tinted ? w : stride, zoom, zx, &at);
-        lit_up = glow != NULL;
         walled = continued(px, w, h, stride, zx, zoom, table);
+        if (!walled || !table) {                                /* (a table's own walls go to the edges of the screen: no light is seen, 4.8) */
+            const uint32_t *tinted = ui_filter_lcd(app.ui.filter) && !shaded ? screen_colours(px, w, h, stride, 0) : NULL;
+            light(tinted ? tinted : px, w, h, tinted ? w : stride, zoom, zx, &at, shaded);
+            lit_up = glow != NULL;
+        }
         wall_at = (SDL_Rect){ at.x - (int)lroundf((float)around_x * zx), at.y - around_y * zoom, (int)lroundf((float)around_w * zx), around_h * zoom };
     }
     if (ui_filter_crt(app.ui.filter) || ui_filter_lcd(app.ui.filter)) {
         static unsigned frame;
         CrtPart part[3], *first = part;
         int n = 0;
-        if (lit_up && shaded) part[n++] = (CrtPart){ glow_px, glow_w, glow_h, glow_w, !glow_new, false, (float)glow_at.x, (float)glow_at.y, zx, (float)zoom };
-        CrtPart over[2] = { { around, around_w, around_h, around_w, false, true, (float)wall_at.x, (float)wall_at.y, zx, (float)zoom },
-                            { px, w, h, stride, false, false, (float)at.x, (float)at.y, zx, (float)zoom } };
+        if (lit_up && shaded) part[n++] = (CrtPart){ CG_LIGHT, glow_px, glow_w, glow_h, glow_w, !glow_new, false, (float)glow_at.x, (float)glow_at.y, zx, (float)zoom };
+        CrtPart over[2] = { { CG_WALL, around, around_w, around_h, around_w, around_same, true, (float)wall_at.x, (float)wall_at.y, zx, (float)zoom },
+                            { CG_GAME, px, w, h, stride, false, false, (float)at.x, (float)at.y, zx, (float)zoom } };
         if (walled) part[n++] = over[0];
         part[n++] = over[1];
-        if (crt_gl_draw(ren, first, n, scr_w, scr_h, set.turn != 0, app.ui.filter, app.ui.colors, ++frame)) return;
+        if (crt_gl_draw(ren, first, n, scr_w, scr_h, set.turn != 0, app.ui.filter, ++frame)) return;
     }
     if (ui_filter_lcd(app.ui.filter)) {     /* no OpenGL: see screen_colours */
         const uint32_t *t = screen_colours(px, w, h, stride, 0);
@@ -876,16 +882,18 @@ static void draw_game(void)
         if (wall) put_wide(wall, around_w, around_h, zoom, more != 1, &wall_at);
         beside = wall;
     }
-    if (!tex || tex_w != w || tex_h != h) {
-        drop(&tex);
-        tex = texture(w, h, SDL_TEXTUREACCESS_STREAMING, false);
+    if (tex_w != w || tex_h != h) {
+        for (int i = 0; i < 3; i++) drop(&tex[i]);
         tex_w = w;
         tex_h = h;
     }
-    if (!tex) return;
-    SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_NONE);           /* (the game's pixels have no alpha) */
-    SDL_UpdateTexture(tex, NULL, px, stride * 4);
-    put_wide(tex, w, h, zoom, more != 1, &at);
+    tex_at = (tex_at + 1) % 3;              /* (4.8: not the one the graphics chip may still be reading: it would be waited for) */
+    if (!tex[tex_at]) tex[tex_at] = texture(w, h, SDL_TEXTUREACCESS_STREAMING, false);
+    SDL_Texture *now = tex[tex_at];
+    if (!now) return;
+    SDL_SetTextureBlendMode(now, SDL_BLENDMODE_NONE);           /* (the game's pixels have no alpha) */
+    SDL_UpdateTexture(now, NULL, px, stride * 4);
+    put_wide(now, w, h, zoom, more != 1, &at);
     look(px, w, h, stride, zoom, zx, &at, beside, &wall_at, lit_up, console);
 }
 
@@ -1185,13 +1193,30 @@ static void draw_picker(void)
 static struct { double t0, sum, max; int refreshes, frames; long gaps0; double fps, mean, worst; } stat_;
 
 static double game10;                   /* of it, the game's own part (the rest: its picture put on the screen) */
+/* The speed the system runs the processor and the graphics chip at now, in MHz: a handheld saving its battery is slow for a reason of its own (4.8) */
+static const char *clocks(void)
+{
+    static const char *const AT[] = { "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "/sys/class/devfreq/ff400000.gpu/cur_freq" };
+    static char out[64];
+    long v[2] = { 0, 0 };
+    for (int i = 0; i < 2; i++) {
+        FILE *f = fopen(AT[i], "r");
+        if (!f) continue;
+        if (fscanf(f, "%ld", &v[i]) != 1) v[i] = 0;
+        fclose(f);
+    }
+    snprintf(out, sizeof out, "processor %ld MHz, graphics %ld MHz", v[0] / 1000, v[1] / 1000000);
+    return out;
+}
+
+static double wait10;                   /* the time SDL_RenderPresent took: the screen's own pace, or a graphics chip that is late (4.8) */
 static void measure(double t, double work, int frames)
 {
     static double told, sum10, max10;
     static long n10, f10;
     if (frames < 0) { stat_.t0 = 0; told = 0; return; }           /* a pause */
     if (stat_.t0 <= 0) { memset(&stat_, 0, sizeof stat_); stat_.t0 = t; }
-    if (told <= 0) { told = t; sum10 = max10 = game10 = 0; n10 = f10 = 0; }
+    if (told <= 0) { told = t; sum10 = max10 = game10 = wait10 = 0; n10 = f10 = 0; }
     stat_.sum += work;
     if (work > stat_.max) stat_.max = work;
     stat_.refreshes++;
@@ -1209,12 +1234,12 @@ static void measure(double t, double work, int frames)
     stat_.sum = stat_.max = 0;
     stat_.refreshes = stat_.frames = 0;
     if (t - told < 10) return;
-    printf("%-28s %-11s %5.2f pictures a second, %5.2f frames of the game; work %5.2f ms (the game %5.2f), at most %5.2f; %ld gaps in the sound; %s\n",
+    printf("%-28s %-11s %5.2f pictures a second, %5.2f frames of the game; work %5.2f ms (the game %5.2f), at most %5.2f; the screen %5.2f; %ld gaps in the sound; %s; %s\n",
            GAMES[app.game], app.ui.full_width ? "close-up" : "whole", n10 / (t - told), f10 / (t - told), sum10 / n10 * 1000, game10 / n10 * 1000,
-           max10 * 1000, atomic_load(&gaps), ui_filter_name(app.ui.filter));
+           max10 * 1000, wait10 / n10 * 1000, atomic_load(&gaps), ui_filter_name(app.ui.filter), clocks());
     fflush(stdout);
     told = t;
-    sum10 = max10 = game10 = 0;
+    sum10 = max10 = game10 = wait10 = 0;
     n10 = f10 = 0;
 }
 
@@ -1368,7 +1393,8 @@ static void events(void)
             for (int i = 0; i < 4; i++) if (pads[i] && !SDL_GameControllerGetAttached(pads[i])) { SDL_GameControllerClose(pads[i]); pads[i] = NULL; }
             break;
         case SDL_RENDER_TARGETS_RESET: case SDL_RENDER_DEVICE_RESET:
-            drop(&tex); drop(&glow); drop(&wide); look_drop(); crt_gl_lost(); shell_lost = true;
+            for (int i = 0; i < 3; i++) drop(&tex[i]);
+            drop(&glow); drop(&wide); look_drop(); crt_gl_lost(); shell_lost = true;
             lost = true;
             screen_size();
             break;
@@ -1533,7 +1559,9 @@ int main(int argc, char **argv)
         }
         take_shot();
         measure(t, now_s() - t, run ? n : -1);
+        double shown = now_s();
         SDL_RenderPresent(ren);
+        wait10 += now_s() - shown;
         vsync = now_s();
         if (vsync - t < 0.004 && !steps) {                                    /* no refresh to wait for: 60 a second by the clock */
             double left = 1.0 / 60 - (vsync - t);

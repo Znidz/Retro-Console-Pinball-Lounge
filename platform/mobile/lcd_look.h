@@ -44,14 +44,22 @@ static inline LcdLook lcd_look(int filter, float sx, float sy)
     "uniform vec4 u_cell;\n" \
     "uniform float u_keyed;\n" \
     "const vec3 Y = vec3(0.299, 0.587, 0.114);\n" \
+    /* 4.8, for a handheld's small graphics chip. DMG: true or false, the kind of screen, known before it is compiled; WHOLE: the picture is all of its
+     * texture, and u_texsize is 1 / its size */ \
+    "#ifndef DMG\n#define DMG (u_cell.w > 0.5)\n#endif\n" \
+    "#ifdef WHOLE\n" \
+    "vec4 cell(HP vec2 p) { return texture2D(u_tex, (floor(p) + 0.5) * u_texsize).bgra; }\n" \
+    "void main() {\n" \
+    "#else\n" \
     "vec4 cell(HP vec2 p) { return texture2D(u_tex, (clamp(floor(p), u_frect.xy, u_frect.zw - 1.0) + 0.5) / u_texsize).bgra; }\n" \
     "void main() {\n" \
     "  HP vec2 o = step(u_frect.xy, v_uv) * step(v_uv, u_frect.zw + 0.56 * u_cell.xy);\n" \
     "  if (o.x * o.y < 0.5) { gl_FragColor = vec4(texture2D(u_tex, (floor(v_uv) + 0.5) / u_texsize).bgr, 1.0); return; }\n"      /* a frame around it */ \
+    "#endif\n" \
     "  vec2 f = fract(v_uv), g = smoothstep(vec2(0.0), u_cell.xy, min(f, 1.0 - f));\n" \
     "  vec4 t = cell(v_uv);\n" \
     "  vec3 c = t.rgb;\n" \
-    "  if (u_cell.w > 0.5) {\n" \
+    "  if (DMG) {\n" \
     "    float d = 1.0 - dot(c, Y), s = 1.0 - dot(cell(v_uv - vec2(0.34, 0.34)).rgb, Y);\n" \
     "    c = mix(vec3(0.635, 0.690, 0.235) * (1.0 - 0.17 * s * (1.0 - d)), vec3(0.105, 0.205, 0.125), (0.04 + 0.92 * d) * mix(0.55, 1.0, g.x * g.y));\n" \
     "  } else {\n" \

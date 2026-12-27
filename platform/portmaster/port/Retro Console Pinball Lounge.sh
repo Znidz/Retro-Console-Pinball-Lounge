@@ -32,6 +32,9 @@ uname -a
 for f in scaling_governor scaling_cur_freq scaling_max_freq; do
   [ -r /sys/devices/system/cpu/cpu0/cpufreq/$f ] && echo "$f: $(cat /sys/devices/system/cpu/cpu0/cpufreq/$f)"
 done
+for f in governor cur_freq max_freq; do
+  [ -r /sys/class/devfreq/ff400000.gpu/$f ] && echo "graphics $f: $(cat /sys/class/devfreq/ff400000.gpu/$f)"
+done
 
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 $ESUDO chmod +x "$GAMEDIR/pinball-lounge.${DEVICE_ARCH:-aarch64}"

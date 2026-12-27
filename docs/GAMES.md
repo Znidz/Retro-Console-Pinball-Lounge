@@ -29,6 +29,21 @@ Since 3.8 the app does not list these: 8, 9, 11, 12, 13 (`APP_ASIDE`; `make ALL_
 - **Pinball Dreams, Pinball Fantasies**: flippers that did not follow quick keys while the ball waited or was far away (a cause was found in 3.8: an echo kept the plunger's key for up to 80 frames after it came; not checked on a phone); a thin line across the lower table in some frames; tables that start black.
 - **Jaki Crush, Dragon's Revenge**: not finished to the standard of the others.
 
+## Where the scores are
+
+Found in December 2026 for an online leaderboard (not made yet), by comparing the score on the screen with the memory at three to five moments of one game; not checked beyond that, nor for a second player. Pokémon Ruby & Sapphire's is in the block described below.
+
+| Game | Address | How it is written |
+|---|---|---|
+| Pokémon Pinball | `W_Score` (`$D46A`) | two digits a byte, the lowest first, without the last 0 |
+| Super Robot Pinball | `$C531` | a number, 32 bits, the lowest byte first |
+| Little Mermaid II | `$D642` | ten bytes, a digit each |
+| Kirby | `$C0BB` | two digits a byte, the highest first, without the last 0 |
+| 'Gator | `$C0DD` | the same |
+| Psycho Pinball | `$FF0510` | text, a digit a byte (player 1) |
+| Battle Pinball | `$7E043A` | ten bytes, a digit each, the lowest first |
+| Devil Crash | `$FFF632` | a number, 32 bits, the highest byte first, in hundreds |
+
 ## Pokémon Pinball, Generations
 
 The top of `src/game/pinball.c` explains it; the addresses are in `pinball_rom.h`. The picture is 192 x 290: a top half of 136 rows, a bottom half of 144, a status bar of 10.

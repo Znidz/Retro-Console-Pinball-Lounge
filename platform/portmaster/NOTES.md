@@ -93,6 +93,7 @@ Pokémon Ruby & Sapphire (4.2) is the heaviest: in CLOSE-UP three Game Boy Advan
 - `CRT_LEAN_GLSL` (`crt_look.h`): the same look for a small chip, each kind compiled with only what it needs; the phone keeps the full one. Its pictures are within 4 of 255 (SCANLINES), 11 (S-VIDEO, the noise) and, for RF, another draw of the same noise.
 - A game narrower than the screen had the light beside it drawn three times under it: by SDL, by the shaders over the whole screen, then the picture on top. For Devil Crash 1.75 screens of shader a frame, where Psycho has 1. Now only what is seen (`crt_gl_around`).
 - Together about 134 million steps a frame before, and 21 (SCANLINES), 35 (S-VIDEO), 41 (RF) now. The chip does 4 to 8 thousand million a second (one core or two, 520 MHz: not checked on the device), so 16 to 32 ms before, 5 to 10 at the most now.
+- **On the user's R36S** (4.8): Devil Crash at 60 with SCANLINES, still slow with CRT S-VIDEO and CRT RF. Left so, the user's choice.
 - A picture just sent is not written over while the chip may still read it: three by turns (`CG_RING`, `tex`).
 
 A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, the time the screen was waited for (long, with fewer than 60 pictures: the graphics chip is late), gaps in the sound, the look chosen, and the speed the system runs the processor and the graphics chip at.

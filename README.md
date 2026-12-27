@@ -4,11 +4,24 @@
 
 **Console pinball games on your phone, with the whole table on one screen.**
 
-On the original consoles a small window scrolled after the ball. Here you see the full table, top to bottom. Physics, rules and scoring are the originals'.
+On the original consoles a small window scrolled after the ball. Here you see the full table, top to bottom.
 
 **[Download](../../releases/tag/latest)** the Android APK (Android 8.0 or later, 64-bit ARM), or `pinball-lounge.zip` for [PortMaster handhelds](#portmaster-handhelds) such as the R36S.
 
 > **You need your own ROMs.** No game is included here or in the app. Please don't add ROMs to this repository, its issues or its releases.
+
+## Ten reasons to play
+
+1. **The whole table on one screen.** No more scrolling after the ball. Prefer it close up? FULL WIDTH follows the ball.
+2. **Ten games from five consoles**: Game Boy, Game Boy Color, Game Boy Advance, Mega Drive and Super Nintendo.
+3. **Tables that stay alive.** Lights, creatures and flippers keep moving where the original console drew nothing.
+4. **The real games.** Physics, rules and scoring are untouched.
+5. **Vibration you can read**: it tells what the ball hit, and how hard.
+6. **Play your way**: buttons in the style of each console, a clear screen with taps and swipes, or a gamepad.
+7. **Retro screen filters**: Game Boy dots and LCDs, scanlines, S-Video and RF televisions.
+8. **Online leaderboards** for [today, this week, this month and all time](https://pinball-scores-7hz.pages.dev). No account, only a nickname.
+9. **Easy to set up.** Point it at a folder of your ROMs: games are recognised, colour patches applied, and each game goes on where you left it.
+10. **On handhelds too**: a PortMaster version for the R36S and others like it, which can be played upright.
 
 ## Screenshots
 
@@ -31,16 +44,6 @@ These tables are close to the shape of a phone, so the two views are nearly the 
 <a href="docs/images/little-mermaid.png"><img src="docs/images/little-mermaid.png" width="160" alt="Little Mermaid II"></a>
 <a href="docs/images/ruby-sapphire.png"><img src="docs/images/ruby-sapphire.png" width="160" alt="Pokémon Pinball: Ruby &amp; Sapphire"></a>
 </p>
-
-## Features
-
-- **The whole table, alive**: lights, creatures and flippers keep going on the parts away from the ball, which the console did not even draw.
-- **Vibration** that tells what was hit, and how hard.
-- **Buttons in the style of each console**, or none on the screen (taps, swipes, moving the phone), or a gamepad.
-- **Screen filters**: dots, Game Boy screens, scanlines, S-Video and RF televisions.
-- **Colour patches** (IPS, BPS) applied for you.
-- **Each game goes on where you left it**, with a quick save of its own.
-- **[An online leaderboard](https://pinball-scores-7hz.pages.dev)** for each game, if you want it.
 
 ## Compatible games
 

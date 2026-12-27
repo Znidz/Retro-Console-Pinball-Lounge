@@ -159,6 +159,7 @@ static int force_kind, force_half, hit_every;
 static long up_after = -1, up_at = -1;   /* up:N: the ball thrown up N frames after the third hit */
 static char rec_name[64];             /* rec:NAME: every frame as c: does (NAME_FRAME.png), rec:off */
 static FILE *audio_out;               /* audio:FILE */
+static int loudest;                   /* the sound given to the audio output: 0 is a silent game (Ruby & Sapphire was, up to 4.6) */
 static bool rec_special;              /* rec:NAME:special: only while a special mode is on */
 static void rec_frame(void);
 static uint64_t cry_cycles;
@@ -288,6 +289,7 @@ static void frame(void)
     int16_t tmp[4096];
     while (app_audio_queued(&app) > 2048) {
         int n = app_audio_pull(&app, tmp, 1024);
+        for (int i = 0; i < n * 2; i++) if (abs(tmp[i]) > loudest) loudest = abs(tmp[i]);
         if (audio_out && n > 0) fwrite(tmp, 4, (size_t)n, audio_out);
     }
     app_take_haptic(&app);
@@ -933,8 +935,8 @@ int main(int argc, char **argv)
             app_touch(&app, UI_CANCEL, 0, 0, 0);
         } else fprintf(stderr, "unknown command %s\n", a);
     }
-    printf("frames=%ld game=%d menu=%d screen=%d quit=%d\n", frames, app_has_game(&app), app.ui.menu_open,
-           app.pb ? pb_screen(app.pb) : -1, app.quit);
+    printf("frames=%ld game=%d menu=%d screen=%d quit=%d loudest=%d\n", frames, app_has_game(&app), app.ui.menu_open,
+           app.pb ? pb_screen(app.pb) : -1, app.quit, loudest);
     app_free(&app);
     return 0;
 }

@@ -111,4 +111,5 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 - **A ball still for one frame may be a frame the game missed**, not a stop (Psycho Pinball, 4.5).
 - **Check what the code already does before saying a game lacks it**: the Little Mermaid's cartridge has a motor, and it was used (4.5).
 - **Files come in any order**: a patch before its ROM was kept and never applied, or thrown away with another game installed (Generations, 4.6). Try both orders, one by one and as a folder.
+- **"The same sound as before" can be the same silence**: Ruby & Sapphire had none from 4.2 to 4.6 (mGBA's volume was 0) and every comparison passed. `build/uisim` ends with `loudest=`: 0 is a silent game (4.7).
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

@@ -52,6 +52,7 @@ Ag *ag_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
     k->setAudioBufferSize(k, 2048);
     struct mCoreOptions o = { .useBios = false, .skipBios = true, .volume = 0x100 };
     mCoreConfigLoadDefaults(&k->config, &o);
+    k->opts.volume = 0x100;                                 /* (4.7: loadConfig takes it from here, not from the config: it was 0, all silent) */
     k->loadConfig(k, &k->config);
     struct VFile *f = VFileFromConstMemory(rom, size);
     if (!f || !k->loadROM(k, f)) { ag_close(a); return NULL; }

@@ -34,7 +34,7 @@
 
 #define AUDIO_RATE   48000
 #define AUDIO_TARGET 2048
-#define VERSION      "4.6"
+#define VERSION      "4.7"
 
 static MobileApp app;
 static SDL_Window *win;

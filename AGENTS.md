@@ -16,7 +16,7 @@ Read this page first, then the one you need:
 
 ## Rules
 
-1. **No ROM, patch, save or picture of a game in the repository**, its history, its issues or its releases. Mega Drive ROMs are often named `.md`: look at `git status` before each commit.
+1. **No ROM, patch or save in the repository**, its history, its issues or its releases. Pictures of a game: only the README's few screenshots of the app, in `docs/images` (the user's wish); nothing taken out of a ROM. Mega Drive ROMs are often named `.md`: look at `git status` before each commit.
 2. **No signing key or password** in the repository or in a log. The Android key is in the repository's secrets.
 3. **The ROM is never modified and the game's rules never change.** Physics, scoring and timing are the original's: only what is shown changes (and the console's loading in the middle of play, which takes no time). Hooks and copies of the machine's state are fine; writing to the game's memory is only for a run that is thrown away afterwards (a *sweep*).
 4. **Every game goes through the same `pb_*` calls** (`src/game/pinball.h`). Front-ends know nothing of a game.

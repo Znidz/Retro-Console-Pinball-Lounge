@@ -8,6 +8,58 @@ On the original consoles you saw a small window that scrolled after the ball. He
 
 > **You need your own ROMs.** No game is included here or in the app. Please don't add ROMs to this repository, its issues or its releases.
 
+## Screenshots
+
+**VIEW: WHOLE TABLE** shows everything at once. **VIEW: FULL WIDTH** fills the width of the phone and follows the ball. The same moment in both:
+
+<table>
+<tr>
+<th></th>
+<th>Kirby's Pinball Land DX</th>
+<th>Revenge of the 'Gator Gold</th>
+<th>Psycho Pinball</th>
+<th>Devil Crash MD</th>
+<th>Battle Pinball</th>
+</tr>
+<tr>
+<th>Whole table</th>
+<td><a href="docs/images/kirby-whole.png"><img src="docs/images/kirby-whole.png" width="150" alt="Kirby's Pinball Land DX, the whole table"></a></td>
+<td><a href="docs/images/gator-whole.png"><img src="docs/images/gator-whole.png" width="150" alt="Revenge of the 'Gator Gold, the whole table"></a></td>
+<td><a href="docs/images/psycho-whole.png"><img src="docs/images/psycho-whole.png" width="150" alt="Psycho Pinball, the whole table"></a></td>
+<td><a href="docs/images/devil-crash-whole.png"><img src="docs/images/devil-crash-whole.png" width="150" alt="Devil Crash MD, the whole table"></a></td>
+<td><a href="docs/images/battle-whole.png"><img src="docs/images/battle-whole.png" width="150" alt="Battle Pinball, the whole table"></a></td>
+</tr>
+<tr>
+<th>Full width</th>
+<td><a href="docs/images/kirby-full.png"><img src="docs/images/kirby-full.png" width="150" alt="Kirby's Pinball Land DX, at full width"></a></td>
+<td><a href="docs/images/gator-full.png"><img src="docs/images/gator-full.png" width="150" alt="Revenge of the 'Gator Gold, at full width"></a></td>
+<td><a href="docs/images/psycho-full.png"><img src="docs/images/psycho-full.png" width="150" alt="Psycho Pinball, at full width"></a></td>
+<td><a href="docs/images/devil-crash-full.png"><img src="docs/images/devil-crash-full.png" width="150" alt="Devil Crash MD, at full width"></a></td>
+<td><a href="docs/images/battle-full.png"><img src="docs/images/battle-full.png" width="150" alt="Battle Pinball, at full width"></a></td>
+</tr>
+</table>
+
+The other five tables are close to the shape of a phone, so the two views are nearly the same:
+
+<table>
+<tr>
+<th>Pokémon Pinball</th>
+<th>Pokémon Pinball Generations</th>
+<th>Super Robot Pinball</th>
+<th>Little Mermaid II</th>
+<th>Pokémon Ruby &amp; Sapphire</th>
+</tr>
+<tr>
+<td><a href="docs/images/pokemon.png"><img src="docs/images/pokemon.png" width="150" alt="Pokémon Pinball"></a></td>
+<td><a href="docs/images/generations.png"><img src="docs/images/generations.png" width="150" alt="Pokémon Pinball Generations"></a></td>
+<td><a href="docs/images/super-robot.png"><img src="docs/images/super-robot.png" width="150" alt="Super Robot Pinball"></a></td>
+<td><a href="docs/images/little-mermaid.png"><img src="docs/images/little-mermaid.png" width="150" alt="Little Mermaid II"></a></td>
+<td><a href="docs/images/ruby-sapphire.png"><img src="docs/images/ruby-sapphire.png" width="150" alt="Pokémon Ruby &amp; Sapphire"></a></td>
+</tr>
+</table>
+
+The app's own pictures, from a simulated phone. The dots on the Game Boy games are the DOT screen filter, which can be turned off.
+
 ## What it does
 
 - **The whole table at once**, and alive: lights, creatures and flippers keep going on the parts away from the ball, which the console did not even draw.
@@ -91,7 +143,13 @@ Revenge of the 'Gator has no tilt, so the TILT pad does nothing there.
 
 ### 8BitDo FlipPad
 
+<a href="docs/images/flippad.png"><img src="docs/images/flippad.png" width="180" align="right" alt="FLIPPAD mode: the game in the upper part of the phone, a sketch of the pad over the lower part"></a>
+
+The [8BitDo FlipPad](https://www.8bitdo.com/flippad) is a small gamepad that plugs into the phone's USB-C port and folds over the lower part of the screen. (The pad in the picture is only a sketch of where it lies.)
+
 Set **CONTROLS** to **FLIPPAD** and the game stays in the part of the screen above the pad, at full width, scrolling up and down with the ball. The app works out where the pad ends from its size and your phone's. If the edge is off, for example because of a thick case, **PAD EDGE** moves it by up to 6 mm.
+
+<br clear="right">
 
 ## What has been tested
 
@@ -178,4 +236,4 @@ mGBA: Copyright 2013-2025 Jeffrey Pfau and contributors, Mozilla Public License 
 
 Where Pokémon Ruby & Sapphire keeps its camera, ball and score was learnt from [pret's decompilation](https://github.com/pret/pokepinballrs) of the game and from JVPPBPort, a port made from it. None of their code is here.
 
-Super Robot Pinball © 1999 Banpresto, developed by Jupiter. Psycho Pinball © 1994 Codemasters Software Co. Ltd. Devil Crash MD © 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge © 1993 Tengen, Inc. Crüe Ball © 1992 NuFX, Electronic Arts. Battle Pinball © 1995 Banpresto and the owners of its characters. Jaki Crush © 1992 Naxat Soft. Pinball Dreams and Pinball Fantasies © 21st Century Entertainment, Digital Illusions; Spidersoft, GameTek. Super Nintendo is a trademark of Nintendo. Mega Drive and Genesis are trademarks of Sega. Pokémon Pinball © 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. © 1999 HAL Laboratory, Inc., Jupiter Corp. Pokémon Pinball: Ruby & Sapphire © 2003 Nintendo, Creatures Inc., GAME FREAK inc., Jupiter Corp. Game Boy, Game Boy Color and Game Boy Advance are trademarks of Nintendo. This project contains no part of any game.
+Super Robot Pinball © 1999 Banpresto, developed by Jupiter. Psycho Pinball © 1994 Codemasters Software Co. Ltd. Devil Crash MD © 1990 Naxat Soft, 1991 Technosoft. Dragon's Revenge © 1993 Tengen, Inc. Crüe Ball © 1992 NuFX, Electronic Arts. Battle Pinball © 1995 Banpresto and the owners of its characters. Jaki Crush © 1992 Naxat Soft. Pinball Dreams and Pinball Fantasies © 21st Century Entertainment, Digital Illusions; Spidersoft, GameTek. Super Nintendo is a trademark of Nintendo. Mega Drive and Genesis are trademarks of Sega. Pokémon Pinball © 1995-1999 Nintendo, Creatures Inc., GAME FREAK inc. © 1999 HAL Laboratory, Inc., Jupiter Corp. Pokémon Pinball: Ruby & Sapphire © 2003 Nintendo, Creatures Inc., GAME FREAK inc., Jupiter Corp. Game Boy, Game Boy Color and Game Boy Advance are trademarks of Nintendo. This project contains no part of any game; the screenshots above are of the app playing them, and belong to the owners of the games.

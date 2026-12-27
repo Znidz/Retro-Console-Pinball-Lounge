@@ -246,6 +246,57 @@ static bool _plain(uint32_t region, bool read) {
 	       (read && region >= REGION_CART0 && region <= REGION_CART0_EX);
 }
 
+/* (Pinball Lounge: these bytes of a memory where they are, all in one piece; NULL: they are not. A copy to the palettes goes word by word) */
+static uint8_t* _piece(struct GBA* gba, uint32_t address, uint32_t bytes, bool read) {
+	uint32_t at;
+	switch (address >> BASE_OFFSET) {
+	case REGION_WORKING_RAM:
+		at = address & (SIZE_WORKING_RAM - 1);
+		return at + bytes <= SIZE_WORKING_RAM ? (uint8_t*) gba->memory.wram + at : NULL;
+	case REGION_WORKING_IRAM:
+		at = address & (SIZE_WORKING_IRAM - 1);
+		return at + bytes <= SIZE_WORKING_IRAM ? (uint8_t*) gba->memory.iwram + at : NULL;
+	case REGION_PALETTE_RAM:
+		at = address & (SIZE_PALETTE_RAM - 1);
+		return read && at + bytes <= SIZE_PALETTE_RAM ? (uint8_t*) gba->video.palette + at : NULL;
+	case REGION_VRAM:
+		at = address & 0x0001FFFF;
+		return at + bytes <= SIZE_VRAM ? (uint8_t*) gba->video.vram + at : NULL;
+	case REGION_OAM:
+		at = address & (SIZE_OAM - 1);
+		return at + bytes <= SIZE_OAM ? (uint8_t*) gba->video.oam.raw + at : NULL;
+	case REGION_CART0:
+	case REGION_CART0_EX:
+		at = address & (SIZE_CART0 - 1);
+		return read && at + bytes <= gba->memory.romSize ? (uint8_t*) gba->memory.rom + at : NULL;
+	default:
+		return NULL;
+	}
+}
+
+/* (Pinball Lounge: a whole piece copied at once, the picture told once that its memory changed. false: not possible) */
+static bool _copy(struct GBA* gba, uint32_t source, uint32_t dest, uint32_t bytes, uint32_t width) {
+	const uint8_t* from = _piece(gba, source, bytes, true);
+	uint8_t* to = _piece(gba, dest, bytes, false);
+	if (!from || !to || ((source | dest) & (width - 1)) || (from < to + bytes && to < from + bytes)) {
+		return false;
+	}
+	memcpy(to, from, bytes);
+	if (dest >> BASE_OFFSET == REGION_VRAM) {
+		gba->video.renderer->writeVRAM(gba->video.renderer, dest & 0x0001FFFF & ~1);
+	} else if (dest >> BASE_OFFSET == REGION_OAM) {
+		gba->video.renderer->writeOAM(gba->video.renderer, (dest & (SIZE_OAM - 2)) >> 1);
+	}
+	if (width == 4) {
+		memcpy(&gba->memory.dmaTransferRegister, to + bytes - 4, 4);
+	} else {
+		uint16_t last;
+		memcpy(&last, to + bytes - 2, 2);
+		gba->memory.dmaTransferRegister = last | last << 16;
+	}
+	return true;
+}
+
 void GBADMAService(struct GBA* gba, int number, struct GBADMA* info) {
 	struct GBAMemory* memory = &gba->memory;
 	struct ARMCore* cpu = gba->cpu;
@@ -292,8 +343,13 @@ void GBADMAService(struct GBA* gba, int number, struct GBADMA* info) {
 		/* (not over the end of a memory) */
 		if (more > 0 && ((source + step * more) >> 24) == sourceRegion && ((dest + width * more) >> 24) == destRegion) {
 			gba->performingDMA = 1 | (number << 1);
-			int32_t k;
-			for (k = 0; k < more; ++k, source += step, dest += width) {
+			int32_t k = 0;
+			if (step && more >= 4 && _copy(gba, source, dest, width * more, width)) {
+				k = more;
+				source += step * more;
+				dest += width * more;
+			}
+			for (; k < more; ++k, source += step, dest += width) {
 				if (width == 4) {
 					memory->dmaTransferRegister = cpu->memory.load32(cpu, source, 0);
 					cpu->memory.store32(cpu, dest, memory->dmaTransferRegister, 0);

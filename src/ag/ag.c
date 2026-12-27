@@ -1,5 +1,6 @@
 /* ag.c - see ag.h */
 #include "ag.h"
+#include "agmix.h"
 #include <mgba/core/blip_buf.h>
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
@@ -63,6 +64,7 @@ Ag *ag_open(const uint8_t *rom, size_t size, uint32_t sample_rate)
     k->reset(k);
     board(a)->video.effects = a->effects;
     ag_watch(a, 0, 0);
+    if (!memcmp(rom + 0xAC, "BPPE", 4)) agmix_open((struct ARMCore *)k->cpu, 0x0300741C);
     a->rate = sample_rate ? sample_rate : 48000;
     rates(a);
     a->state = k->stateSize(k);
@@ -85,8 +87,9 @@ void ag_run_frame(Ag *a, bool picture, bool sound)
 {
     struct mCore *k = a->core;
     board(a)->video.frameskipCounter = picture ? 0 : 1;
+    ((struct ARMCore *)k->cpu)->mixKnown = 0;
     k->runFrame(k);
-    if (!sound) for (int i = 0; i < 2; i++) blip_clear(k->getAudioChannel(k, i));
+    if (!sound && !board(a)->audio.muted) for (int i = 0; i < 2; i++) blip_clear(k->getAudioChannel(k, i));
 }
 
 const uint16_t (*ag_effects(const Ag *a))[5] { return a->effects; }
@@ -109,7 +112,7 @@ int ag_watched(Ag *a)
     return v;
 }
 
-void ag_mute(Ag *a) { board(a)->audio.muted = true; }
+void ag_mute(Ag *a) { board(a)->audio.muted = board(a)->audio.psg.muted = true; }
 
 /* The picture as the rest of the app has it: 0x00RRGGBB, where mGBA has red first */
 void ag_screen(const Ag *a, uint32_t *out, int stride)

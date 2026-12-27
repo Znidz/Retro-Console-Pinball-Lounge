@@ -460,8 +460,12 @@ static void _sample(struct mTiming* timing, void* user, uint32_t cyclesLate) {
 		int16_t sampleLeft = audio->currentSamples[i].left;
 		int16_t sampleRight = audio->currentSamples[i].right;
 		if ((size_t) blip_samples_avail(audio->psg.left) < audio->samples) {
-			blip_add_delta(audio->psg.left, audio->clock, sampleLeft - audio->lastLeft);
-			blip_add_delta(audio->psg.right, audio->clock, sampleRight - audio->lastRight);
+			if (sampleLeft != audio->lastLeft) { /* (Pinball Lounge: no change, nothing to add) */
+				blip_add_delta(audio->psg.left, audio->clock, sampleLeft - audio->lastLeft);
+			}
+			if (sampleRight != audio->lastRight) {
+				blip_add_delta(audio->psg.right, audio->clock, sampleRight - audio->lastRight);
+			}
 			audio->lastLeft = sampleLeft;
 			audio->lastRight = sampleRight;
 			audio->clock += audio->sampleInterval;

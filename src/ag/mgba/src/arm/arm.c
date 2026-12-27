@@ -243,6 +243,10 @@ void ARMRunLoop(struct ARMCore* cpu) {
 		}
 	} else {
 		while (cpu->cycles < cpu->nextEvent) {
+			uint32_t pc = cpu->gprs[ARM_PC]; /* (Pinball Lounge) */
+			if (UNLIKELY(pc == cpu->mixAt[2] || pc == cpu->mixAt[1] || pc == cpu->mixAt[0]) && cpu->mix && cpu->mix(cpu, pc - 4 - cpu->mixer)) {
+				continue;
+			}
 			ARMStep(cpu);
 		}
 	}

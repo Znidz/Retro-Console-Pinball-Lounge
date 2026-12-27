@@ -53,6 +53,7 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 | `src/sn/battle.c` | Battle Pinball: the three boards of a stage as one tower, the others alive |
 | `src/sn/sntall.c` | Super Nintendo tables as one tall picture, their parts out of view alive (echoes) |
 | `src/ag/ag.c`, `ag.h` | the Game Boy Advance (mGBA, in `src/ag/mgba/`) behind a few calls; many machines at once |
+| `src/ag/agmix.c` | (5.3) the inner loops of the Game Boy Advance games' sound mixer, run natively, to the cycle |
 | `src/ag/agtall.c` | Pokémon Ruby & Sapphire: a table as one tall picture, its parts out of view shown by *twins* |
 | `src/game/pinball.c` | the `pb_*` interface, Pokémon Pinball, the flippers out of view (`flip_keep`) |
 | `src/game/feel.h` | what is felt: the hits of the ball, for the vibration (`pb_feel`) |
@@ -122,4 +123,5 @@ The version is in `platform/mobile/version.h` and in `platform/android/AndroidMa
 - **The graphics chip is a budget of its own**: Devil Crash was slow on a handheld with the processor two thirds idle. Count the shader's steps for a pixel and how many times each pixel is drawn; nothing goes under an opaque picture (4.8, `platform/portmaster/NOTES.md`).
 - **A change made by a script that finds nothing changes nothing, silently**: 4.8 went out calling itself 4.7. Look for what was meant to change in the thing that was built (4.9).
 - **A demo scores too** (Devil Crash, Battle Pinball): a score is the player's only if the flippers were worked (5.0).
+- **What nobody hears can still cost** (5.3): the twins of Ruby & Sapphire mixed a sound that is thrown away, and their noise channel, left asleep, made up for hundreds of frames in one, a hitch every few seconds. Time each machine's own frames and look at the worst, not at the average.
 - **A state left over from the frame before** is the usual cause of a one-frame glitch: a jump of the camera, a table change, a loaded snapshot must reset what was recorded.

@@ -182,6 +182,12 @@ struct ARMCore {
 
 	struct mCPUComponent* master;
 
+	/* (Pinball Lounge: the loops of a sound mixer that are run natively, agmix.c) */
+	bool (*mix)(struct ARMCore* cpu, uint32_t at);
+	uint32_t mixer;
+	uint32_t mixAt[3];
+	int mixKnown;
+
 	size_t numComponents;
 	struct mCPUComponent** components;
 };

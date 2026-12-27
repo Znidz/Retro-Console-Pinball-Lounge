@@ -195,6 +195,7 @@ struct GBAudio {
 	int frame;
 	bool skipFrame;
 
+	bool muted; /* (Pinball Lounge: never heard, its waves stand still) */
 	int32_t sampleInterval;
 	enum GBAudioStyle style;
 

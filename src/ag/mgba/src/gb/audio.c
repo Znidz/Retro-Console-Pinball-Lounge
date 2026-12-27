@@ -504,6 +504,15 @@ void GBAudioRun(struct GBAudio* audio, int32_t timestamp, int channels) {
 	if (!audio->enable) {
 		return;
 	}
+	if (audio->muted) {
+		/* (Pinball Lounge: only the time goes on. The noise, not run while nobody listens, was made up for all at once at the game's next
+		 * write to it: millions of steps in one frame, every few seconds) */
+		audio->ch1.lastUpdate = timestamp;
+		audio->ch2.lastUpdate = timestamp;
+		audio->ch3.nextUpdate = timestamp;
+		audio->ch4.lastEvent = timestamp;
+		return;
+	}
 	if (audio->p && channels != 0x1F && timestamp - audio->lastSample > (int) (SAMPLE_INTERVAL * audio->timingFactor)) {
 		GBAudioSample(audio, timestamp);
 	}

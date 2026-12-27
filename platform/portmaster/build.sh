@@ -44,7 +44,7 @@ for d in $(find src/md -type d | sort); do MD_INC="$MD_INC -I$d"; done
         $(find src/md -name '*.c' ! -name md_none.c ! -name s68kcpu.c | sort)
     list sn_ "-std=gnu11 -w" $(find src/sn -name '*.c' ! -name sn_none.c | sort)
     for f in $(find src/ag -name '*.c' ! -name ag_none.c | sort); do        # (files of the same name in several folders)
-        echo "$CC $FLAGS -std=gnu11 -w -include src/ag/ag_build.h -Isrc/ag/mgba/include -Isrc/ag/mgba/src -c $f -o $O/ag_$(echo "${f%.c}" | tr / _).o"
+        echo "$CC $FLAGS -O3 -std=gnu11 -w -include src/ag/ag_build.h -Isrc/ag/mgba/include -Isrc/ag/mgba/src -c $f -o $O/ag_$(echo "${f%.c}" | tr / _).o"
     done
 } > "$O/commands.txt"
 xargs -P "$jobs" -I{} sh -c "{}" < "$O/commands.txt"

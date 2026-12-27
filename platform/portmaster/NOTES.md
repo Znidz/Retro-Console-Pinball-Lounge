@@ -98,6 +98,18 @@ Pokémon Ruby & Sapphire (4.2) is the heaviest: in CLOSE-UP three Game Boy Advan
 - **On the user's R36S** (4.8): Devil Crash at 60 with SCANLINES, still slow with CRT S-VIDEO and CRT RF. Left so, the user's choice.
 - A picture just sent is not written over while the chip may still read it: three by turns (`CG_RING`, `tex`).
 
+**Pokémon Ruby & Sapphire** (5.3; slow on the user's R36S in 5.2). Half of the 50,000 instructions of a frame of each of its machines were the game's sound mixer, in the twins too, which nobody hears. In millions of host instructions a frame, in CLOSE-UP, counted on a PC:
+
+| | 5.2 | 5.3 |
+|---|---|---|
+| each machine | 5.4 | 3.1 |
+| all, with the drawing | 22.5 | 15.9 |
+
+- The mixer's three inner loops are native (`src/ag/agmix.c`), with the same registers, memory and cycles.
+- Copies of the console (DMA) are made as whole pieces.
+- The twins' noise channel stood still while muted, then made up for it all in one frame: ten times the usual work, every 3 to 6 seconds, in both twins at once. Gone.
+- By the model above: main thread 6.4 to about 5.1, twins 2.2 to 1.2, worst frame of a twin 16 to 2.5. Checked: the game's whole state, the twins' memories, the sound and the picture are the same over 40,000 frames. Not measured on a device yet.
+
 A line every 10 seconds in `log.txt`: pictures and frames a second, the work of each in ms and the game's part of it, the time the screen was waited for (long, with fewer than 60 pictures: the graphics chip is late), gaps in the sound, the look chosen, and the speed the system runs the processor and the graphics chip at.
 
 ## Tests on a PC

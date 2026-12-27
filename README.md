@@ -12,51 +12,23 @@ On the original consoles you saw a small window that scrolled after the ball. He
 
 **VIEW: WHOLE TABLE** shows everything at once. **VIEW: FULL WIDTH** fills the width of the phone and follows the ball. The same moment in both:
 
-<table>
-<tr>
-<th></th>
-<th>Kirby's Pinball Land DX</th>
-<th>Revenge of the 'Gator Gold</th>
-<th>Psycho Pinball</th>
-<th>Devil Crash MD</th>
-<th>Battle Pinball</th>
-</tr>
-<tr>
-<th>Whole table</th>
-<td><a href="docs/images/kirby-whole.png"><img src="docs/images/kirby-whole.png" width="150" alt="Kirby's Pinball Land DX, the whole table"></a></td>
-<td><a href="docs/images/gator-whole.png"><img src="docs/images/gator-whole.png" width="150" alt="Revenge of the 'Gator Gold, the whole table"></a></td>
-<td><a href="docs/images/psycho-whole.png"><img src="docs/images/psycho-whole.png" width="150" alt="Psycho Pinball, the whole table"></a></td>
-<td><a href="docs/images/devil-crash-whole.png"><img src="docs/images/devil-crash-whole.png" width="150" alt="Devil Crash MD, the whole table"></a></td>
-<td><a href="docs/images/battle-whole.png"><img src="docs/images/battle-whole.png" width="150" alt="Battle Pinball, the whole table"></a></td>
-</tr>
-<tr>
-<th>Full width</th>
-<td><a href="docs/images/kirby-full.png"><img src="docs/images/kirby-full.png" width="150" alt="Kirby's Pinball Land DX, at full width"></a></td>
-<td><a href="docs/images/gator-full.png"><img src="docs/images/gator-full.png" width="150" alt="Revenge of the 'Gator Gold, at full width"></a></td>
-<td><a href="docs/images/psycho-full.png"><img src="docs/images/psycho-full.png" width="150" alt="Psycho Pinball, at full width"></a></td>
-<td><a href="docs/images/devil-crash-full.png"><img src="docs/images/devil-crash-full.png" width="150" alt="Devil Crash MD, at full width"></a></td>
-<td><a href="docs/images/battle-full.png"><img src="docs/images/battle-full.png" width="150" alt="Battle Pinball, at full width"></a></td>
-</tr>
-</table>
+<p>
+<a href="docs/images/kirby.png"><img src="docs/images/kirby.png" width="280" alt="Kirby's Pinball Land DX: the whole table, and full width"></a>
+<a href="docs/images/gator.png"><img src="docs/images/gator.png" width="280" alt="Revenge of the 'Gator Gold: the whole table, and full width"></a>
+<a href="docs/images/psycho.png"><img src="docs/images/psycho.png" width="280" alt="Psycho Pinball: the whole table, and full width"></a>
+<a href="docs/images/devil-crash.png"><img src="docs/images/devil-crash.png" width="280" alt="Devil Crash MD: the whole table, and full width"></a>
+<a href="docs/images/battle.png"><img src="docs/images/battle.png" width="280" alt="Battle Pinball: the whole table, and full width"></a>
+</p>
 
 The other five tables are close to the shape of a phone, so the two views are nearly the same:
 
-<table>
-<tr>
-<th>Pokémon Pinball</th>
-<th>Pokémon Pinball Generations</th>
-<th>Super Robot Pinball</th>
-<th>Little Mermaid II</th>
-<th>Pokémon Ruby &amp; Sapphire</th>
-</tr>
-<tr>
-<td><a href="docs/images/pokemon.png"><img src="docs/images/pokemon.png" width="150" alt="Pokémon Pinball"></a></td>
-<td><a href="docs/images/generations.png"><img src="docs/images/generations.png" width="150" alt="Pokémon Pinball Generations"></a></td>
-<td><a href="docs/images/super-robot.png"><img src="docs/images/super-robot.png" width="150" alt="Super Robot Pinball"></a></td>
-<td><a href="docs/images/little-mermaid.png"><img src="docs/images/little-mermaid.png" width="150" alt="Little Mermaid II"></a></td>
-<td><a href="docs/images/ruby-sapphire.png"><img src="docs/images/ruby-sapphire.png" width="150" alt="Pokémon Ruby &amp; Sapphire"></a></td>
-</tr>
-</table>
+<p>
+<a href="docs/images/pokemon.png"><img src="docs/images/pokemon.png" width="160" alt="Pokémon Pinball"></a>
+<a href="docs/images/generations.png"><img src="docs/images/generations.png" width="160" alt="Pokémon Pinball Generations, the Gold table"></a>
+<a href="docs/images/super-robot.png"><img src="docs/images/super-robot.png" width="160" alt="Super Robot Pinball"></a>
+<a href="docs/images/little-mermaid.png"><img src="docs/images/little-mermaid.png" width="160" alt="Little Mermaid II"></a>
+<a href="docs/images/ruby-sapphire.png"><img src="docs/images/ruby-sapphire.png" width="160" alt="Pokémon Pinball: Ruby &amp; Sapphire"></a>
+</p>
 
 The app's own pictures, from a simulated phone. The dots on the Game Boy games are the DOT screen filter, which can be turned off.
 

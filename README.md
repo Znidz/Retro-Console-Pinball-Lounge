@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/images/logo.png" width="260" alt="A wizard in glowing orange dots, a pinball above his hand and a flipper on each arm, over the letters RCPL"></p>
+
 # Retro Console Pinball Lounge
 
 **Console pinball games on your phone, with the whole table on one screen.**

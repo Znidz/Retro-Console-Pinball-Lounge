@@ -116,7 +116,7 @@ build/PinballNS.exe: platform/windows/main_win32.c platform/windows/pinball.rc p
 	    platform/windows/main_win32.c $(DESK) $(GAME) $(CORE) build/pinball_res.o \
 	    -lgdi32 -lwinmm -lcomdlg32 -lshell32 -luser32 -lm
 
-android: build/ndicon
+android:
 	platform/android/build_apk.sh
 
 test: build/pbrun build/pbdebug build/uisim build/audiotest build/androidmock build/pacetest build/motiontest

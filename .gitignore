@@ -32,6 +32,9 @@ build/
 *.bmp
 # but the screenshots of the README
 !/docs/images/*.png
+# and the icons made from the logo
+!/platform/android/res/**/*.png
+!/platform/portmaster/port/pinball-lounge/cover.png
 Buglist*.txt
 conversation.md
 # the files of Pokemon Pinball Generations (its ROM, its patch, its disassembly): not ours to publish

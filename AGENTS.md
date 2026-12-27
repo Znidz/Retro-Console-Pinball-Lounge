@@ -66,6 +66,7 @@ The APK and the handhelds' `pinball-lounge.zip` are built by GitHub at each push
 | `platform/mobile/ui.c` | touches, menu, game picker; makes the display list |
 | `platform/portmaster/` | the version for handhelds with buttons (SDL2): `main_sdl.c`, `crt_gl.h` (the looks, in SDL's own OpenGL), `build.sh`, [NOTES.md](platform/portmaster/NOTES.md) |
 | `platform/android/`, `ios/`, `linux/`, `macos/`, `windows/` | each system's own part |
+| `docs/images/logo.png`, `tools/make_icons.py` | the logo, and what makes the app's icon (`platform/android/res`) and the handhelds' cover from it |
 | `tools/uisim.c` | the simulated phone; `tools/mdprobe.c`: looking inside a Mega Drive game |
 
 ## Habits of the code

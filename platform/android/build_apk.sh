@@ -5,7 +5,7 @@
 #                     also the x86_64 library: for the Android emulator of the PC (tools/emu.sh)
 #
 # Needs: clang + lld able to target aarch64-linux-android, an Android sysroot (headers),
-# aapt, d8, zipalign, apksigner (+ keytool), a JDK (javac), android.jar, and tools/ndicon (built by `make`).
+# aapt, d8, zipalign, apksigner (+ keytool), a JDK (javac) and android.jar.
 #
 #   ANDROID_HOME      Android SDK (build-tools, platforms, ndk); default: the usual places
 #   ANDROID_NDK_HOME  Android NDK (clang, lld, sysroot); default: the newest $ANDROID_HOME/ndk/*
@@ -175,18 +175,11 @@ build_lib() {
 }
 for abi in $ABIS; do build_lib "$abi"; done
 
-# launcher icon: the right flipper key of the Blue table, pixel perfect (whole enlargements of
-# its 32 x 32 pixels): the layers of the adaptive icon (108 dp, the key in the 66 dp safe zone,
-# the blue of the table behind), and the key on the blue for older launchers (48 dp)
+# launcher icon: the wizard, made from docs/images/logo.png by tools/make_icons.py: the layers of the adaptive icon (108 dp, all of
+# him in the 66 dp that no phone cuts, and the field of dots behind), and a rounded square for older launchers (48 dp)
 rm -rf "$OUT/res/mipmap-"*
-for d in mdpi:48:2:108:2 hdpi:72:2:162:2 xhdpi:96:2:216:3 xxhdpi:144:4:324:5 xxxhdpi:192:5:432:7; do
-    dir=$(echo "$d" | cut -d: -f1); size=$(echo "$d" | cut -d: -f2); fs=$(echo "$d" | cut -d: -f3)
-    layer=$(echo "$d" | cut -d: -f4); ks=$(echo "$d" | cut -d: -f5)
-    mkdir -p "$OUT/res/mipmap-$dir"
-    "$ROOT/build/ndicon$EXE" -flat "$size" "$fs" "$OUT/res/mipmap-$dir/ic_launcher.png"
-    "$ROOT/build/ndicon$EXE" -key "$layer" "$ks" "$OUT/res/mipmap-$dir/ic_launcher_foreground.png"
-    "$ROOT/build/ndicon$EXE" -bg "$layer" "$OUT/res/mipmap-$dir/ic_launcher_background.png"
-done
+mkdir -p "$OUT/res"
+cp -r platform/android/res/mipmap-* "$OUT/res/"
 mkdir -p "$OUT/res/mipmap-anydpi-v26"
 cat > "$OUT/res/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>

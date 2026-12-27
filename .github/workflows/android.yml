@@ -39,8 +39,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Tools for the icons
-        run: make build/ndicon
       - name: Signing key (from the repository secrets, if they are set)
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}

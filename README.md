@@ -13,7 +13,12 @@ On the original consoles a small window scrolled after the ball. Here you see th
 ## What it does
 
 1. Shows the whole table at once, or a closer view that follows the ball.
-2. Plays ten games from the Game Boy, Game Boy Color, Game Boy Advance, Mega Drive and Super Nintendo.
+2. Plays ten games:
+   - **Game Boy:** Kirby's Pinball Land, Revenge of the 'Gator
+   - **Game Boy Color:** Pokémon Pinball, Pokémon Pinball Generations, Super Robot Pinball, Little Mermaid II: Pinball Frenzy
+   - **Game Boy Advance:** Pokémon Pinball: Ruby & Sapphire
+   - **Mega Drive:** Psycho Pinball, Devil Crash MD
+   - **Super Nintendo:** Battle Pinball
 3. Keeps the rest of the table moving while the ball is elsewhere, which the consoles didn't.
 4. Leaves the physics, rules and scoring as they were.
 5. Vibrates according to what the ball hit, and how hard.

@@ -75,6 +75,7 @@ static inline void crew_open3(Crew *c, void (*fn)(void *)) { crew_open_n(c, fn, 
 
 static inline void crew_job(Crew *c, void *job) { if (c->n < CREW_JOBS) c->job[c->n++] = job; }
 
+/* The jobs given with crew_job begin; the caller goes on with its own work */
 static inline void crew_start(Crew *c)
 {
     if (!c->n) return;
@@ -85,6 +86,7 @@ static inline void crew_start(Crew *c)
     pthread_mutex_unlock(&c->m);
 }
 
+/* Helps with the jobs left, then waits for the last one. false: there was none */
 static inline bool crew_finish(Crew *c)
 {
     if (!c->n) return false;
@@ -96,6 +98,7 @@ static inline bool crew_finish(Crew *c)
     return true;
 }
 
+/* The threads end */
 static inline void crew_close(Crew *c)
 {
     if (!c->open) return;

@@ -28,7 +28,3 @@ To see yours: `sha1sum file` on Linux, `shasum file` on a Mac, `certutil -hashfi
 ## Files
 
 `.gb`, `.gbc`, `.md`, `.bin`, `.gen`, `.sfc`, `.smc`, `.gba`, or a `.zip` with one of them. What the file is, is read from what is in it, not from its name. Patches are `.ips` or `.bps`, alone or in a zip, added before or after their ROM; the app keeps the original ROM and never changes your file.
-
-## Not supported
-
-Sonic Spinball and any game not in the table. Dragon's Revenge, Crüe Ball, Jaki Crush, Pinball Dreams and Pinball Fantasies were in version 3.7 and are put aside: the app says so when you add one ([why](GAMES.md#put-aside)).

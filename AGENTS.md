@@ -12,6 +12,7 @@ Read this page first, then the one you need:
 | [docs/ADDING-A-GAME.md](docs/ADDING-A-GAME.md) | Adding a table, step by step, and how to find what it needs |
 | [docs/TESTING.md](docs/TESTING.md) | The simulator, its commands, what to check before a commit |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | What the app must feel like, and what was tried and dropped |
+| [docs/FORKING.md](docs/FORKING.md) | Publishing a fork: licences, name, signing key; what was changed in the emulators |
 | [docs/AI-PROMPTS.md](docs/AI-PROMPTS.md) | Prompts ready to paste: understand, extend, fix, re-implement |
 
 ## Rules

@@ -125,6 +125,10 @@ To hold the handheld upright, press SELECT and set **TURN THE PICTURE** to RIGHT
 
 What changed in each version is in the [commits](../../commits/main).
 
+## Support
+
+The app is free, and nothing in it is held back. If you'd like to support me in making things like this, you can [buy me a coffee](https://buymeacoffee.com/znidz). It's appreciated, never expected.
+
 ## For developers
 
 Written in C, a fork of [Pinball NS](https://github.com/ReiniShari/Pinball-NS). Start with [AGENTS.md](AGENTS.md): the rules, the commands, a map of the files. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says how it works, [docs/FORKING.md](docs/FORKING.md) what to change and which licences to follow if you publish a fork. **Neither Pinball NS nor this fork has a licence for its own code**, and Genesis Plus GX does not allow commercial use.

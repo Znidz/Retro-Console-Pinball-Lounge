@@ -25,7 +25,7 @@ On the original consoles a small window scrolled after the ball. Here you see th
 6. Has buttons styled after each console. You can also hide them and tap the screen, or use a gamepad.
 7. Includes a few screen filters: Game Boy dots and LCDs, scanlines, and televisions on S-Video or RF.
 8. Has [online leaderboards](https://pinball-scores-7hz.pages.dev) for the day, week, month and all time, if you want them. There's no account, just a nickname.
-9. Finds the games in your ROM folder, applies colour patches, and picks up each game where you left off.
+9.  games in your ROM folder, applies colour patches, and picks up each game where you left off.
 10. Also runs on the R36S and similar handhelds through PortMaster, upright if you like. This one is still a test version.
 
 ## Screenshots
@@ -33,9 +33,9 @@ On the original consoles a small window scrolled after the ball. Here you see th
 Each game as **WHOLE TABLE**, and at **FULL WIDTH**, which follows the ball:
 
 <p>
-<a href="docs/images/kirby.png"><img src="docs/images/kirby.png" width="280" alt="Kirby's Pinball Land DX: the whole table, and full width"></a>
+<a href="docs/images/kirby.png"><img src="docs/images/kirby.png" width="280" alt="KirFinds theby's Pinball Land DX: the whole table, and full width"></a>
 <a href="docs/images/gator.png"><img src="docs/images/gator.png" width="280" alt="Revenge of the 'Gator Gold: the whole table, and full width"></a>
-<a href="docs/images/psycho.png"><img src="docs/images/psycho.png" width="280" alt="Psycho Pinball: the whole table, and full width"></a>
+<a href="docs/images/psycho.Each <img src="docs/images/psycho.pn **FULLh="280" alt="Psycho Pws thl: the whole table, and full width"></a>
 <a href="docs/images/devil-crash.png"><img src="docs/images/devil-crash.png" width="280" alt="Devil Crash MD: the whole table, and full width"></a>
 <a href="docs/images/battle.png"><img src="docs/images/battle.png" width="280" alt="Battle Pinball: the whole table, and full width"></a>
 </p>
@@ -127,7 +127,7 @@ What changed in each version is in the [commits](../../commits/main).
 
 ## Support
 
-The app is free, and nothing in it is held back. If you'd like to support me in making things like this, you can [buy me a coffee](https://buymeacoffee.com/znidz). It's appreciated, never expected.
+If you'd like to support me in making things like this, you can [buy me a coffee](https://buymeacoffee.com/znidz). I've just got married 💍 so it'll be appreciated! 
 
 ## For developers
 

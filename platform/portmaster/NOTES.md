@@ -98,6 +98,14 @@ Pokémon Ruby & Sapphire (4.2) is the heaviest: in CLOSE-UP three Game Boy Advan
 - **On the user's R36S** (4.8): Devil Crash at 60 with SCANLINES, still slow with CRT S-VIDEO and CRT RF. Left so, the user's choice.
 - A picture just sent is not written over while the chip may still read it: three by turns (`CG_RING`, `tex`).
 
+**Devil Crash's bonus stages** (5.4; the user, in 5.3: slow, "especially on the boss and special screens"). By the model above a frame there took 14.3 to 14.9 Mcycles on the main thread, the table 6.5; now 5.5 to 6.8. Nothing on the screen is different, with any filter (compared over 100,000 frames, and through OpenGL ES).
+
+- The floor around a stage was made again from nothing for each frame (7.3 Mcycles). Now only when its piece of 96 x 40 has changed: one frame in five over long games, mostly fades. The same for the bricks of its title.
+- What was made from it (`continued`) is kept too, and not sent to the graphics chip again.
+- The light behind that floor was made, sent and drawn through the filter, and nobody could see it. Not any more; when it is needed again it starts from the picture as it is (`glow_old`).
+- The console's screen is copied in rows, not with four tests for each pixel.
+- `-O3` for the whole program was tried: nothing gained on the table. Left at `-O2` but for mGBA.
+
 **Pokémon Ruby & Sapphire** (5.3; slow on the user's R36S in 5.2). Half of the 50,000 instructions of a frame of each of its machines were the game's sound mixer, in the twins too, which nobody hears. In millions of host instructions a frame, in CLOSE-UP, counted on a PC:
 
 | | 5.2 | 5.3 |

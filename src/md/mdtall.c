@@ -811,12 +811,16 @@ static void copy_screen(MdTall *t, int sx0, int sy0, int w, int h, int dx, int d
     int sw, sh, stride;
     const uint32_t *s = md_screen(&sw, &sh, &stride);
     if (!s) return;
+    int x0 = 0, x1 = w;                                     /* 5.4: what is on both, then row by row */
+    if (sx0 + x0 < 0) x0 = -sx0;
+    if (dx + x0 < 0) x0 = -dx;
+    if (sx0 + x1 > sw) x1 = sw - sx0;
+    if (dx + x1 > t->w) x1 = t->w - dx;
     for (int y = 0; y < h; y++) {
         if (sy0 + y < 0 || sy0 + y >= sh || dy + y < 0 || dy + y >= t->h) continue;
-        for (int x = 0; x < w; x++) {
-            if (sx0 + x < 0 || sx0 + x >= sw || dx + x < 0 || dx + x >= t->w) continue;
-            t->pic[(size_t)(dy + y) * t->w + dx + x] = s[(size_t)(sy0 + y) * stride + sx0 + x] & 0xFFFFFFu;
-        }
+        const uint32_t *from = s + (size_t)(sy0 + y) * stride + sx0;
+        uint32_t *o = t->pic + (size_t)(dy + y) * t->w + dx;
+        for (int x = x0; x < x1; x++) o[x] = from[x] & 0xFFFFFFu;
     }
 }
 

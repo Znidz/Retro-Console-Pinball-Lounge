@@ -26,6 +26,7 @@
 
 #define W 320
 #define H 224
+enum { PW = 96, PH = 40 };        /* the piece of a bonus stage's floor */
 
 struct MdWall {
     bool on;
@@ -36,43 +37,49 @@ struct MdWall {
     /* the lightning whole: 0 to 2 (the lightning, its edge, behind), 3 not seen yet, | 4 guessed */
     uint8_t bolt[H][W];
     bool some, filled;              /* a part of it is known; its holes are filled */
+    uint32_t piece[PH][PW];         /* STAGE, BRICKS: the colours it was made from */
+    unsigned made;                  /* the number of this picture (mdw_made) */
 };
 
 enum { NOTHING, LANGUAGE, TITLE, SELECT, OPENING, SCORES, BRICKS, STAGE, PILLARS };
 
-/* a plane as the screen shows it, scrolled as a whole (all these screens are) */
-static void plane(uint8_t m[H][W], bool a)
+/* the 8 pixels of a cell's line, its colours' numbers with its palette's (5.4: a call for each of 71,680 pixels was a third of a bonus stage's frame) */
+static inline void cell(uint8_t *o, const uint8_t *vram, uint16_t n, int line)
 {
+    uint32_t t = (uint32_t)(n & 0x7FF) * 32 + (uint32_t)(n & 0x1000 ? 7 - line : line) * 4;
+    uint8_t pal = (uint8_t)((n >> 13 & 3) << 4);
+    for (int k = 0; k < 4; k++) {
+        uint8_t v = vram[(t + (uint32_t)k) ^ 1];
+        if (n & 0x800) { o[7 - 2 * k] = pal | v >> 4; o[6 - 2 * k] = pal | (v & 15); }
+        else { o[2 * k] = pal | v >> 4; o[2 * k + 1] = pal | (v & 15); }
+    }
+}
+
+/* the lines y0 to y1 of a plane as the screen shows it, scrolled as a whole (all these screens are) */
+static void plane_lines(uint8_t m[H][W], bool a, int y0, int y1)
+{
+    const uint8_t *vram = md_vram();
     uint32_t base = a ? (uint32_t)(md_vdp_reg(2) & 0x38) << 10 : (uint32_t)(md_vdp_reg(4) & 7) << 13;
     int size = md_vdp_reg(16), pw = (size & 3) == 0 ? 256 : (size & 3) == 1 ? 512 : 1024, ph = (size >> 4 & 3) == 0 ? 256 : (size >> 4 & 3) == 1 ? 512 : 1024;
     int hs = md_vram16(((uint32_t)(md_vdp_reg(13) & 0x3F) << 10) + (a ? 0 : 2)) & 1023, vs = md_vsram16(a ? 0 : 1) & 1023;
-    for (int y = 0; y < H; y++) {
+    int first = -hs & (pw - 1), in = first & 7;
+    for (int y = y0; y < y1; y++) {
         int py = (y + vs) & (ph - 1);
         uint32_t row = base + (uint32_t)(py >> 3) * (uint32_t)(pw >> 3) * 2;
-        for (int x = 0; x < W;) {
-            int px = (x - hs) & (pw - 1);
-            uint16_t n = md_vram16(row + (uint32_t)(px >> 3) * 2);
-            uint32_t t = (uint32_t)(n & 0x7FF) * 32 + (uint32_t)(n & 0x1000 ? 7 - (py & 7) : py & 7) * 4;
-            for (int c = px & 7; c < 8 && x < W; c++, x++) {
-                int k = n & 0x800 ? 7 - c : c;
-                uint8_t v = md_vram8(t + (uint32_t)(k >> 1));
-                m[y][x] = (uint8_t)((n >> 13 & 3) << 4 | (k & 1 ? v & 15 : v >> 4));
-            }
-        }
+        uint8_t line[W + 16];
+        for (int k = 0; k * 8 < W + in; k++) cell(line + k * 8, vram, md_vram16(row + (uint32_t)(((first >> 3) + k) & ((pw >> 3) - 1)) * 2), py & 7);
+        memcpy(m[y], line + in, W);
     }
 }
+static void plane(uint8_t m[H][W], bool a) { plane_lines(m, a, 0, H); }
 
 /* the window, where it is the whole screen */
 static void window(uint8_t m[H][W])
 {
+    const uint8_t *vram = md_vram();
     uint32_t base = (uint32_t)(md_vdp_reg(3) & 0x3C) << 10;
     for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            uint16_t n = md_vram16(base + (uint32_t)((y >> 3) * 64 + (x >> 3)) * 2);
-            int k = n & 0x800 ? 7 - (x & 7) : x & 7;
-            uint8_t v = md_vram8((uint32_t)(n & 0x7FF) * 32 + (uint32_t)(n & 0x1000 ? 7 - (y & 7) : y & 7) * 4 + (uint32_t)(k >> 1));
-            m[y][x] = (uint8_t)((n >> 13 & 3) << 4 | (k & 1 ? v & 15 : v >> 4));
-        }
+        for (int x = 0; x < W; x += 8) cell(m[y] + x, vram, md_vram16(base + (uint32_t)((y >> 3) * 64 + (x >> 3)) * 2), y & 7);
 }
 
 /* the lines y0 to y1 of a plane are all colours lo to hi */
@@ -230,28 +237,38 @@ static bool pillars(MdWall *w)
 }
 
 /* 3.16: around a bonus stage of Devil Crash: its own floor goes on, darker, and darker still away from it. A piece of the middle
- * of its planes (the creatures are sprites), 96 x 40, with its reflections: each edge meets itself */
-static void stage_floor(MdWall *w, const uint32_t *col)
+ * of its planes (the creatures are sprites), 96 x 40, with its reflections: each edge meets itself. 5.4: made again only when that piece has
+ * changed (a fade): for each frame it took more than the rest of the frame together, and an R36S was slow there. true: it was */
+static bool stage_floor(MdWall *w, const uint32_t *col, bool old)
 {
-    enum { PX = 80, PY = 146, PW = 96, PH = 40 };
-    plane(w->a, true);
-    plane(w->b, false);
-    w->h = 4 * H;
+    enum { PX = 80, PY = 146 };
+    uint32_t now[PH][PW];
+    plane_lines(w->a, true, PY, PY + PH);
+    plane_lines(w->b, false, PY, PY + PH);
+    for (int v = 0; v < PH; v++)
+        for (int u = 0; u < PW; u++) {
+            uint8_t a = w->a[PY + PH - 1 - v][PX + u], b = w->b[PY + PH - 1 - v][PX + u];
+            now[v][u] = col[a & 15 ? a : b];
+        }
+    if (old && !memcmp(now, w->piece, sizeof now)) return false;
+    memcpy(w->piece, now, sizeof now);
+    if (!old) memset(w->pic, 0, sizeof w->pic[0] * H);          /* (the stage is there) */
+    static uint32_t line[PH][W];
+    for (int v = 0; v < PH; v++)
+        for (int x = 0; x < W; x++) { int u = x % (2 * PW); line[v][x] = now[v][u >= PW ? 2 * PW - 1 - u : u]; }
     for (int y = H; y < 4 * H; y++) {
         int d = y < 2 * H + H / 2 ? y - H : 4 * H - 1 - y;      /* lines away from the stage, below or above it */
-        int v = (y < 2 * H + H / 2 ? d : d + H) % (2 * PH), k = 120 - d / 3;                  /* its light, of 256 */
+        int v = (y < 2 * H + H / 2 ? d : d + H) % (2 * PH);
+        uint32_t k = d > 192 ? 56 : 120 - (uint32_t)d / 3;      /* its light, of 256 */
         if (v >= PH) v = 2 * PH - 1 - v;
-        if (k < 56) k = 56;
-        for (int x = 0; x < W; x++) {
-            int u = x % (2 * PW);
-            if (u >= PW) u = 2 * PW - 1 - u;
-            uint8_t a = w->a[PY + PH - 1 - v][PX + u], b = w->b[PY + PH - 1 - v][PX + u];
-            uint32_t c = col[a & 15 ? a : b];
-            w->pic[y][x] = ((c & 0xFF00FF) * (uint32_t)k >> 8 & 0xFF00FF) | ((c & 0xFF00) * (uint32_t)k >> 8 & 0xFF00);
-        }
+        const uint32_t *c = line[v];
+        uint32_t *o = w->pic[y];
+        for (int x = 0; x < W; x++) o[x] = ((c[x] & 0xFF00FF) * k >> 8 & 0xFF00FF) | ((c[x] & 0xFF00) * k >> 8 & 0xFF00);
     }
-    memset(w->pic, 0, sizeof w->pic[0] * H);                    /* (the stage is there) */
+    return true;
 }
+
+static unsigned pictures;          /* made, by any game: each has a number of its own */
 
 /* Makes the background again if this is a screen that has one. false: none, the usual surround is drawn */
 bool mdw_frame(MdWall **pw, const MdTall *t)
@@ -260,14 +277,16 @@ bool mdw_frame(MdWall **pw, const MdTall *t)
     if (!*pw && !(*pw = (MdWall *)calloc(1, sizeof **pw))) return false;
     MdWall *w = *pw;
     int kind = mdt_id(t->p) == MDT_PSYCHO ? which(w) : bricks(w) ? BRICKS : t->stage ? STAGE : pillars(w) ? PILLARS : NOTHING;
+    bool old = w->on && w->kind == kind;                    /* what is in w->pic is of the same screen */
     w->on = kind != NOTHING;
     w->kind = kind;
     if (!w->on) return false;
+    unsigned before = w->made;
+    w->made = ++pictures ? pictures : ++pictures;           /* (0: none) */
     uint32_t col[64], none = md_cram_rgb(md_vdp_reg(7) & 63);
     for (int i = 0; i < 64; i++) col[i] = i & 15 ? md_cram_rgb(i) : none;
-    w->h = kind == SELECT ? H : 2 * H;
+    w->h = kind == SELECT ? H : kind == PILLARS || kind == STAGE ? 4 * H : 2 * H;
     if (kind == PILLARS) {
-        w->h = 4 * H;
         memset(w->pic, 0, sizeof w->pic);                   /* (above: black, the scores stand on it) */
         for (int y = H; y < 5 * H / 2; y++) {
             int v = (y - H) % 128, row = 223 - (v < 64 ? v : 127 - v);
@@ -275,14 +294,18 @@ bool mdw_frame(MdWall **pw, const MdTall *t)
         }
         return true;
     }
-    if (kind == STAGE) { stage_floor(w, col); return true; }
+    if (kind == STAGE) { if (!stage_floor(w, col, old)) w->made = before; return true; }
     if (kind == LANGUAGE || kind == TITLE) {
         int first = kind == TITLE ? 0x16 : 0x37;
         learn(w, kind == TITLE ? w->a : w->b, first);
         if (!w->filled) fill_holes(w);
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) w->pic[y][x] = col[first + (w->bolt[y][x] & 3)];
     } else if (kind == BRICKS) {
-        for (int y = 0; y < 2 * H; y++) for (int x = 0; x < W; x++) w->pic[y][x] = col[w->b[192 + (y & 31)][256 + (x & 63)]];
+        uint32_t now[PH][PW] = { { 0 } };                   /* 5.4: the same bricks as before are left */
+        for (int y = 0; y < 32; y++) for (int x = 0; x < 64; x++) now[y][x] = col[w->b[192 + y][256 + x]];
+        if (old && !memcmp(now, w->piece, sizeof now)) { w->made = before; return true; }
+        memcpy(w->piece, now, sizeof now);
+        for (int y = 0; y < 2 * H; y++) for (int x = 0; x < W; x += 64) memcpy(w->pic[y] + x, now[y & 31], 64 * sizeof(uint32_t));
         return true;
     } else {
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) w->pic[y][x] = col[w->b[y][x]];
@@ -306,6 +329,9 @@ const uint32_t *mdw_picture(const MdWall *w, int *pw, int *ph)
     return w->pic[0];
 }
 
+/* A number that changes with the picture; 0: there is none */
+unsigned mdw_made(const MdWall *w) { return w && w->on ? w->made : 0; }
+
 /* (the pattern is its own mirror every 96 columns; beside the stage, its lines from the bottom's up: they meet those above it) */
 bool mdw_beside(const MdWall *w, uint32_t *out, int ow, int oh, int gx, int gy)
 {
@@ -313,10 +339,14 @@ bool mdw_beside(const MdWall *w, uint32_t *out, int ow, int oh, int gx, int gy)
     for (int Y = 0; Y < oh; Y++) {
         int y = Y - gy;
         const uint32_t *from = y >= 0 && y < H ? w->pic[H + (H - 1 - y) % 80] : w->pic[((y % w->h) + w->h) % w->h];
-        for (int X = 0; X < ow; X++) {
-            int x = X - gx;
-            if (x >= 0 && x < 256 && y >= 0 && y < H) { X = gx + 255; continue; }
-            out[(size_t)Y * ow + X] = from[((x % 192) + 192) % 192];
+        for (int X = 0; X < ow;) {                          /* a stretch at once */
+            int x = X - gx, u = ((x % 192) + 192) % 192, n = 192 - u < ow - X ? 192 - u : ow - X;
+            if (y >= 0 && y < H) {
+                if (x >= 0 && x < 256) { X = gx + 256; continue; }
+                if (x < 0 && n > -x) n = -x;
+            }
+            memcpy(out + (size_t)Y * ow + X, from + u, (size_t)n * sizeof *out);
+            X += n;
         }
     }
     return true;

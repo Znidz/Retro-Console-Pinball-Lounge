@@ -1596,6 +1596,9 @@ bool pb_is_kirby(const Pinball *pb) { return pb->srp && pb->srp->kirby && pb->sr
 
 const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h) { return pb->md ? mdw_picture(pb->wall, w, h) : bd_picture(pb->back, w, h); }
 
+/* The number of the background's picture: the same one, the same picture. 0: not known */
+unsigned pb_backdrop_made(const Pinball *pb) { return pb->md ? mdw_made(pb->wall) : 0; }
+
 /* The console's background around a screen shown smaller than the whole width. false: it has none that can */
 bool pb_backdrop_beside(Pinball *pb, uint32_t *out, int w, int h, int gx, int gy)
 {

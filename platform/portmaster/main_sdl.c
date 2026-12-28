@@ -447,12 +447,16 @@ static void solid(uint32_t *o, const uint32_t *s, int n)
 static uint32_t *around;
 static int around_w, around_h, around_x, around_y;
 static bool around_same;                /* as in the frame before: a table's walls stand still, unless it scrolls */
+static bool around_whole;               /* 5.4: it is all over the screen: no light is seen beside the picture */
 static bool continued(const uint32_t *px, int w, int h, int stride, float zx, int zoom, bool table)
 {
     static size_t cap;
     static int key[6];
+    static unsigned kept[5];                /* off the tables: the background it was made from, their sizes (0: another) */
     int cw = (int)ceilf((float)scr_w / zx - 0.01f), ch = (scr_h + zoom - 1) / zoom;
-    around_same = false;
+    bool all = table || (cw <= ND_MAX_W && ch <= ND_MAX_H);
+    around_same = around_whole = false;
+    if (table) kept[0] = 0;
     if (!table) key[0] = 0;
     if (!table && cw > ND_MAX_W) cw = ND_MAX_W;     /* (walls are repeated beyond) */
     if (!table && ch > ND_MAX_H) ch = ND_MAX_H;
@@ -472,6 +476,21 @@ static bool continued(const uint32_t *px, int w, int h, int stride, float zx, in
     around_y = (ch - h) / 2;
     int bw, bh;
     const uint32_t *back = table ? NULL : pb_backdrop(app.pb, &bw, &bh);
+    unsigned made = back ? pb_backdrop_made(app.pb) : 0;
+    if (made && made == kept[0] && kept[1] == (unsigned)cw && kept[2] == (unsigned)ch && kept[3] == (unsigned)w && kept[4] == (unsigned)h) {        /* 5.4: only the picture's own edges, under it, may have changed */
+        around_same = around_whole = true;
+        for (int y = 0; y < h; y++) {
+            uint32_t *o = around + (size_t)(around_y + y) * cw + around_x;
+            const uint32_t *p = px + (size_t)y * stride;
+            for (int k = 0; k < 4; k++) {
+                int x = k < 2 ? k : w - 4 + k;
+                uint32_t c = p[x] | 0xFF000000u;
+                if (o[x] != c) { o[x] = c; around_same = false; }
+            }
+        }
+        return true;
+    }
+    kept[0] = 0;
     if (table) {
         int side = around_x < (ND_MAX_W - w) / 2 ? around_x : (ND_MAX_W - w) / 2, ww = w + 2 * side, tiles = side / 8 * 8;
         if (tiles < 8 || !walls_of(ww, side)) return false;
@@ -546,6 +565,9 @@ static bool continued(const uint32_t *px, int w, int h, int stride, float zx, in
                     }
             }
         }
+    } else {
+        around_whole = all;
+        if (all && made) { kept[0] = made; kept[1] = (unsigned)cw; kept[2] = (unsigned)ch; kept[3] = (unsigned)w; kept[4] = (unsigned)h; }
     }
     for (int y = 0; y < h && !table; y++) {                             /* the same off the tables */
         uint32_t *o = around + (size_t)(around_y + y) * cw + around_x;
@@ -568,6 +590,7 @@ static uint32_t *glow_px;               /* its picture, its size and its place o
 static int glow_w, glow_h;
 static SDL_Rect glow_at;
 static bool glow_new;
+static bool glow_old;                   /* 5.4: it was not followed for a while: it starts from the picture as it is, not from what was there before */
 /* The light the game's picture throws on what is beside it. `shaded`: the shaders draw it, not SDL (4.8: up to 4.7 both did, one over the other) */
 static void light(const uint32_t *px, int w, int h, int stride, int zoom, float zx, const SDL_Rect *at, bool shaded)
 {
@@ -582,7 +605,7 @@ static void light(const uint32_t *px, int w, int h, int stride, int zoom, float 
                 }
             for (int k = 0; k < 3; k++) {
                 float *o = &was[y][x][k];
-                *o += ((float)s[k] / 36.0f * 0.42f - *o) * 0.06f;
+                *o += ((float)s[k] / 36.0f * 0.42f - *o) * (glow_old ? 1 : 0.06f);
             }
         }
     /* its pixels: the picture's own, in line with them, so that a look of an old screen goes over both alike; where those are of one pixel of the
@@ -599,7 +622,8 @@ static void light(const uint32_t *px, int w, int h, int stride, int zoom, float 
     static bool sent;                       /* SDL has it as it is */
     const int left = (int)ceilf((float)at->x / zx - 0.01f), up = at->y > 0 ? (at->y + z - 1) / z : 0;
     const int nw = left + (int)ceilf((float)(scr_w - at->x) / zx - 0.01f), nh = up + (scr_h - at->y + z - 1) / z;
-    bool all = false;
+    bool all = glow_old;
+    glow_old = false;
     if (!glow || !glow_px || nw != glow_w || nh != glow_h || z != gz || memcmp(&gat, at, sizeof gat)) {
         if (nw != glow_w || nh != glow_h) drop(&glow);
         uint32_t *n = realloc(glow_px, (size_t)nw * nh * 4);
@@ -861,11 +885,11 @@ static void draw_game(void)
         if (shell) SDL_RenderCopy(ren, shell, NULL, NULL);
     } else if (set.sides && (at.w < scr_w - 1 || at.h < scr_h - 1)) {
         walled = continued(px, w, h, stride, zx, zoom, table);
-        if (!walled || !table) {                                /* (a table's own walls go to the edges of the screen: no light is seen, 4.8) */
+        if (!walled || (!table && !around_whole)) {             /* (a table's own walls go to the edges of the screen: no light is seen, 4.8; a stage's floor too, 5.4) */
             const uint32_t *tinted = ui_filter_lcd(app.ui.filter) && !shaded ? screen_colours(px, w, h, stride, 0) : NULL;
             light(tinted ? tinted : px, w, h, tinted ? w : stride, zoom, zx, &at, shaded);
             lit_up = glow != NULL;
-        }
+        } else glow_old = true;
         wall_at = (SDL_Rect){ at.x - (int)lroundf((float)around_x * zx), at.y - around_y * zoom, (int)lroundf((float)around_w * zx), around_h * zoom };
     }
     if (ui_filter_crt(app.ui.filter) || ui_filter_lcd(app.ui.filter)) {

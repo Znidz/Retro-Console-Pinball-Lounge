@@ -164,6 +164,8 @@ bool pb_may_skip(const Pinball *pb);
 /* 3.8: a title or a menu whose background goes on beyond the picture: *w columns by *h lines, repeated both ways from the
  * picture's corner, moving with it (NULL: none) */
 const uint32_t *pb_backdrop(const Pinball *pb, int *w, int *h);
+/* 5.4: a number that changes when that background does; 0: not known, it may have */
+unsigned pb_backdrop_made(const Pinball *pb);
 /* 4.0: the same for a screen wider than the picture: all around it in out (w x h, no margin; the picture's corner at gx, gy, its own place not
  * touched), its sides too: tiles that go on, a floor in perspective as wide as the screen. False: nothing done, this one has no sides */
 bool pb_backdrop_beside(Pinball *pb, uint32_t *out, int w, int h, int gx, int gy);

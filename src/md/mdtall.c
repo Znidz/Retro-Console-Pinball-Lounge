@@ -548,14 +548,56 @@ static const uint8_t *bank_of(const MdTall *t, int line, int lines)
     return t->bank_known[i] ? t->bank[i] : NULL;
 }
 
+/* What moves by its patterns: the skeletons and the like, each its first and the one after its last */
+static const uint16_t BANK_MOVES[3][2] = { { 0x2F0, 0x2FA }, { 0x38A, 0x3D5 }, { 0x560, 0x600 } };
+
+/* Devil Crash: how many patterns two sets have apart, what moves left out: up to 90 for a part as it was and as it is (the gate wears
+ * away), 130 and more for two parts (the two at the top: from none) */
+static int banks_apart(const uint8_t *a, const uint8_t *b)
+{
+    int n = 0;
+    for (int m = 0; m < 2; m++)
+        for (int k = BANK_MOVES[m][1] - MDT_BANK_TILE; k < BANK_MOVES[m + 1][0] - MDT_BANK_TILE; k++) {
+            uint64_t x[4], y[4];                            /* (memcmp goes a byte at a time in the handheld's program) */
+            memcpy(x, a + k * 32, 32);
+            memcpy(y, b + k * 32, 32);
+            n += ((x[0] ^ y[0]) | (x[1] ^ y[1]) | (x[2] ^ y[2]) | (x[3] ^ y[3])) != 0;
+        }
+    return n;
+}
+
+/* Devil Crash: the part whose patterns these are, of those kept: the last one's while next to nothing changes, else the nearest. -1: none.
+ * (They are loaded some 68 a frame, so the first frame of that is none's) */
+static int bank_like(const MdTall *t, const uint8_t *now)
+{
+    int best = -1, least = 66;
+    if (t->bank_at >= 0 && t->bank_known[t->bank_at]) {
+        int n = banks_apart(now, t->bank[t->bank_at]);
+        if (n <= 16) return t->bank_at;
+        if (t->bank_for > 12) return -1;
+    }
+    for (int i = 0; i < MDT_BANKS; i++) {
+        int n = t->bank_known[i] ? banks_apart(now, t->bank[i]) : least;
+        if (n < least) { least = n; best = i; }
+    }
+    return best;
+}
+
 /* Devil Crash: the patterns of the part being played, recorded while they are in the video memory */
 static void banks_keep(MdTall *t)
 {
     /* the part whose patterns are loaded, by where the camera has been: they change at about 190 going up and 230 going down,
      * 365 and 405, 25 and 55 */
     static const int16_t FROM[MDT_BANKS] = { -100, 62, 235, 430 }, TO[MDT_BANKS] = { 18, 160, 338, 1000 };
-    int at = t->bank_at;
+    int at = -1;
     for (int i = 0; i < MDT_BANKS; i++) if (t->cam >= FROM[i] && t->cam <= TO[i]) at = i;
+    /* 5.5: between two parts it depends on the way there, and on how fast: taken for the last one, a part got its neighbour's (the
+     * plunger's steam was rubbish for half a second after each shot) */
+    if (at < 0) {
+        uint8_t now[MDT_BANK_SIZE];
+        md_vram_copy(now, MDT_BANK_TILE * 32, MDT_BANK_SIZE);
+        at = bank_like(t, now);
+    }
     if (t->settle <= 1) { at = -1; t->clock = 0; memset(t->bank_seen, 0, sizeof t->bank_seen); }
     t->clock++;
     t->bank_for = at == t->bank_at ? t->bank_for + 1 : 0;
@@ -568,13 +610,14 @@ static void banks_keep(MdTall *t)
     for (int e = 0; e < t->nechoes; e++)
         for (int i = 0; i < MDT_BANKS; i++) {
             const MdtLines *l = t->echo[e];
-            if (abs(l->cam - BANK_CAM[i]) > 36 || !l->pat || t->bank_seen[i] == t->clock) continue;
+            if (abs(l->cam - BANK_CAM[i]) > 36 || !l->pat || l->there < 24 || t->bank_seen[i] == t->clock) continue;
+            /* 5.5: one copied from the game as it loaded another part's stays with half of each: not those, where the game has shown better */
+            if (t->bank_seen[i] && banks_apart(l->pat, t->bank[i]) > 110) continue;
             if (l->born > t->bank_seen[i] || !t->bank_known[i]) memcpy(t->bank[i], l->pat, MDT_BANK_SIZE);
             else {      /* older than what the game showed there (the gate at the left wears away as the ball hits it): what walks */
-                static const uint16_t MOVES[3][2] = { { 0x2F0, 0x2FA }, { 0x38A, 0x3D5 }, { 0x560, 0x600 } };
                 for (int m = 0; m < 3; m++) {
-                    size_t o = (size_t)(MOVES[m][0] - MDT_BANK_TILE) * 32;
-                    memcpy(t->bank[i] + o, l->pat + o, (size_t)(MOVES[m][1] - MOVES[m][0]) * 32);
+                    size_t o = (size_t)(BANK_MOVES[m][0] - MDT_BANK_TILE) * 32;
+                    memcpy(t->bank[i] + o, l->pat + o, (size_t)(BANK_MOVES[m][1] - BANK_MOVES[m][0]) * 32);
                 }
             }
             if (!t->bank_known[i]) t->bank_known[i] = t->memo_changed = true;
@@ -921,6 +964,43 @@ static void panel_row(MdTall *t, const Vdp *v)
     for (int x = 0; x < t->w; x++) o[x] = line;
 }
 
+/* 5.5: Devil Crash's panel beside the table, from its own cells of the window (up to 5.4 copied from the screen, with what passed over
+ * it: the right half of the plunger's steam stood up there, the ball's lane 470 lines below), its frame going on down to the table's
+ * last line where the screen had no more of it, on the dark bricks of the table's wall. Then what the table has there: the steam */
+static void panel_column(MdTall *t, const Vdp *v)
+{
+    enum { FIRST = 3, LAST = 27, W = 64 };                  /* the panel's rows of the window */
+    int x0 = t->p->tx1, y0 = hud_rows(t), rows = (t->h - y0) / 8;
+    uint32_t base = (uint32_t)(md_vdp_reg(3) & 0x3C) << 10;
+#define CELL(cx, cy) md_vram16(base + (uint32_t)((cy) * 64 + 32 + (cx)) * 2)
+    for (int y = y0; y < t->h; y++) for (int x = 0; x < W; x++) t->pic[(size_t)y * t->w + x0 + x] = v->backdrop;
+    /* the bricks: two patterns in turn, as the wall right of the table has them, at half their light */
+    uint32_t *wall = t->pic + (size_t)(y0 + (LAST + 1 - FIRST) * 8) * t->w;
+    int walled = t->h - y0 - (LAST + 1 - FIRST) * 8;
+    for (int r = 0; r < 2 && walled >= 16; r++)
+        for (int c = 0; c < 8; c++) draw_cell(t, v, (r + c) & 1 ? 0xC13D : 0xC14D, x0 + c * 8, (int)((wall - t->pic) / t->w) + r * 8, 0, t->w, 0, t->h);
+    for (int y = 0; y < 16 && y < walled; y++)
+        for (int x = x0; x < x0 + W; x++) wall[(size_t)y * t->w + x] = wall[(size_t)y * t->w + x] >> 1 & 0x7F7F7F;
+    for (int y = 16; y < walled; y++) memcpy(wall + (size_t)y * t->w + x0, wall + (size_t)(y - 16) * t->w + x0, W * sizeof(uint32_t));
+    for (int r = 0; r < rows; r++) {
+        int row = FIRST + r, y = y0 + r * 8;
+        bool below = row > LAST, floor = below && r == rows - 1;
+        /* its sides repeat from row 12, a corner, to 26; the last row closes it */
+        if (below) row = floor ? LAST : 12 + (row - LAST) % 15;
+        for (int c = 0; c < 8; c++) {
+            if (below && !floor && c > 0 && c < 7) continue;
+            if (below) for (int k = 0; k < 8; k++) for (int x = 0; x < 8; x++) t->pic[(size_t)(y + k) * t->w + x0 + c * 8 + x] = v->backdrop;
+            draw_cell(t, v, CELL(c, row), x0 + c * 8, y, 0, t->w, 0, t->h);
+        }
+    }
+#undef CELL
+    for (int wl = 0; wl < t->wy1 - t->wy0; wl++) {
+        const uint8_t *s = t->spr_map + (size_t)wl * MAPW + x0;
+        uint32_t *o = t->pic + (size_t)(y0 + wl) * t->w + x0;
+        for (int x = 0; x < W; x++) if (s[x]) o[x] = v->pal[s[x] & 0x3F];
+    }
+}
+
 void mdt_set_wide(MdTall *t, bool on) { t->wide = on; }
 
 /* the camera: the table's line at the top of the screen */
@@ -1014,6 +1094,7 @@ static bool sweep_due(MdTall *t)
 /* What an echo's machine shows, as colour numbers with their place on the table */
 bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o)
 {
+    int there = o->table ? o->there + 1 : 0, was = o->cam;
     o->table = false;
     if (!on_table(p)) return false;
     MdTall t = { 0 };                                       /* what sprite_layer reads */
@@ -1023,6 +1104,7 @@ bool mdt_lines(const MdtProfile *p, const uint16_t *skip, int nskip, MdtLines *o
     t.spr_live = o->s;
     o->slot = p->var_addr ? md_ram8(p->var_addr) % MDT_SLOTS : 0;
     o->cam = t.cam = camera(p, &v);
+    o->there = abs(o->cam - was) > 36 ? 0 : there;
     t.camx = (-(p->vs_plane ? v.hs_b : v.hs_a) % (v.pw * 8) + v.pw * 8) % (v.pw * 8);
     if (p->wx1 && t.camx > v.pw * 8 - 32) t.camx -= v.pw * 8;
     o->camx = t.camx;
@@ -1154,6 +1236,7 @@ static void draw_objects(MdTall *t, const Vdp *v)
                 break;
             }
         if (!o->attr) continue;
+        if (!seen && o->kind == 0x35 && o->size == 15) continue;    /* the plunger's side door, not made yet: never on the screen so */
         pat_bank = seen ? NULL : bank_of(t, o->y + cam, h);
         if (!seen && !pat_bank && (o->attr & 0x7FF) >= MDT_BANK_TILE) continue;     /* its patterns not known yet: not wrong ones */
         put_sprite(t->spr_map, o->x, o->y + cam - t->wy0, o->size, o->attr, 0, lines, 320);
@@ -1313,12 +1396,7 @@ void mdt_frame(MdTall *t)
     }
     if (p->id == MDT_DEVIL && md_vdp_reg(18) * 8 > p->rec_top && (!t->made || md_vdp_reg(18) * 8 < t->made))     /* its bonus count, where the screen has it */
         copy_screen(t, 0, p->rec_top, p->tx1, md_vdp_reg(18) * 8 - p->rec_top, 0, hud_rows(t) + cam + p->rec_top - t->wy0);
-    if (p->tx1 < 320 && !alone) {
-        int top = table_top(p);
-        copy_screen(t, p->tx1, top, 320 - p->tx1, 224 - top, p->tx1, hud_rows(t));
-        for (int y = hud_rows(t) + 224 - top; y < t->h; y++)
-            for (int x = p->tx1; x < 320; x++) o[(size_t)y * t->w + x] = 0;
-    }
+    if (p->tx1 < 320 && !alone) panel_column(t, &v);
     if (p->tx0 > 0) {
         int top = table_top(p);
         copy_screen(t, 0, top, p->tx0, 224 - top, 0, hud_rows(t));

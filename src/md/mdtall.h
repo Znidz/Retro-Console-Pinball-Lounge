@@ -38,7 +38,7 @@ typedef struct MdtProfile MdtProfile;
 #define MDT_BANK_SIZE ((0x600 - MDT_BANK_TILE) * 32)
 
 /* 3.9: Devil Crash's objects (its creatures, flippers, lamps), all of them wherever the camera is: mdtall.c, objects_read */
-#define MDT_OBJS 152
+#define MDT_OBJS 150
 typedef struct {
     uint8_t kind, parts;            /* 0: no object; the parts of the table (bits) where the game keeps it moving */
     int16_t x, y;                   /* on the screen */
@@ -51,6 +51,7 @@ typedef struct {
 typedef struct {
     bool table;
     bool fresh;                     /* 4.1: made in this frame (an echo out of the player's sight does not run at each: mdecho.c) */
+    int there;                      /* 5.5: frames since its camera last jumped: its patterns come after it, over a few frames */
     int born;                       /* when it was copied from the game (MdTall.clock) */
     int slot, cam, camx, top, bot;  /* which table; its camera; the screen's lines that are table */
     uint8_t *a, *b, *s;

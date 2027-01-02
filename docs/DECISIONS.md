@@ -50,6 +50,8 @@ What the app must feel like, and why it is as it is. A change that goes against 
 - **A board of one screen is centred** over the controls (Battle Pinball's enemies), as are titles and cutscenes.
 - **WALLS** continues each row with bricks from the same height of the table, in its colours.
 
+- **LOW PASS FILTER, LIGHT at first, in every version** (5.7; the user: "a bit of the top end taking off"). It was on the handhelds only, and off.
+- **Kirby goes over shadows** (5.7), not under them as on the console (the user took it for a fault). Bodies still pass over him.
 - **The column under Devil Crash's panel** (5.5; the user: "how should we fill the black area?"): the panel's own silver frame goes on down to the table's last line, over the bricks of the table's right wall at half their light. Full bricks were too loud beside the table, and the skull's hair ended in the middle of them; the frame gives it an edge.
 - **Speed before small things nobody plays by** (4.3, the user's wish: 60 pictures a second on an R36S, accuracy can go where play does not change). So Devil Crash's bonus panel comes a frame later, Battle Pinball's boards out of view move in steps in CLOSE-UP, and the wall beside a table follows a blinking light a few frames late. Rules, scores, timing and sound are the same, to the bit.
 - **Pokémon Ruby & Sapphire is in** (4.2, the user's wish; it was left out before, for another project's sake): the console's own game in an emulator, as the others here, not a port of its code.

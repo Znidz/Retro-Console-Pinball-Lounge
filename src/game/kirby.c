@@ -771,6 +771,74 @@ static void draw_objects(const GBC *g, const Kirby *k, uint32_t *dst, int stride
     }
 }
 
+/* 5.7: the ball over the shadows of the creatures (the user: they were on it). The game's list has every creature before the ball, its
+ * shadow with it, in the same sprites. A shadow is told by its look: one colour, wide and low, nothing of the creature under it, where
+ * bodies have a black line around them. The view's top is at row top of the picture, which has rows rows */
+static void ball_over_shadows(const Kirby *k, uint32_t *dst, int stride, int top, int rows)
+{
+    enum { MW = 176, MH = 192 };                        /* (a sprite's own places: 8 and 16 more than the screen's) */
+    const GBC *g = k->g;
+    const uint8_t *oam = g->s.page[0].oam;
+    if ((g->s.io[0x40] & 0x06) != 0x06) return;
+    bool other[40], meet = false;
+    for (int i = 0; i < 40; i++) {
+        const uint8_t *o = &oam[i * 4];
+        int t = o[2] & 0xFE;
+        other[i] = o[0] && o[0] < 160 && o[1] && o[1] < 168 && !is_flipper(o) && !passing(k->p, o[2]) && t != 0x2A && t != 0x2E;  /* (+B) */
+    }
+    for (int i = 0; i < 40; i++) {
+        const uint8_t *o = &oam[i * 4];
+        if (!o[0] || o[0] >= 160 || (o[2] & 0xFE) > 2) continue;
+        for (int j = 0; j < i; j++) meet |= other[j] && abs(oam[j * 4] - o[0]) < 16 && abs(oam[j * 4 + 1] - o[1]) < 8;
+    }
+    if (!meet) return;
+    uint32_t map[MH][MW];                               /* what the creatures have at each place: a colour, KB_NONE */
+    uint8_t done[MH][MW];                               /* 1: looked at; 2: a shadow */
+    memset(done, 0, sizeof done);
+    for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++) map[y][x] = KB_NONE;
+    uint32_t px[16][8];
+    for (int i = 39; i >= 0; i--)
+        if (other[i]) {
+            sprite_pixels(g, oam[i * 4 + 2], oam[i * 4 + 3], px);
+            for (int r = 0; r < 16; r++) for (int c = 0; c < 8; c++) if (px[r][c] != KB_NONE) map[oam[i * 4] + r][oam[i * 4 + 1] + c] = px[r][c];
+        }
+    for (int i = 0; i < 40; i++) {
+        const uint8_t *o = &oam[i * 4];
+        if (!o[0] || o[0] >= 160 || !o[1] || o[1] >= 168 || (o[2] & 0xFE) > 2 || (o[3] & 0x80)) continue;
+        sprite_pixels(g, o[2], o[3], px);
+        for (int r = 0; r < 16; r++)
+            for (int c = 0; c < 8; c++) {
+                int y = o[0] + r, x = o[1] + c, py = top + y - 16, qx = x - 8;
+                uint32_t colour = map[y][x];
+                if (px[r][c] == KB_NONE || colour == KB_NONE || py < 0 || py >= rows || qx < 0 || qx >= KB_W) continue;
+                if (!done[y][x]) {                      /* the patch of that colour around it: is it a shadow? */
+                    uint16_t at[256];
+                    int n = 1, x0 = x, x1 = x, y0 = y, y1 = y, low[MW] = { 0 }, cols = 0, clear = 0;
+                    at[0] = (uint16_t)(y * MW + x);
+                    done[y][x] = 1;
+                    for (int q = 0; q < n; q++) {
+                        int Y = at[q] / MW, X = at[q] % MW;
+                        if (Y > low[X]) low[X] = Y;
+                        x0 = X < x0 ? X : x0; x1 = X > x1 ? X : x1; y0 = Y < y0 ? Y : y0; y1 = Y > y1 ? Y : y1;
+                        static const int8_t STEP[4][2] = { { 0, 1 }, { 0, -1 }, { 1, 0 }, { -1, 0 } };
+                        for (int e = 0; e < 4; e++) {
+                            int V = Y + STEP[e][0], U = X + STEP[e][1];
+                            if (V < 0 || U < 0 || V >= MH || U >= MW || done[V][U] || map[V][U] != colour || n >= 256) continue;
+                            done[V][U] = 1;
+                            at[n++] = (uint16_t)(V * MW + U);
+                        }
+                    }
+                    for (int X = x0; X <= x1; X++) if (low[X]) { cols++; clear += low[X] + 1 >= MH || map[low[X] + 1][X] == KB_NONE; }
+                    int wide = x1 - x0 + 1, high = y1 - y0 + 1;
+                    if (n < 256 && wide >= 10 && high <= 10 && wide * 2 >= high * 3 && clear * 10 >= cols * 8)
+                        for (int q = 0; q < n; q++) done[at[q] / MW][at[q] % MW] = 2;
+                }
+                uint32_t *d = &dst[(size_t)py * stride + qx];
+                if (done[y][x] == 2 && *d == colour) *d = px[r][c];
+            }
+    }
+}
+
 /* The picture: the floors one above the other, what is alive on each, the ball, then the status bar */
 void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
 {
@@ -787,6 +855,7 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
         *w = KB_W;
         *h = 144;
         for (int y = 0; y < 144; y++) memcpy(&dst[(size_t)y * stride], g->fb[y], KB_W * sizeof(uint32_t));
+        if (k->p->id == KB_KIRBY && k->id >= 0 && k->id != 4 && k->id != 5 && k->id != 6 && k->id != 255) ball_over_shadows(k, dst, stride, 0, 144);
         return;
     }
     const KbProfile *p = k->p;
@@ -841,5 +910,8 @@ void kirby_compose(Kirby *k, uint32_t *dst, int stride, int *w, int *h)
         if (k->trail[i].left > 0 && k->stale != 1)
             draw_pixels(dst, stride, p->play, k->trail[i].x >> 8, k->trail[i].y >> 8, k->trail[i].h, k->trail[i].px, 0, 0);
     if (k->stale) draw_stale(k, dst, stride);
-    else draw_objects(g, k, dst, stride, live0, live0, live1, false);   /* the sprites now: the part the edge of the view cuts off */
+    else {
+        draw_objects(g, k, dst, stride, live0, live0, live1, false);    /* the sprites now: the part the edge of the view cuts off */
+        if (p->id == KB_KIRBY) ball_over_shadows(k, dst, stride, live0, p->play);
+    }
 }

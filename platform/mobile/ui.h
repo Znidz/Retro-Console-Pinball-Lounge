@@ -43,7 +43,7 @@ typedef struct {
 
 enum {
     UI_ACT_NONE = 0, UI_ACT_RESUME, UI_ACT_QUICKSAVE, UI_ACT_QUICKLOAD, UI_ACT_TOGGLE_VIBRATION,
-    UI_ACT_TOGGLE_SOUND, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
+    UI_ACT_TOGGLE_SOUND, UI_ACT_NEXT_SOFT, UI_ACT_RESET, UI_ACT_QUIT, UI_ACT_OPEN_MENU, UI_ACT_TOGGLE_MOTION, UI_ACT_NEXT_FILTER,
     UI_ACT_NEXT_TOUCH, UI_ACT_ABOUT, UI_ACT_NEXT_GAME, UI_ACT_TOGGLE_CONTROLS, UI_ACT_TOGGLE_VIEW,
     UI_ACT_NEXT_PAD_EDGE,
     UI_ACT_TOGGLE_SIDES, /* SIDES: BLANK, WALLS or FRAME, BLUR (3.0) */
@@ -64,7 +64,7 @@ enum {
 #define UI_PICK_GAMES 10            /* 3.8: five games put aside (APP_ASIDE) */
 #endif
 
-#define UI_MENU_ITEMS 18
+#define UI_MENU_ITEMS 19
 #define UI_ABOUT_PAGES 6
 
 /* what a finger on the game does during a game (2.8): the tilts (2.9, the user's design: its left
@@ -140,6 +140,7 @@ typedef struct {
     /* settings shown in the menu */
     int vibration;                  /* UI_VIBRATION_* (4.5: LIGHT too; 1 was ON) */
     bool sound;
+    int soft;                       /* LOW PASS FILTER (5.7): 0 off, 1 light, 2 strong */
     bool motion;                    /* tilt by moving the phone (the platform's accelerometer) */
     int touch_mode;                 /* UI_TOUCH_*: what a finger on the game does */
     bool hide_controls;             /* CONTROLS: HIDDEN (2.9): during a game, MENU and START only (design.h) */
@@ -205,7 +206,7 @@ int  ui_take_action(Ui *ui);
 /* the entries of the menu, by their UI_ACT_* (the platform's menus) */
 /* the menu's entries, in its order (3.0: the game's actions, then the settings, then ABOUT and QUIT) */
 enum { UI_ENTRY_RESUME = 0, UI_ENTRY_RESTART, UI_ENTRY_GAME, UI_ENTRY_QUICKSAVE, UI_ENTRY_QUICKLOAD, UI_ENTRY_BOARD,
-       UI_ENTRY_VIEW, UI_ENTRY_SIDES, UI_ENTRY_CONTROLS, UI_ENTRY_PAD_EDGE /* with FLIPPAD only */, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND,
+       UI_ENTRY_VIEW, UI_ENTRY_SIDES, UI_ENTRY_CONTROLS, UI_ENTRY_PAD_EDGE /* with FLIPPAD only */, UI_ENTRY_TOUCH, UI_ENTRY_MOTION, UI_ENTRY_VIBRATION, UI_ENTRY_SOUND, UI_ENTRY_SOFT,
        UI_ENTRY_FILTER, UI_ENTRY_NAME,
        UI_ENTRY_ABOUT, UI_ENTRY_QUIT };
 void ui_open_menu(Ui *ui, bool open);

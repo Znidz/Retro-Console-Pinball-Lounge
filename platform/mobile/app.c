@@ -134,6 +134,7 @@ static void settings_load(MobileApp *a)
     free(d);
     { const char *v = strstr(buf, "vibration="); if (v && v[10] >= '0' && v[10] <= '0' + UI_VIBRATION_LIGHT) a->ui.vibration = v[10] - '0'; }
     if (strstr(buf, "sound=0")) a->ui.sound = false;
+    { const char *lp = strstr(buf, "lowpass="); if (lp && lp[8] >= '0' && lp[8] <= '2') a->ui.soft = lp[8] - '0'; }
     if (strstr(buf, "motion=1")) a->ui.motion = true;
     /* what a finger on the game does; up to 2.7 "touch=" (the flippers on or off): off stays off */
     const char *t = strstr(buf, "screen=");
@@ -174,10 +175,10 @@ static void settings_save(MobileApp *a)
 {
     char p[600], buf[384];
     path_of(a, "settings.txt", p, sizeof p);
-    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfiltergb=%d\nfiltertv=%d\ndmg=%u\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=5\nsides=%d\npadedge=%d\n",
+    int n = snprintf(buf, sizeof buf, "vibration=%d\nsound=%d\nmotion=%d\nscreen=%d\nfiltergb=%d\nfiltertv=%d\ndmg=%u\ngame=%d\ntable=%d\ncontrols=%d\nwide=%u\nwideset=%u\ndefaults=5\nsides=%d\npadedge=%d\nlowpass=%d\n",
                      a->ui.vibration, a->ui.sound ? 1 : 0, a->ui.motion ? 1 : 0, a->ui.touch_mode,
                      a->filter[0], a->filter[1], (unsigned)a->dmg, a->game, a->ui.table, a->ui.flippad ? 2 : a->ui.hide_controls ? 1 : 0,
-                     (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides, a->ui.pad_adj);
+                     (unsigned)a->wide, (unsigned)a->wide_set, a->ui.sides, a->ui.pad_adj, a->ui.soft);
     if (!write_later(a, 1, p, buf, (size_t)n)) {         /* the previous one still waits: after it */
         app_io_wait(a);
         write_later(a, 1, p, buf, (size_t)n);
@@ -338,6 +339,7 @@ int app_init(MobileApp *a, const char *dir, uint32_t rate)
     a->filter[0] = UI_FILTER_DOT;               /* 4.0: the user's wish */
     a->ui.sides = ND_SIDES_BLUR;
     settings_load(a);
+    atomic_store(&a->soft, a->ui.soft);
     board_load(a);
     a->ui.no_rom = true;
     char p[600];
@@ -1326,6 +1328,23 @@ uint32_t app_audio_queued(MobileApp *a)
     return atomic_load_explicit(&a->ring_w, memory_order_acquire) - atomic_load_explicit(&a->ring_r, memory_order_acquire);
 }
 
+/* LOW PASS FILTER (4.9 on the handhelds, 5.7 everywhere and LIGHT at first: the user's wish, "a bit of the top end taking off"): the
+ * highs softened, 6 dB an octave. It is the Mega Drive core's own (src/md/gpgx/system.c, off there: only that console would have it),
+ * on the sound of every game: LIGHT is its usual 60%, from about 4 kHz on, STRONG 80%, from about 1.7 kHz. What is under that keeps
+ * its loudness, and nothing can be louder than it was. On the sound card's thread */
+static void low_pass(MobileApp *a, int16_t *s, int n)
+{
+    static const int KEEP[3] = { 0, 19661, 26214 };         /* of 32768: what stays of the sample before */
+    const int keep = KEEP[atomic_load_explicit(&a->soft, memory_order_relaxed)];
+    int32_t *y = a->soft_y;                                 /* (12 bits more: a quiet sound does not stick) */
+    if (!keep) { if (n > 0) for (int c = 0; c < 2; c++) y[c] = s[(n - 1) * 2 + c] * 4096; return; }     /* (turned on later: from where the sound is) */
+    for (int i = 0; i < n * 2; i++) {
+        int32_t x = s[i] * 4096;
+        y[i & 1] = (int32_t)(x + ((int64_t)y[i & 1] - x) * keep / 32768);
+        s[i] = (int16_t)((y[i & 1] + 2048) >> 12);
+    }
+}
+
 /* Called by the device's sound thread: the next `frames` of sound; silence for what is missing */
 int app_audio_pull(MobileApp *a, int16_t *out, int frames)
 {
@@ -1343,6 +1362,7 @@ int app_audio_pull(MobileApp *a, int16_t *out, int frames)
     }
     if (n < frames) memset(out + n * 2, 0, (size_t)(frames - n) * 4);     /* underrun: silence */
     atomic_store_explicit(&a->ring_r, r + (uint32_t)n, memory_order_release);
+    low_pass(a, out, frames);
     return n;
 }
 
@@ -1407,6 +1427,11 @@ void app_update(MobileApp *a, double now)
     case UI_ACT_TOGGLE_SOUND:
         a->ui.sound = !a->ui.sound;
         a->sound_changed = true;
+        settings_save(a);
+        break;
+    case UI_ACT_NEXT_SOFT:
+        a->ui.soft = (a->ui.soft + 1) % 3;
+        atomic_store(&a->soft, a->ui.soft);
         settings_save(a);
         break;
     case UI_ACT_TOGGLE_MOTION:

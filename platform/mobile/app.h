@@ -71,6 +71,8 @@ typedef struct {
     _Atomic uint32_t ring_w, ring_r;
     atomic_bool ring_flush;
     _Atomic uint32_t ring_drop;     /* frames for the audio thread to skip (app_audio_drop) */
+    atomic_int soft;                /* LOW PASS FILTER: 0 off, 1 light, 2 strong */
+    int32_t soft_y[2];              /* its last sample, left and right, 12 bits more (the audio thread's) */
     bool motion_lent;               /* 4.4: MOTION TILT came on with the controls hidden: off again after them */
     PbFeel feel;                    /* 4.5: the strongest thing felt since app_take_feel, for the platform */
     bool vibration_test;            /* VIBRATION turned on: the platform makes a pulse */

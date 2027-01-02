@@ -45,7 +45,7 @@ static int scr_w, scr_h;                /* the picture made for it: turned, its 
 static volatile sig_atomic_t stop;
 
 /* turn: 0, 1 (its top to the right), 2 (to the left). sides: 0 black, 1 filled, 2 a console, for the Game Boy's games. tv, stretch: WIDTH, a bit for each game (APP_GAME_*). soft: LOW PASS FILTER (4.9), 0 off, 1, 2 */
-static struct { int turn, sides, swap_ab, fps, soft; unsigned tv, stretch; } set = { .sides = 1, .fps = 1 };
+static struct { int turn, sides, swap_ab, fps, soft; unsigned tv, stretch; } set = { .sides = 1, .fps = 1, .soft = 1 };
 
 /* A clock in seconds */
 static double now_s(void)
@@ -74,7 +74,8 @@ static void port_load(void)
         if (!strcmp(k, "sides") && v >= 0 && v < 3) set.sides = v;
         if (!strcmp(k, "swap_ab")) set.swap_ab = v != 0;
         if (!strcmp(k, "fps")) set.fps = v != 0;
-        if (!strcmp(k, "soft") && v >= 0 && v < 3) set.soft = v;
+        /* up to 5.6 "soft", and OFF unless it was turned on: that OFF was nobody's choice */
+        if ((!strcmp(k, "lowpass") || (!strcmp(k, "soft") && v)) && v >= 0 && v < 3) set.soft = v;
         if (!strcmp(k, "tv")) set.tv = (unsigned)v;
         if (!strcmp(k, "stretch")) set.stretch = (unsigned)v;
     }
@@ -88,7 +89,7 @@ static void port_save(void)
     port_path(p, sizeof p);
     FILE *f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "turn %d\nsides %d\nswap_ab %d\nfps %d\nsoft %d\ntv %d\nstretch %d\n", set.turn, set.sides, set.swap_ab, set.fps, set.soft, (int)set.tv, (int)set.stretch);
+    fprintf(f, "turn %d\nsides %d\nswap_ab %d\nfps %d\nlowpass %d\ntv %d\nstretch %d\n", set.turn, set.sides, set.swap_ab, set.fps, set.soft, (int)set.tv, (int)set.stretch);
     fclose(f);
 }
 
@@ -112,30 +113,12 @@ static atomic_bool playing;
 static SoundPacer sound;
 static Pacer pacer;
 
-/* LOW PASS FILTER (4.9, the user's wish): the highs softened, 6 dB an octave. It is the Mega Drive core's own (src/md/gpgx/system.c, off there: only that
- * console would have it), on the sound of every game: LIGHT is its usual 60%, from about 4 kHz on, STRONG 80%, from about 1.7 kHz. What is under that
- * keeps its loudness, and nothing can be louder than it was. On the sound card's thread */
-static atomic_int lpf;
-static void low_pass(int16_t *s, int n)
-{
-    static const int KEEP[3] = { 0, 19661, 26214 };                 /* of 32768: what stays of the sample before */
-    static int32_t y[2];                                            /* with 12 bits more, so that a quiet sound does not stick */
-    const int keep = KEEP[atomic_load_explicit(&lpf, memory_order_relaxed)];
-    if (!keep) { if (n > 0) for (int c = 0; c < 2; c++) y[c] = s[(n - 1) * 2 + c] * 4096; return; }     /* (turned on later: from where the sound is) */
-    for (int i = 0; i < n * 2; i++) {
-        int32_t x = s[i] * 4096;
-        y[i & 1] = (int32_t)(x + ((int64_t)y[i & 1] - x) * keep / 32768);
-        s[i] = (int16_t)((y[i & 1] + 2048) >> 12);
-    }
-}
-
 /* SDL asks for sound */
 static void audio_cb(void *u, Uint8 *out, int bytes)
 {
     (void)u;
     int n = bytes / 4;
     if (app_audio_pull(&app, (int16_t *)out, n) < n && atomic_load(&playing)) atomic_fetch_add(&gaps, 1);
-    low_pass((int16_t *)out, n);
     atomic_fetch_add(&pulled, (uint64_t)n);
 }
 
@@ -1187,7 +1170,7 @@ static void menu_keys(double t)
     case M_TURN: turn(side ? side : 1); break;
     case M_SIDES: set.sides = app.ui.tv ? !set.sides : (set.sides + (side < 0 ? 2 : 1)) % 3; port_save(); break;
     case M_SWAP: set.swap_ab = !set.swap_ab; in.held = ~0u; port_save(); break;
-    case M_SOFT: set.soft = (set.soft + (side < 0 ? 2 : 1)) % 3; atomic_store(&lpf, set.soft); port_save(); break;
+    case M_SOFT: set.soft = (set.soft + (side < 0 ? 2 : 1)) % 3; atomic_store(&app.soft, set.soft); port_save(); break;
     case M_FPS: set.fps = !set.fps; port_save(); break;
     case M_BOARD: over = O_BOARD; break;
     case M_NAME: over = O_NAME; name_at = 0; snprintf(name_now, sizeof name_now, "%-10s", app.ui.name); break;
@@ -1624,7 +1607,7 @@ int main(int argc, char **argv)
         if (app.pb && app.game == CLOSE[i]) { app.ui.full_width = true; pb_set_full_width(app.pb, true); }
     }
     port_load();
-    atomic_store(&lpf, set.soft);
+    atomic_store(&app.soft, set.soft);
     if (!video_open(w, h)) return 1;
     for (int i = 0; i < SDL_NumJoysticks(); i++)
         if (!SDL_IsGameController(i)) printf("buttons: %s is not in the table of buttons\n", SDL_JoystickNameForIndex(i) ? SDL_JoystickNameForIndex(i) : "?");

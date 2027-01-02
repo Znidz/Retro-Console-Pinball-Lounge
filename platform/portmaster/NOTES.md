@@ -35,7 +35,7 @@ For Linux handhelds with buttons and a wide screen; the first one aimed at is th
 - **SIDES: CONSOLE** for the Game Boy games: the phone's (`shell.h`), around the picture, whatever its size.
 - **SCREEN** in the menu: the phone's looks. DOT and LCD are masks (a picture multiplied, one added). The television's and the two Game Boys' are the phone's shaders, drawn in SDL's own OpenGL ES 2 (`crt_gl.h`), what SDL had set put back after; where SDL draws without it, masks again, and the Game Boys' colours made on the processor. At 1x a dot or a line has no room: only colours and noise are left, and the menu says so.
 
-- **LOW PASS FILTER** in the menu (4.9): the sound of every game softened, for a small speaker (`low_pass`). The same one-pole filter as the Mega Drive core's own, which is off; LIGHT is that one's usual 60%. Measured on Devil Crash: LIGHT -4.6 dB from 4 to 8 kHz, STRONG -10.2 dB, nothing under 300 Hz. OFF at first.
+- **LOW PASS FILTER** in the menu (4.9): the sound of every game softened, for a small speaker (`low_pass` in `app.c`, for the phone too since 5.7). The same one-pole filter as the Mega Drive core's own, which is off; LIGHT is that one's usual 60%. Measured on Devil Crash: LIGHT -4.6 dB from 4 to 8 kHz, STRONG -10.2 dB, nothing under 300 Hz. LIGHT at first since 5.7 (an older `handheld.txt` with OFF, which nobody had to choose, too).
 
 - **LEADERBOARD** (5.0): no network is used. `qr.h` makes a QR code of the address that sends the best score not sent yet, or of the boards. A phone scans it. NAME is chosen letter by letter.
 

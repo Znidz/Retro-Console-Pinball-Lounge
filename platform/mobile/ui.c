@@ -136,6 +136,7 @@ void ui_init(Ui *ui)
     font_init();
     ui->vibration = UI_VIBRATION_FULL;
     ui->sound = true;
+    ui->soft = 1;
     ui->touch_mode = UI_TOUCH_TILT;
     ui->menu_hot = -1;
     for (int i = 0; i < UI_MAX_POINTERS; i++) { ui->ptr[i].id = -1; ui->ptr[i].key = -1; }
@@ -228,6 +229,7 @@ static const char *menu_label(const Ui *ui, int i, const char **value)
     case UI_ENTRY_MOTION: *value = ui->motion ? "ON" : "OFF"; return "MOTION TILT";
     case UI_ENTRY_VIBRATION: *value = ui->vibration == UI_VIBRATION_FULL ? "FULL" : ui->vibration ? "LIGHT" : "OFF"; return "VIBRATION";
     case UI_ENTRY_SOUND: *value = ui->sound ? "ON" : "OFF"; return "SOUND";
+    case UI_ENTRY_SOFT: *value = ui->soft > 1 ? "STRONG" : ui->soft ? "LIGHT" : "OFF"; return "LOW PASS FILTER";
     case UI_ENTRY_FILTER: *value = ui_filter_name(ui->filter); return "SCREEN FILTER";
     case UI_ENTRY_BOARD: return "LEADERBOARD";
     case UI_ENTRY_NAME: *value = ui->name[0] ? ui->name : "NOT SET"; return "NAME";
@@ -298,7 +300,7 @@ static const int menu_action[NMENU] = {           /* by UI_ENTRY_* */
     [UI_ENTRY_RESUME] = UI_ACT_RESUME, [UI_ENTRY_RESTART] = UI_ACT_RESET, [UI_ENTRY_GAME] = UI_ACT_NEXT_GAME,
     [UI_ENTRY_QUICKSAVE] = UI_ACT_QUICKSAVE, [UI_ENTRY_QUICKLOAD] = UI_ACT_QUICKLOAD,
     [UI_ENTRY_VIEW] = UI_ACT_TOGGLE_VIEW, [UI_ENTRY_SIDES] = UI_ACT_TOGGLE_SIDES, [UI_ENTRY_CONTROLS] = UI_ACT_TOGGLE_CONTROLS, [UI_ENTRY_PAD_EDGE] = UI_ACT_NEXT_PAD_EDGE, [UI_ENTRY_TOUCH] = UI_ACT_NEXT_TOUCH,
-    [UI_ENTRY_MOTION] = UI_ACT_TOGGLE_MOTION, [UI_ENTRY_VIBRATION] = UI_ACT_TOGGLE_VIBRATION, [UI_ENTRY_SOUND] = UI_ACT_TOGGLE_SOUND,
+    [UI_ENTRY_MOTION] = UI_ACT_TOGGLE_MOTION, [UI_ENTRY_VIBRATION] = UI_ACT_TOGGLE_VIBRATION, [UI_ENTRY_SOUND] = UI_ACT_TOGGLE_SOUND, [UI_ENTRY_SOFT] = UI_ACT_NEXT_SOFT,
     [UI_ENTRY_FILTER] = UI_ACT_NEXT_FILTER, [UI_ENTRY_BOARD] = UI_ACT_BOARD, [UI_ENTRY_NAME] = UI_ACT_NAME,
     [UI_ENTRY_ABOUT] = UI_ACT_ABOUT, [UI_ENTRY_QUIT] = UI_ACT_QUIT
 };
